@@ -1,0 +1,9 @@
+{
+  "name": "DrMCQ \u2014 Learn. Practice. Excel.",
+  "short_name": "DrMCQ",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f7faf8",
+  "theme_color": "#20b65a",
+  "description": "Medical and dental multiple-choice question practice."
+}
