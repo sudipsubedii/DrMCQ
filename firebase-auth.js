@@ -136,7 +136,7 @@ async function updateAdminVisibility(user) {
     if (allowed) {
       setAdminStatus("Administrator access is active for this account.", "active");
     } else {
-      setAdminStatus("No active admin record matches this signed-in UID. The upload button stays locked. In Firestore, check admins/" + user.uid + " and its role="admin", active=true fields.", "inactive");
+      setAdminStatus("No active admin record matches this signed-in UID. The upload button stays locked. In Firestore, check admins/" + user.uid + " and its role=admin, active=true fields.", "inactive");
     }
   } catch (error) {
     document.documentElement.dataset.drmcqAdmin = "false";
