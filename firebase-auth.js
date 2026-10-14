@@ -254,7 +254,13 @@ $("#sendOtpBtn").addEventListener("click", async event => {
     msg("Verification code sent. Check your SMS.");
     $("#authOtp").focus();
   } catch (error) {
-    msg(explain(error), true);
+    const codeLabel = error?.code ? ` [${error.code}]` : "";
+    msg(explain(error) + codeLabel, true);
+    console.error("DrMCQ phone verification failed:", {
+      code: error?.code || "unknown",
+      message: error?.message || String(error),
+      customData: error?.customData || null
+    });
     if (["auth/invalid-app-credential", "auth/captcha-check-failed", "auth/invalid-argument"].includes(error?.code)) {
       await resetRecaptchaAfterFailure();
     }
