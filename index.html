@@ -181,7 +181,7 @@ body.dark .brand-logo{background:#fff}
         <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode" title="Toggle appearance"><span id="themeIcon">☾</span></button>
         <span id="authUserChip" class="auth-user-chip hidden" aria-live="polite"></span>
         <button class="button button-outline auth-action" id="authOpenBtn" type="button">Sign in</button>
-        <button class="button button-soft" id="adminBtn"><span>↥</span> Admin upload</button>
+        <button class="button button-soft hidden" id="adminBtn" type="button" aria-hidden="true"><span>↥</span> Admin upload</button>
       </div>
     </header>
 
@@ -241,7 +241,7 @@ body.dark .brand-logo{background:#fff}
   <dialog id="adminDialog" class="modal">
     <form method="dialog" class="modal-head"><div><span class="eyebrow">CONTENT MANAGER</span><h2>Upload question bank</h2></div><button class="icon-btn" aria-label="Close">×</button></form>
     <div class="modal-body">
-      <div class="notice"><strong>Prototype storage</strong><p>Uploads are saved in this browser only. For secure, shared uploads across devices, connect Firebase Authentication and Firestore before publishing.</p></div>
+      <div class="notice"><strong>Local-only upload mode</strong><p>Imported JSON is currently saved in this browser only. It is not yet published to Firebase or shared with other users. Firebase-backed publishing will be added in the next step.</p></div>
       <div class="form-grid">
         <label>Programme<select id="uploadProgram"><option>MBBS</option><option>BDS</option></select></label>
         <label>Year<select id="uploadYear"><option value="1">Year 1</option><option value="2">Year 2</option><option value="3">Year 3</option><option value="4">Year 4</option><option value="5">Year 5</option></select></label>
