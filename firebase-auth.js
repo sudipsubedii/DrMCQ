@@ -71,7 +71,7 @@ function showAccountDetails(user) {
   $("#accountContact").textContent = user.email || user.phoneNumber || "Signed in with a linked account";
   const providers = (user.providerData || []).map(item => item.providerId)
     .filter((value, index, values) => values.indexOf(value) === index)
-    .map(value => ({google.com: "Google", phone: "Phone number", password: "Email and password"}[value] || value));
+    .map(value => ({"google.com": "Google", phone: "Phone number", password: "Email and password"}[value] || value));
   $("#accountProvider").textContent = providers.length ? providers.join(" · ") : "Firebase account";
   $("#accountUid").textContent = user.uid || "";
 }
