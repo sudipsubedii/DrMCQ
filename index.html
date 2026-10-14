@@ -1336,7 +1336,21 @@ let examSelected = {program:null,year:null,subject:null};
 function readBank(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"{}")}catch{return {}}}
 const FILES_KEY = "drmcq.uploaded-json-files.v1";
 function readUploadedFiles(){try{return JSON.parse(localStorage.getItem(FILES_KEY)||"[]")}catch{return []}}
-function saveUploadedFiles(){localStorage.setItem(FILES_KEY,JSON.stringify(uploadedFiles))}
+function saveUploadedFiles(){
+ const compactCloudRecord=file=>{const {questions,...metadata}=file;return {...metadata,questionCount:Number(file.questionCount??(questions||[]).length)||0};};
+ try{
+  localStorage.setItem(FILES_KEY,JSON.stringify(uploadedFiles.map(file=>(file.cloud||file.bankId)?compactCloudRecord(file):file)));
+ }catch(error){
+  // Keep a successful Firestore publish successful even when old browser-only imports have filled localStorage.
+  const compact=uploadedFiles.map(file=>{
+   if(file.cloud||file.bankId)return compactCloudRecord(file);
+   const count=(file.questions||[]).length;
+   return {...file,questions:[],questionCount:count,localContentMissing:true};
+  });
+  try{localStorage.setItem(FILES_KEY,JSON.stringify(compact));showToast("Published to Firebase. Browser storage was full; earlier browser-only question files may need to be reimported.");}
+  catch(storageError){console.warn("DrMCQ local metadata cache is full; Firestore upload may still have succeeded.",storageError);}
+ }
+}
 function randomSample(items,count){const a=[...items];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,Math.min(count,a.length))}
 function allTopicQuestions(p,y,s,t){
  const key=topicKey(p,y,s,t);
@@ -1508,7 +1522,7 @@ function renderTopics(program,year,subject){
 function goHome(){if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;clearInterval(examTimerInterval);examTimerInterval=null;examMode=false}$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
 async function startQuiz(program,year,subject,topic){
  clearInterval(examTimerInterval);examTimerInterval=null;examMode=false;isExamResult=false;$("#remainingText").nextElementSibling.textContent="Questions in this set";$(".persistent-search").classList.remove("hidden");
- $("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");
+ $("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").onclick=previousQuestion;
  path={program,year:String(year),subject,topic};const target=topicKey(program,String(year),subject,topic);
  questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];setActive("quizSection");
  $("#scoreText").nextElementSibling.textContent="Correct answers";
@@ -1612,8 +1626,13 @@ async function previewSelectedFile(){
   const subject=String(meta.subject||$("#uploadSubject").value);
   const topic=String(meta.topic||$("#uploadTopic").value||file.name.replace(/\.json$/i,"")).trim();
   const warnings=[];
-  const filenameProgram=file.name.match(/\b(MBBS|BDS)\b/i);
-  if(filenameProgram&&filenameProgram[1].toUpperCase()!==program)warnings.push(`filename says ${filenameProgram[1].toUpperCase()}, JSON metadata says ${program}`);
+  const filenameProgram=file.name.match(/(^|[^A-Z])(MBBS|BDS)(?=[^A-Z]|$)/i);
+  if(filenameProgram&&filenameProgram[2].toUpperCase()!==program)warnings.push(`filename says ${filenameProgram[2].toUpperCase()}, JSON metadata says ${program}`);
+  let filenameTopic=slug(file.name.replace(/\.json$/i,""));
+  filenameTopic=filenameTopic.replace(/^(mbbs|bds)-year-?\d+-/,"");
+  filenameTopic=filenameTopic.replace(new RegExp("^"+slug(subject)+"-"),"");
+  filenameTopic=filenameTopic.replace(/-\d+-mcqs.*$/,"");
+  if(filenameTopic&&filenameTopic.includes("-")&&slug(topic)!==filenameTopic&&!filenameTopic.includes(slug(topic)))warnings.push(`filename topic suggests "${filenameTopic.replace(/-/g," ")}" but JSON metadata says "${topic}"`);
   const filenameCount=file.name.match(/(?:^|[_\s-])(\d+)[_\s-]*MCQs\b/i);
   if(filenameCount&&Number(filenameCount[1])!==qs.length)warnings.push(`filename suggests ${filenameCount[1]} MCQs but JSON contains ${qs.length}`);
   host.textContent=`Detected: ${program} · Year ${year} · ${subject} · ${topic} · ${qs.length} question${qs.length===1?"":"s"}. JSON metadata determines the destination.${warnings.length?" WARNING: "+warnings.join("; ")+".":""}`;
