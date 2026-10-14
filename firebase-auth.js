@@ -3,7 +3,7 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithPhoneNumber,
   RecaptchaVerifier, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, collection, getDocs, query, where, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const $ = selector => document.querySelector(selector);
@@ -109,6 +109,85 @@ function showUser(user) {
   $("#authDialogSubtitle").textContent = "Review your sign-in details and account access.";
   closeButton.hidden = false;
   if (dialog.open) dialog.close();
+}
+
+async function verifyAdminForWrite() {
+  if (!auth?.currentUser || !db) throw new Error("Sign in with the administrator account before publishing questions.");
+  const user = auth.currentUser;
+  const snapshot = await getDoc(doc(db, "admins", user.uid));
+  const record = snapshot.exists() ? snapshot.data() : null;
+  if (record?.role !== "admin" || record?.active !== true) {
+    throw new Error("This signed-in account is not an active DrMCQ administrator. Check the document admins/" + user.uid + " in Firestore.");
+  }
+  return user;
+}
+
+async function listPublishedBanks() {
+  if (!db) return [];
+  // Query only published docs so Firestore rules can safely authorize the result set.
+  const snapshot = await getDocs(query(collection(db, "questionBanks"), where("published", "==", true)));
+  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+}
+
+async function loadBankQuestions(bankId) {
+  if (!db || !bankId) throw new Error("Question bank connection is not ready.");
+  const snapshot = await getDocs(collection(db, "questionBanks", bankId, "questions"));
+  return snapshot.docs
+    .map(item => ({ id: item.id, ...item.data() }))
+    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+}
+
+async function publishQuestionBank({ program, year, subject, topic, filename, questions }) {
+  const user = await verifyAdminForWrite();
+  if (!Array.isArray(questions) || questions.length < 1) throw new Error("The JSON file contains no questions to publish.");
+
+  const bankRef = doc(collection(db, "questionBanks"));
+  const bankId = bankRef.id;
+  const baseRecord = {
+    program: String(program),
+    year: Number(year),
+    subject: String(subject),
+    topic: String(topic),
+    filename: String(filename || "question-bank.json"),
+    questionCount: questions.length,
+    published: false,
+    createdBy: user.uid,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+
+  // Keep the bank hidden until every batch succeeds, so students never read a partial import.
+  await setDoc(bankRef, baseRecord);
+  const batchSize = 400;
+  for (let start = 0; start < questions.length; start += batchSize) {
+    const batch = writeBatch(db);
+    const chunk = questions.slice(start, start + batchSize);
+    chunk.forEach((question, offset) => {
+      const order = start + offset;
+      const questionRef = doc(collection(db, "questionBanks", bankId, "questions"));
+      const row = {
+        question: String(question.question || ""),
+        options: Array.isArray(question.options) ? question.options.map(String) : [],
+        correct_option: Number(question.correct_option),
+        explanation: String(question.explanation || ""),
+        difficulty: String(question.difficulty || "Standard"),
+        topic: String(question.topic || topic),
+        order
+      };
+      if (question.source) row.source = String(question.source);
+      batch.set(questionRef, row);
+    });
+    await batch.commit();
+  }
+
+  await setDoc(bankRef, { published: true, updatedAt: serverTimestamp() }, { merge: true });
+  return {
+    id: bankId,
+    ...baseRecord,
+    createdAt: null,
+    updatedAt: null,
+    published: true
+  };
 }
 
 async function updateAdminVisibility(user) {
@@ -324,6 +403,8 @@ try {
   const app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getFirestore(app);
+  window.drmcqFirestore = { listPublishedBanks, loadBankQuestions, publishQuestionBank };
+  window.dispatchEvent(new Event("drmcq-firestore-ready"));
   onAuthStateChanged(auth, async user => {
     showUser(user);
     await updateAdminVisibility(user);
