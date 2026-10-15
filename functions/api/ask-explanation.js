@@ -61,7 +61,7 @@ async function getSubmittedExamAnswer({ projectId, apiKey, idToken, uid, attempt
   const questionFields = storedQuestion?.fields;
   const storedText = firestoreValue(questionFields, "question");
   const storedOptions = (questionFields?.options?.arrayValue?.values || []).map(item => item?.stringValue);
-  if (storedText !== questionText.trim() || storedOptions.length !== options.length || storedOptions.some((option, index) => option !== options[index].trim())) return null;
+  if (typeof storedText !== "string" || storedText.trim() !== questionText.trim() || storedOptions.length !== options.length || storedOptions.some((option, index) => typeof option !== "string" || option.trim() !== options[index].trim())) return null;
   const correctOption = firestoreValue(questionFields, "correct_option");
   return { selectionCorrect: selectedOption === null ? null : Number.isInteger(correctOption) && selectedOption === correctOption };
 }
