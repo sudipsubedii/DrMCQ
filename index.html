@@ -1469,7 +1469,7 @@ async function beginExam(){
  $("#examSetupDialog").close();
  path={program,year:String(year),subject,topic:null};
  activeQuestions=randomSample(pool,count);questionIndex=0;chosenIndex=null;answered=false;score=0;
- examAnswers={};examMode=true;isExamResult=false;examReviewMode=false;examEndReason="submitted";examDeadline=Date.now()+minutes*60*1000;$("#remainingText").nextElementSibling.textContent="Remaining questions";
+ examAnswers={};examMode=true;isExamResult=false;examReviewMode=false;examEndReason="submitted";examStartedAt=Date.now();examDeadline=Date.now()+minutes*60*1000;$("#remainingText").nextElementSibling.textContent="Remaining questions";
  setActive("quizSection");$(".persistent-search").classList.add("hidden");$("#quizSection").classList.add("exam-running");
  makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,String(year))},{label:subject,action:()=>renderTopics(program,String(year),subject)},{label:"Exam Mode",action:()=>{}}]);
  $("#quizTitle").textContent=`${subject} Exam`;
@@ -1494,12 +1494,63 @@ function finishExam(reason="submitted"){
  clearInterval(examTimerInterval);examTimerInterval=null;
  examEndReason=reason;
  score=activeQuestions.reduce((n,q,i)=>n+(examAnswers[i]===q.correct_option?1:0),0);
+ void persistExamResult(reason,score);
  examMode=false;isExamResult=true;examReviewMode=false;questionIndex=activeQuestions.length;chosenIndex=null;answered=false;$(".persistent-search").classList.remove("hidden");
  $("#quizSection").classList.remove("exam-running");
  $(".auto-next-label").classList.remove("hidden");
  $("#examTimerPill").classList.add("hidden");
  $("#scoreText").nextElementSibling.textContent="Correct answers";$("#remainingText").nextElementSibling.textContent="Questions in this set";
  renderQuestion();
+}
+
+async function persistExamResult(reason, correctCount){
+ try{
+  const answeredCount=Object.keys(examAnswers).length,total=activeQuestions.length,unansweredCount=total-answeredCount;
+  const compactAnswers=activeQuestions.map((q,i)=>({bankId:q.bankId||"",questionId:q.questionId||"",selectedOption:Object.prototype.hasOwnProperty.call(examAnswers,i)?examAnswers[i]:null,correct:Object.prototype.hasOwnProperty.call(examAnswers,i)?examAnswers[i]===q.correct_option:null}));
+  const reviewAvailable=compactAnswers.length===total&&compactAnswers.every(a=>a.bankId&&a.questionId);
+  const saved=await window.drmcqProgress?.saveExamResult?.({program:path.program,year:path.year,subject:path.subject,totalQuestions:total,answeredCount,correctCount,incorrectCount:Math.max(0,answeredCount-correctCount),unansweredCount,percent:Math.round(correctCount/Math.max(1,total)*100),endReason:reason,durationSeconds:examStartedAt?Math.round((Date.now()-examStartedAt)/1000):0,reviewAvailable,answers:reviewAvailable?compactAnswers:[]});
+  if(saved)showToast("Exam result saved to your study history");
+ }catch(error){console.warn("DrMCQ could not save exam history:",error);showToast("Exam finished, but progress could not be saved. Check your connection and Firestore rules.");}
+}
+async function loadExamHistory(){
+ const host=$("#examHistoryList");host.innerHTML='<p class="history-empty">Loading your exam history…</p>';
+ try{
+  if(!window.drmcqProgress)throw new Error("Study progress is not ready. Refresh and try again.");
+  examHistoryCache=await window.drmcqProgress.listMyExamResults();
+  if(!examHistoryCache.length){host.innerHTML='<p class="history-empty">No completed exams yet. Finish an Exam Mode session to build your history.</p>';return}
+  host.replaceChildren();
+  examHistoryCache.forEach(result=>{
+   const row=document.createElement("article");row.className="exam-history-row";
+   const summary=document.createElement("div");summary.className="exam-history-summary";
+   const title=document.createElement("strong");title.textContent=`${result.subject||"Exam"} · ${result.program||""} Year ${result.year||""}`;
+   const date=result.createdAt?.toDate?result.createdAt.toDate().toLocaleString():"Saved exam";
+   const details=document.createElement("small");details.textContent=`${result.correctCount||0}/${result.totalQuestions||0} correct · ${Number(result.percent)||0}% · ${date}`;
+   summary.append(title,details);
+   const actions=document.createElement("div");actions.className="exam-history-actions";
+   if(result.reviewAvailable){const review=document.createElement("button");review.className="button button-outline";review.type="button";review.textContent="Review";review.onclick=()=>openSavedExam(result.id);actions.append(review)}
+   const remove=document.createElement("button");remove.className="button button-outline";remove.type="button";remove.textContent="Delete";remove.onclick=()=>deleteSavedExam(result.id);actions.append(remove);
+   row.append(summary,actions);host.append(row);
+  });
+ }catch(error){host.replaceChildren();const p=document.createElement("p");p.className="history-empty";p.textContent=error.message||"Could not load exam history.";host.append(p)}
+}
+async function openSavedExam(resultId){
+ const result=examHistoryCache.find(item=>item.id===resultId);if(!result||!result.reviewAvailable)return showToast("This saved result contains scores only; answer review is unavailable.");
+ const api=window.drmcqFirestore;if(!api?.loadBankQuestionById)return showToast("Question-bank access is not ready.");
+ try{
+  showToast("Loading saved exam review…");
+  const hydrated=await Promise.all(result.answers.map(async answer=>({...normalizeQuestion(await api.loadBankQuestionById(answer.bankId,answer.questionId)),bankId:answer.bankId,questionId:answer.questionId})));
+  activeQuestions=hydrated;examAnswers={};result.answers.forEach((answer,i)=>{if(Number.isInteger(answer.selectedOption))examAnswers[i]=answer.selectedOption});
+  score=Number(result.correctCount)||0;path={program:result.program,year:String(result.year),subject:result.subject,topic:null};examEndReason=result.endReason||"submitted";examMode=false;isExamResult=true;examReviewMode=true;questionIndex=0;chosenIndex=null;answered=false;
+  $("#authDialog").close();$(".persistent-search").classList.add("hidden");$("#quizSection").classList.remove("exam-running");
+  $("#quizTitle").textContent=`${result.subject} Exam Review`;$("#quizMeta").textContent=`${result.program} · Year ${result.year} · Saved result · ${result.percent||0}%`;
+  makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:"Study progress",action:()=>{$("#quizSection").classList.add("hidden");$("#authDialog").showModal();$("#signedInActions").classList.remove("hidden");$("#studyProgressPanel").classList.remove("hidden");loadExamHistory()}},{label:"Saved exam review",action:()=>{}}]);
+  setActive("quizSection");renderQuestion();
+ }catch(error){showToast(error.message||"This saved exam can no longer be reviewed. Its question bank may have been removed.");}
+}
+async function deleteSavedExam(resultId){
+ if(!confirm("Delete this saved exam result from your study history?"))return;
+ try{await window.drmcqProgress.deleteMyExamResult(resultId);await loadExamHistory();showToast("Exam result deleted")}
+ catch(error){showToast(error.message||"Could not delete exam result")}
 }
 function previousQuestion(){if((examMode||examReviewMode)&&questionIndex>0){questionIndex--;renderQuestion()}}
 function cancelCurrentExam(){
