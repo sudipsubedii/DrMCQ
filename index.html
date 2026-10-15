@@ -1660,6 +1660,7 @@ async function askChatGPTExplanation(){
  if(examMode){showToast("AI explanations are disabled during Exam Mode.");return}
  if(!isExamResult&&!answered){showToast("Choose an answer first to get an explanation.");return}
  if(aiRequestPending)return;
+ clearTimeout(autoNextTimer);autoNextTimer=null;
  const q=activeQuestions[questionIndex];if(!q)return;const selected=isExamResult?(Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null):chosenIndex;const cacheKey=`${questionIndex}:${q.question}:${selected}`;
  if(aiExplanationCache.has(cacheKey)){$("#aiExplanation").classList.remove("hidden");$("#aiExplanation").textContent=aiExplanationCache.get(cacheKey);return}
  const aiButton=$("#askChatGPT"),panel=$("#aiExplanation");
