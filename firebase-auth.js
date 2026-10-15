@@ -3,7 +3,7 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, collection, getDocs, query, where, setDoc, updateDoc, deleteDoc, addDoc, orderBy, limit, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, collection, getDocs, query, where, setDoc, updateDoc, deleteDoc, addDoc, orderBy, documentId, limit, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const $ = selector => document.querySelector(selector);
@@ -141,17 +141,21 @@ async function deleteQuestionBank(bankId) {
   const bankRef = doc(db, "questionBanks", bankId);
   const bankSnapshot = await getDoc(bankRef);
   if (!bankSnapshot.exists()) throw new Error("This question bank no longer exists.");
-  // Unpublish first; then delete every child question before deleting the parent.
+  // Unpublish first; page through children in bounded batches to avoid loading
+  // a very large bank into browser memory. The parent is removed only afterward.
   await updateDoc(bankRef, { published: false, updatedAt: serverTimestamp() });
-  const questionSnapshot = await getDocs(collection(db, "questionBanks", bankId, "questions"));
-  const rows = questionSnapshot.docs;
-  for (let start = 0; start < rows.length; start += 400) {
+  let deletedQuestions = 0;
+  const questionsRef = collection(db, "questionBanks", bankId, "questions");
+  while (true) {
+    const page = await getDocs(query(questionsRef, orderBy(documentId()), limit(400)));
+    if (page.empty) break;
     const batch = writeBatch(db);
-    rows.slice(start, start + 400).forEach(row => batch.delete(row.ref));
+    page.docs.forEach(row => batch.delete(row.ref));
     await batch.commit();
+    deletedQuestions += page.size;
   }
   await deleteDoc(bankRef);
-  return { id: bankId, deletedQuestions: rows.length };
+  return { id: bankId, deletedQuestions };
 }
 
 async function listPublishedBanks() {
