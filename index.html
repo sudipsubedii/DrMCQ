@@ -451,7 +451,6 @@ body.dark .study-greeting{background:var(--surface)}
         <span class="account-avatar" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg></span>
         <div class="account-profile-copy"><strong id="accountDisplayName">Student</strong><span id="accountContact">Signed in</span><small id="accountProvider">Google account</small></div>
       </div>
-      <div class="account-uid-row"><div><span>Firebase UID</span><code id="accountUid"></code></div><button type="button" class="button button-outline copy-uid" id="copyUidBtn">Copy UID</button></div>
       <p class="account-admin-status" id="accountAdminStatus">Checking admin access…</p>
       <button class="button button-outline" id="viewProgressBtn" type="button">Study progress and exam history</button>
       <section class="study-progress-panel hidden" id="studyProgressPanel" aria-label="Saved exam history">
@@ -1538,7 +1537,7 @@ async function loadExamHistory(){
    const remove=document.createElement("button");remove.className="button button-outline";remove.type="button";remove.textContent="Delete";remove.onclick=()=>deleteSavedExam(result.id);actions.append(remove);
    row.append(summary,actions);host.append(row);
   });
- }catch(error){host.replaceChildren();const p=document.createElement("p");p.className="history-empty";p.textContent=error.message||"Could not load exam history.";host.append(p)}
+ }catch(error){host.replaceChildren();const p=document.createElement("p");p.className="history-empty";p.textContent=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"")?"Firestore blocked access to exam history. Publish the current firestore.rules from GitHub main in Firebase Console → Firestore Database → Rules, then click Publish and Refresh here.":(error.message||"Could not load exam history.");host.append(p)}
 }
 async function openSavedExam(resultId){
  const result=examHistoryCache.find(item=>item.id===resultId);if(!result||!result.reviewAvailable)return showToast("This saved result contains scores only; answer review is unavailable.");
@@ -1632,7 +1631,7 @@ async function startQuiz(program,year,subject,topic){
 function normalizeQuestion(q,defaults={}){const options=Array.isArray(q.options)?q.options:(q.options&&typeof q.options==="object"?Object.values(q.options):[]);let correct=q.correct_option??q.correctAnswer??q.answer??q.correct; if(typeof correct==="string"){const letter=correct.trim().toUpperCase();if(/^[A-Z]$/.test(letter))correct=letter.charCodeAt(0)-65;else if(options.includes(correct))correct=options.indexOf(correct);else if(/^\d+$/.test(correct))correct=Number(correct)}if(typeof correct==="string")correct=Number(correct);return {question:String(q.question??q.text??""),options:options.map(String),correct_option:Number.isFinite(correct)?correct:-1,explanation:String(q.explanation??q.rationale??""),difficulty:String(q.difficulty??"Standard"),topic:String(q.topic??defaults.topic??""),...({source:q.source||undefined})}}
 function renderQuestion(){
  const q=activeQuestions[questionIndex];$("#feedback").classList.add("hidden");
- const reviewActive=Boolean(q)&&isExamResult&&examReviewMode;$("#quizSection").classList.toggle("review-mode",reviewActive);$("#examReviewTools").classList.toggle("hidden",!reviewActive);
+ const reviewActive=Boolean(q)&&isExamResult&&examReviewMode;const practiceExplainActive=Boolean(q)&&!examMode&&!isExamResult&&answered;const aiPanelActive=reviewActive||practiceExplainActive;$("#quizSection").classList.toggle("review-mode",reviewActive);$("#examReviewTools").classList.toggle("hidden",!aiPanelActive);
  if(!q){
   $("#difficulty").textContent="Complete";$("#progressBar").style.width="100%";$("#showAnswer").classList.add("hidden");$("#prevQuestion").classList.add("hidden");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.add("hidden");
   $("#nextQuestion").textContent="Back to topics →";$("#nextQuestion").onclick=()=>{examReviewMode=false;isExamResult=false;$("#quizSection").classList.remove("exam-running","review-mode");renderTopics(path.program,path.year,path.subject)};
@@ -1649,28 +1648,32 @@ function renderQuestion(){
  $("#nextQuestion").textContent=examMode?(questionIndex===activeQuestions.length-1?"Submit exam ✓":"Next question →"):(reviewActive?(questionIndex===activeQuestions.length-1?"Back to results →":"Next question →"):(questionIndex===activeQuestions.length-1?"Finish set →":"Next question →"));$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").disabled=questionIndex===0;
  $("#questionCount").textContent=`QUESTION ${questionIndex+1} / ${activeQuestions.length}`;$("#questionText").textContent=q.question;$("#difficulty").textContent=q.difficulty;$("#options").replaceChildren();
  const selectedIsCorrect=chosenIndex!==null&&(typeof reviewAnswerCorrectness[questionIndex]==="boolean"?reviewAnswerCorrectness[questionIndex]:chosenIndex===q.correct_option);
- q.options.forEach((option,i)=>{const btn=document.createElement("button");btn.className="option";btn.type="button";if(examMode&&chosenIndex===i)btn.classList.add("selected");if(reviewActive&&chosenIndex===i){btn.classList.add("selected");btn.classList.add(selectedIsCorrect?"correct":"incorrect")}btn.innerHTML=`<span class="option-letter">${String.fromCharCode(65+i)}</span><span>${escapeHTML(option)}</span>`;if(reviewActive){btn.disabled=true;btn.setAttribute("aria-disabled","true")}else btn.onclick=()=>selectOption(i);$("#options").append(btn)});
+ q.options.forEach((option,i)=>{const btn=document.createElement("button");btn.className="option";btn.type="button";if(examMode&&chosenIndex===i)btn.classList.add("selected");if(reviewActive&&i===q.correct_option)btn.classList.add("correct");if(reviewActive&&chosenIndex===i){btn.classList.add("selected");if(!selectedIsCorrect)btn.classList.add("incorrect")}btn.innerHTML=`<span class="option-letter">${String.fromCharCode(65+i)}</span><span>${escapeHTML(option)}</span>`;if(reviewActive){btn.disabled=true;btn.setAttribute("aria-disabled","true")}else btn.onclick=()=>selectOption(i);$("#options").append(btn)});
  if(!examMode&&!reviewActive&&answered)$$(".option")[chosenIndex]?.classList.add("selected");
- if(reviewActive){const status=$("#reviewAnswerStatus");status.className="review-answer-status";if(chosenIndex===null){status.textContent="Not answered";status.classList.add("unanswered-text")}else if(selectedIsCorrect){status.textContent="Your selected answer · Correct";status.classList.add("correct-text")}else{status.textContent="Your selected answer · Incorrect";status.classList.add("incorrect-text")}
-  const cacheKey=`${questionIndex}:${q.question}`,cached=aiExplanationCache.get(cacheKey),canExplain=Boolean(q.bankId&&q.questionId);$("#aiExplanation").classList.toggle("hidden",!cached);$("#aiExplanation").textContent=cached||"";$("#aiAllowanceText").textContent=!canExplain?"AI explanations require a published Firebase question bank.":(aiRemainingToday===null?"5 quick explanations per day":`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today`);$("#askChatGPT").disabled=aiRequestPending||!canExplain;
+ if(aiPanelActive){const status=$("#reviewAnswerStatus");status.className="review-answer-status";if(chosenIndex===null){status.textContent=reviewActive?"Not answered":"Answer selected";status.classList.add("unanswered-text")}else if(selectedIsCorrect){status.textContent=reviewActive?"Your selected answer · Correct":"Correct answer";status.classList.add("correct-text")}else{status.textContent=reviewActive?"Your selected answer · Incorrect":"Incorrect — review the green option";status.classList.add("incorrect-text")}
+  const cacheKey=\`${questionIndex}:${q.question}\`,cached=aiExplanationCache.get(cacheKey),canExplain=Boolean(q.bankId&&q.questionId);$("#aiExplanation").classList.toggle("hidden",!cached);$("#aiExplanation").textContent=cached||"";$("#aiAllowanceText").textContent=!canExplain?"AI explanations require a published Firebase question bank.":(aiRemainingToday===null?"5 quick explanations per day":\`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today\`);$("#askChatGPT").disabled=aiRequestPending||!canExplain;
  }else{$("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";$("#askChatGPT").disabled=false}
  $("#progressBar").style.width=`${(questionIndex+(reviewActive?1:0))/Math.max(1,activeQuestions.length)*100}%`;
  if(reviewActive){$("#questionText").classList.remove("review-page-transition");void $("#questionText").offsetWidth;$("#questionText").classList.add("review-page-transition")}updateQuizStats();
 }
 async function askChatGPTExplanation(){
- if(!isExamResult||!examReviewMode||examMode){showToast("AI explanations are available only after the exam is submitted.");return}if(aiRequestPending)return;
- const q=activeQuestions[questionIndex];if(!q)return;const cacheKey=`${questionIndex}:${q.question}`;
+ if(examMode){showToast("AI explanations are disabled during Exam Mode.");return}
+ if(!isExamResult&&!answered){showToast("Choose an answer first to get an explanation.");return}
+ if(aiRequestPending)return;
+ const q=activeQuestions[questionIndex];if(!q)return;const cacheKey=\`${questionIndex}:${q.question}\`;
  if(aiExplanationCache.has(cacheKey)){$("#aiExplanation").classList.remove("hidden");$("#aiExplanation").textContent=aiExplanationCache.get(cacheKey);return}
- const aiButton=$("#askChatGPT"),panel=$("#aiExplanation"),selected=Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null;
+ const aiButton=$("#askChatGPT"),panel=$("#aiExplanation"),selected=isExamResult?(Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null):chosenIndex;
  aiRequestPending=true;aiButton.disabled=true;aiButton.textContent="Preparing explanation…";panel.classList.remove("hidden");panel.textContent="Generating a quick explanation…";
  try{
   if(!window.drmcqAuth?.getCurrentUser?.())throw new Error("Sign in to use AI explanations.");
-  if(!q.bankId||!q.questionId)throw new Error("AI explanations are available for questions in published Firebase question banks.");
-  if(!activeExamResultId&&examSavePromise)await examSavePromise;
-  if(!activeExamResultId)throw new Error("This exam result could not be saved, so the server cannot verify the submitted question. Check your connection and Firestore rules.");
-  const token=await window.drmcqAuth.getIdToken();const response=await fetch("/api/ask-explanation",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`},body:JSON.stringify({attemptId:activeExamResultId,bankId:q.bankId,questionId:q.questionId,program:path.program,year:path.year,subject:path.subject,topic:q.topic||path.topic||"",question:q.question,options:q.options,selectedOption:selected})});
+  if(!q.bankId||!q.questionId)throw new Error("AI explanations require a published Firebase question bank.");
+  const isReview=isExamResult&&examReviewMode;
+  if(isReview&&!activeExamResultId&&examSavePromise)await examSavePromise;
+  if(isReview&&!activeExamResultId)throw new Error("This exam result could not be saved. Publish the updated Firestore rules, then submit another exam.");
+  const token=await window.drmcqAuth.getIdToken();const payload={mode:isReview?"review":"practice",attemptId:isReview?activeExamResultId:null,bankId:q.bankId,questionId:q.questionId,program:path.program,year:path.year,subject:path.subject,topic:q.topic||path.topic||"",question:q.question,options:q.options,selectedOption:selected};
+  const response=await fetch("/api/ask-explanation",{method:"POST",headers:{"Content-Type":"application/json","Authorization":\`Bearer ${token}\`},body:JSON.stringify(payload)});
   const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"AI explanation could not be generated. Please try again.");const explanation=String(data.explanation||"").trim();if(!explanation)throw new Error("The AI service returned an empty explanation. Please try again.");
-  aiExplanationCache.set(cacheKey,explanation);aiRemainingToday=Number.isInteger(data.remaining)?data.remaining:aiRemainingToday;panel.textContent=explanation;$("#aiAllowanceText").textContent=aiRemainingToday===null?"Daily allowance applies":`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today`;
+  aiExplanationCache.set(cacheKey,explanation);aiRemainingToday=Number.isInteger(data.remaining)?data.remaining:aiRemainingToday;panel.textContent=explanation;$("#aiAllowanceText").textContent=aiRemainingToday===null?"Daily allowance applies":\`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today\`;
  }catch(error){panel.textContent=error.message||"Could not generate an explanation. Please try again."}
  finally{aiRequestPending=false;aiButton.disabled=false;aiButton.innerHTML='<span aria-hidden="true">✦</span> Ask ChatGPT'}
 }
