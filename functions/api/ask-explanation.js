@@ -39,9 +39,9 @@ function firestoreValue(fields, key) {
 
 
 async function getPublishedQuestion({ projectId, apiKey, idToken, bankId, questionId, questionText, options, program, year, subject }) {
-  const prefix = \`https://firestore.googleapis.com/v1/projects/\${encodeURIComponent(projectId)}/databases/(default)/documents\`;
-  const headers = { "Authorization": \`Bearer \${idToken}\` };
-  const bankUrl = \`\${prefix}/questionBanks/\${encodeURIComponent(bankId)}?key=\${encodeURIComponent(apiKey)}\`;
+  const prefix = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents`;
+  const headers = { "Authorization": `Bearer ${idToken}` };
+  const bankUrl = `${prefix}/questionBanks/${encodeURIComponent(bankId)}?key=${encodeURIComponent(apiKey)}`;
   const bankResponse = await fetch(bankUrl, { headers });
   if (!bankResponse.ok) return null;
   const bank = await bankResponse.json();
@@ -51,7 +51,7 @@ async function getPublishedQuestion({ projectId, apiKey, idToken, bankId, questi
   if (subject && firestoreValue(bankFields, "subject") !== subject) return null;
   if (year && Number(firestoreValue(bankFields, "year")) !== Number(year)) return null;
 
-  const questionUrl = \`\${prefix}/questionBanks/\${encodeURIComponent(bankId)}/questions/\${encodeURIComponent(questionId)}?key=\${encodeURIComponent(apiKey)}\`;
+  const questionUrl = `${prefix}/questionBanks/${encodeURIComponent(bankId)}/questions/${encodeURIComponent(questionId)}?key=${encodeURIComponent(apiKey)}`;
   const questionResponse = await fetch(questionUrl, { headers });
   if (!questionResponse.ok) return null;
   const question = await questionResponse.json();
