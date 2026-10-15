@@ -37,7 +37,7 @@ function firestoreValue(fields, key) {
   return undefined;
 }
 
-async function getSubmittedExamAnswer({ projectId, apiKey, idToken, uid, attemptId, bankId, questionId, selectedOption }) {
+async function getSubmittedExamAnswer({ projectId, apiKey, idToken, uid, attemptId, bankId, questionId, selectedOption, questionText, options }) {
   const path = ["users", encodeURIComponent(uid), "examResults", encodeURIComponent(attemptId)].join("/");
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${path}?key=${encodeURIComponent(apiKey)}`;
   const response = await fetch(url, { headers: { "Authorization": `Bearer ${idToken}` } });
@@ -53,8 +53,17 @@ async function getSubmittedExamAnswer({ projectId, apiKey, idToken, uid, attempt
   if (!match) return null;
   const savedSelection = firestoreValue(match, "selectedOption");
   if (savedSelection !== selectedOption) return null;
-  const savedCorrectness = firestoreValue(match, "correct");
-  return { selectionCorrect: typeof savedCorrectness === "boolean" ? savedCorrectness : null };
+  const questionPath = ["questionBanks", encodeURIComponent(bankId), "questions", encodeURIComponent(questionId)].join("/");
+  const questionUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${questionPath}?key=${encodeURIComponent(apiKey)}`;
+  const questionResponse = await fetch(questionUrl, { headers: { "Authorization": `Bearer ${idToken}` } });
+  if (!questionResponse.ok) return null;
+  const storedQuestion = await questionResponse.json();
+  const questionFields = storedQuestion?.fields;
+  const storedText = firestoreValue(questionFields, "question");
+  const storedOptions = (questionFields?.options?.arrayValue?.values || []).map(item => item?.stringValue);
+  if (storedText !== questionText.trim() || storedOptions.length !== options.length || storedOptions.some((option, index) => option !== options[index].trim())) return null;
+  const correctOption = firestoreValue(questionFields, "correct_option");
+  return { selectionCorrect: selectedOption === null ? null : Number.isInteger(correctOption) && selectedOption === correctOption };
 }
 
 function nepalDateParts(date) {
@@ -126,7 +135,9 @@ export async function onRequestPost({ request, env }) {
       attemptId: body.attemptId,
       bankId: body.bankId,
       questionId: body.questionId,
-      selectedOption: body.selectedOption
+      selectedOption: body.selectedOption,
+      questionText: body.question,
+      options: body.options
     });
   } catch {
     return json({ error: "Could not verify the submitted exam. Please try again." }, 502);
