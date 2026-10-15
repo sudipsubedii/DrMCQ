@@ -62,8 +62,8 @@ async function getSubmittedExamAnswer({ projectId, apiKey, idToken, uid, attempt
   const storedText = firestoreValue(questionFields, "question");
   const storedOptions = (questionFields?.options?.arrayValue?.values || []).map(item => item?.stringValue);
   if (typeof storedText !== "string" || storedText.trim() !== questionText.trim() || storedOptions.length !== options.length || storedOptions.some((option, index) => typeof option !== "string" || option.trim() !== options[index].trim())) return null;
-  const correctOption = firestoreValue(questionFields, "correct_option");
-  return { selectionCorrect: selectedOption === null ? null : Number.isInteger(correctOption) && selectedOption === correctOption };
+  const savedCorrectness = firestoreValue(match, "correct");
+  return { selectionCorrect: selectedOption === null ? null : typeof savedCorrectness === "boolean" ? savedCorrectness : null };
 }
 
 function nepalDateParts(date) {
