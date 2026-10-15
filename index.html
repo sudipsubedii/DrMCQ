@@ -1384,7 +1384,7 @@ function randomSample(items,count){const a=[...items];for(let i=a.length-1;i>0;i
 function allTopicQuestions(p,y,s,t){
  const key=topicKey(p,y,s,t);
  const legacy=questionBank[key]||[];
- const uploaded=uploadedFiles.filter(f=>f.program===p&&String(f.year)===String(y)&&f.subject===s&&f.topic===t).flatMap(f=>f.questions||[]);
+ const uploaded=uploadedFiles.filter(f=>!f.cloud&&!f.bankId&&f.program===p&&String(f.year)===String(y)&&f.subject===s&&f.topic===t).flatMap(f=>f.questions||[]);
  const remote=cloudQuestionsCache.get(key)||[];
  return [...legacy,...uploaded,...remote];
 }
@@ -1573,7 +1573,7 @@ function updateStats(){
  let subjects=0,topics=0;
  for(const p of Object.keys(curriculum))for(const y of Object.keys(curriculum[p])){subjects+=Object.keys(curriculum[p][y]).length;topics+=Object.values(curriculum[p][y]).reduce((n,a)=>n+a.length,0)}
  $("#subjectCount").textContent=subjects;$("#topicCount").textContent=topics;
- $("#questionTotal").textContent=Object.values(questionBank).reduce((n,a)=>n+a.length,0)+uploadedFiles.reduce((n,f)=>n+(f.questions||[]).length,0)+cloudBanks.reduce((n,b)=>n+(Number(b.questionCount)||0),0);
+ $("#questionTotal").textContent=Object.values(questionBank).reduce((n,a)=>n+a.length,0)+uploadedFiles.reduce((n,f)=>n+(!f.cloud&&!f.bankId?(f.questions||[]).length:0),0)+cloudBanks.reduce((n,b)=>n+(Number(b.questionCount)||0),0);
 }
 function crumb(label,callback){const b=document.createElement("button");b.className="crumb";b.textContent=label;b.onclick=callback;return b}
 function makeBreadcrumbs(target,parts){target.replaceChildren();parts.forEach((part,i)=>{if(i){const sep=document.createElement("span");sep.textContent="›";target.append(sep)}target.append(crumb(part.label,part.action))})}
