@@ -1516,7 +1516,7 @@ async function persistExamResult(reason, correctCount){
   const saved=await window.drmcqProgress?.saveExamResult?.({program:path.program,year:path.year,subject:path.subject,totalQuestions:total,answeredCount,correctCount,incorrectCount:Math.max(0,answeredCount-correctCount),unansweredCount,percent:Math.round(correctCount/Math.max(1,total)*100),endReason:reason,durationSeconds:examStartedAt?Math.round((Date.now()-examStartedAt)/1000):0,reviewAvailable,answers:reviewAvailable?compactAnswers:[]});
   if(saved){activeExamResultId=saved.id;showToast("Exam result saved to your study history");return saved;}
   return null;
- }catch(error){console.warn("DrMCQ could not save exam history:",error);showToast("Exam finished, but progress could not be saved. Check your connection and Firestore rules.");return null;}
+ }catch(error){console.warn("DrMCQ could not save exam history:",error);const permissionsDenied=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"");showToast(permissionsDenied?"Firestore blocked saving exam history. Publish the users/{UID}/examResults rule from GitHub main/firestore.rules in Firebase Console → Firestore Database → Rules, then try another exam.":"Exam finished, but progress could not be saved: "+(error.message||"check your connection and Firestore rules."));return null;}
 }
 async function loadExamHistory(){
  const host=$("#examHistoryList");host.innerHTML='<p class="history-empty">Loading your exam history…</p>';
