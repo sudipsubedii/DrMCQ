@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="DrMCQ privacy information for student accounts, exam progress and AI explanations.">
+  <title>Privacy Policy · DrMCQ</title>
+  <style>
+    :root{color-scheme:light dark;--bg:#f7faf8;--surface:#fff;--text:#17211b;--muted:#64736a;--line:#dce7df;--green:#1db75a}
+    @media(prefers-color-scheme:dark){:root{--bg:#101511;--surface:#171d19;--text:#edf5ef;--muted:#a0afa4;--line:#2b382f}}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 system-ui,-apple-system,Segoe UI,sans-serif}
+    main{width:min(860px,calc(100% - 32px));margin:36px auto 60px;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:clamp(22px,5vw,52px)}
+    a{color:var(--green)}.brand{font-weight:850;letter-spacing:-.05em;font-size:24px}.brand span{color:var(--green)}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--green);font-weight:800;margin-top:28px}
+    h1{font-size:clamp(32px,6vw,46px);line-height:1.1;letter-spacing:-.055em;margin:8px 0 12px}h2{font-size:20px;letter-spacing:-.025em;margin-top:30px}p,li{color:var(--muted)}ul{padding-left:22px}footer{border-top:1px solid var(--line);margin-top:34px;padding-top:18px;font-size:12px;color:var(--muted)}
+  </style>
+</head>
+<body><main>
+  <a class="brand" href="./">Dr<span>MCQ</span></a>
+  <div class="eyebrow">Your information</div>
+  <h1>Privacy Policy</h1>
+  <p>Last updated: 15 October 2026</p>
+  <p>This policy explains what DrMCQ processes when you sign in, practise questions, save an exam result, or request an AI explanation. DrMCQ is intended for educational revision of medical and dental multiple-choice questions.</p>
+
+  <h2>1. Account information</h2>
+  <p>DrMCQ uses Firebase Authentication for Google sign-in and email/password accounts. Firebase may process account identifiers, email address, display name, provider details and authentication events to provide sign-in and security features. Do not share your password or verification credentials.</p>
+
+  <h2>2. Exam progress</h2>
+  <p>When an exam is submitted while you are signed in, DrMCQ may save the programme, year, subject, score, answer counts, duration, submission time, and references to the question-bank items you answered. It stores question references instead of duplicating full question text in every result where those references are available. You can review or delete saved results from the Study progress section of your account. If a question bank is removed, a saved review may no longer be able to reload its questions.</p>
+
+  <h2>3. AI explanations</h2>
+  <p>If you select “Ask ChatGPT” during post-exam review, DrMCQ sends the question, its answer choices, subject context, and whether your selected choice was correct to the DrMCQ server, which sends the request to the OpenAI API to generate a short explanation. DrMCQ does not send your Firebase user ID or your account email to OpenAI in that question payload, and it does not send the official correct-option index. AI-generated explanations can be incomplete or incorrect and are for education, not clinical decision-making.</p>
+  <p>AI explanations are limited to five requests per day per signed-in account in the initial version. The service provider processes requests according to its own policies. Read the <a href="https://openai.com/policies/privacy-policy/" target="_blank" rel="noopener noreferrer">OpenAI Privacy Policy</a>.</p>
+
+  <h2>4. Browser storage</h2>
+  <p>DrMCQ may use browser storage for preferences such as theme and for local-only data left by earlier versions. Avoid using a public or shared device for sensitive account activity, and sign out when finished.</p>
+
+  <h2>5. Sharing and security</h2>
+  <p>DrMCQ uses Firebase security rules to restrict account-specific exam history and administrative actions. Secrets used by the AI service are configured on the server rather than in page JavaScript. No online service can guarantee absolute security, so keep your account credentials private.</p>
+
+  <h2>6. Deleting information</h2>
+  <p>You can delete individual saved exam results from the Study progress section. To request deletion of an account or ask a question about this policy, use the official DrMCQ social/contact channel made available by the site owner.</p>
+
+  <h2>7. Changes</h2>
+  <p>This policy may be updated as DrMCQ features change. The latest version will be available on this page.</p>
+  <footer><a href="./">← Return to DrMCQ</a> · Educational use only; not medical advice.</footer>
+</main></body></html>
