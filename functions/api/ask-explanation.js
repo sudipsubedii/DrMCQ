@@ -25,6 +25,38 @@ async function getFirebaseUser(idToken, apiKey) {
   return user?.localId ? { uid: user.localId, email: user.email || null } : null;
 }
 
+
+function firestoreValue(fields, key) {
+  const value = fields?.[key];
+  if (!value) return undefined;
+  if (Object.prototype.hasOwnProperty.call(value, "nullValue")) return null;
+  if (typeof value.stringValue === "string") return value.stringValue;
+  if (typeof value.booleanValue === "boolean") return value.booleanValue;
+  if (value.integerValue !== undefined) return Number(value.integerValue);
+  if (value.doubleValue !== undefined) return Number(value.doubleValue);
+  return undefined;
+}
+
+async function getSubmittedExamAnswer({ projectId, apiKey, idToken, uid, attemptId, bankId, questionId, selectedOption }) {
+  const path = ["users", encodeURIComponent(uid), "examResults", encodeURIComponent(attemptId)].join("/");
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${path}?key=${encodeURIComponent(apiKey)}`;
+  const response = await fetch(url, { headers: { "Authorization": `Bearer ${idToken}` } });
+  if (!response.ok) return null;
+  const document = await response.json();
+  const fields = document?.fields;
+  if (firestoreValue(fields, "uid") !== uid || firestoreValue(fields, "reviewAvailable") !== true) return null;
+  const values = fields?.answers?.arrayValue?.values;
+  if (!Array.isArray(values)) return null;
+  const match = values.map(item => item?.mapValue?.fields || {}).find(item =>
+    firestoreValue(item, "bankId") === bankId && firestoreValue(item, "questionId") === questionId
+  );
+  if (!match) return null;
+  const savedSelection = firestoreValue(match, "selectedOption");
+  if (savedSelection !== selectedOption) return null;
+  const savedCorrectness = firestoreValue(match, "correct");
+  return { selectionCorrect: typeof savedCorrectness === "boolean" ? savedCorrectness : null };
+}
+
 function nepalDateParts(date) {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Kathmandu",
@@ -56,10 +88,11 @@ export async function onRequestPost({ request, env }) {
   const authHeader = request.headers.get("Authorization") || "";
   const match = authHeader.match(/^Bearer\s+([A-Za-z0-9._~-]+)$/);
   if (!match) return json({ error: "Sign in with Google or email to use AI explanations." }, 401);
+  const idToken = match[1];
 
   let user;
   try {
-    user = await getFirebaseUser(match[1], env.FIREBASE_API_KEY);
+    user = await getFirebaseUser(idToken, env.FIREBASE_API_KEY);
   } catch {
     return json({ error: "Could not verify the signed-in account. Please try again." }, 502);
   }
@@ -72,15 +105,34 @@ export async function onRequestPost({ request, env }) {
 
   let body;
   try { body = JSON.parse(raw); } catch { return json({ error: "The question payload is not valid JSON." }, 400); }
+  const idPattern = /^[A-Za-z0-9_-]{10,64}$/;
   if (!body || !validText(body.question, 1800) || !Array.isArray(body.options) ||
       body.options.length < 2 || body.options.length > 6 ||
       !body.options.every(option => validText(option, 450)) ||
       !(body.selectedOption === null || (Number.isInteger(body.selectedOption) && body.selectedOption >= 0 && body.selectedOption < body.options.length)) ||
-      !(body.selectionCorrect === null || typeof body.selectionCorrect === "boolean")) {
-    return json({ error: "The question or answer selection is incomplete or invalid." }, 400);
+      !validText(body.attemptId, 64) || !idPattern.test(body.attemptId) ||
+      !validText(body.bankId, 64) || !idPattern.test(body.bankId) ||
+      !validText(body.questionId, 64) || !idPattern.test(body.questionId)) {
+    return json({ error: "The question or submitted-exam reference is incomplete or invalid." }, 400);
   }
-  if (body.selectedOption === null && body.selectionCorrect !== null) {
-    return json({ error: "An unanswered question cannot have an answer correctness flag." }, 400);
+
+  let submittedAnswer;
+  try {
+    submittedAnswer = await getSubmittedExamAnswer({
+      projectId: env.FIREBASE_PROJECT_ID || "drmcq-fe509",
+      apiKey: env.FIREBASE_API_KEY,
+      idToken,
+      uid: user.uid,
+      attemptId: body.attemptId,
+      bankId: body.bankId,
+      questionId: body.questionId,
+      selectedOption: body.selectedOption
+    });
+  } catch {
+    return json({ error: "Could not verify the submitted exam. Please try again." }, 502);
+  }
+  if (!submittedAnswer) {
+    return json({ error: "AI explanations are available only for questions recorded in your submitted exam review." }, 403);
   }
 
   const now = new Date();
@@ -104,7 +156,9 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "AI usage limits could not be saved. Please try later." }, 503);
   }
 
-  const selectedText = body.selectedOption === null ? "No option was selected." : `Selected option: ${String.fromCharCode(65 + body.selectedOption)}. ${body.options[body.selectedOption]}\nSelection status: ${body.selectionCorrect ? "correct" : "incorrect"} according to DrMCQ's answer key.`;
+  const selectedText = body.selectedOption === null
+    ? "No option was selected."
+    : `Selected option: ${String.fromCharCode(65 + body.selectedOption)}. ${body.options[body.selectedOption]}\\nSelection status: ${submittedAnswer.selectionCorrect === true ? "correct" : submittedAnswer.selectionCorrect === false ? "incorrect" : "not marked"} according to the stored exam result.`;
   const questionPacket = {
     programme: typeof body.program === "string" ? body.program.slice(0, 20) : "",
     year: String(body.year ?? "").slice(0, 10),
