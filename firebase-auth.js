@@ -3,7 +3,7 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, collection, getDocs, query, where, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, collection, getDocs, query, where, setDoc, updateDoc, deleteDoc, addDoc, orderBy, limit, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const $ = selector => document.querySelector(selector);
@@ -164,9 +164,56 @@ async function listPublishedBanks() {
 async function loadBankQuestions(bankId) {
   if (!db || !bankId) throw new Error("Question bank connection is not ready.");
   const snapshot = await getDocs(collection(db, "questionBanks", bankId, "questions"));
-  return snapshot.docs
-    .map(item => ({ id: item.id, ...item.data() }))
+  return snapshot.docs.map(item => ({ id: item.id, bankId, ...item.data() }))
     .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+}
+async function loadBankQuestionById(bankId, questionId) {
+  if (!db || !bankId || !questionId) throw new Error("Saved question reference is incomplete.");
+  const snapshot = await getDoc(doc(db, "questionBanks", bankId, "questions", questionId));
+  if (!snapshot.exists()) throw new Error("A question from this old exam is no longer available in its original bank.");
+  return { id: snapshot.id, bankId, ...snapshot.data() };
+}
+async function saveExamResult(result) {
+  const user = auth?.currentUser;
+  if (!user || !db) throw new Error("Sign in to save exam progress.");
+  if (!result || !Number.isInteger(result.totalQuestions) || result.totalQuestions < 1) throw new Error("Exam result data is invalid.");
+  const answers = Array.isArray(result.answers) ? result.answers.slice(0, 200).map(item => ({
+    bankId: typeof item.bankId === "string" ? item.bankId.slice(0, 160) : "",
+    questionId: typeof item.questionId === "string" ? item.questionId.slice(0, 160) : "",
+    selectedOption: Number.isInteger(item.selectedOption) ? item.selectedOption : null,
+    correct: typeof item.correct === "boolean" ? item.correct : null
+  })) : [];
+  const record = {
+    uid: user.uid,
+    program: String(result.program || "").slice(0, 10),
+    year: Number(result.year) || 0,
+    subject: String(result.subject || "").slice(0, 120),
+    totalQuestions: result.totalQuestions,
+    answeredCount: Number(result.answeredCount) || 0,
+    correctCount: Number(result.correctCount) || 0,
+    incorrectCount: Number(result.incorrectCount) || 0,
+    unansweredCount: Number(result.unansweredCount) || 0,
+    percent: Number(result.percent) || 0,
+    endReason: String(result.endReason || "submitted").slice(0, 30),
+    durationSeconds: Math.max(0, Number(result.durationSeconds) || 0),
+    reviewAvailable: result.reviewAvailable === true && answers.every(item => item.bankId && item.questionId),
+    answers,
+    createdAt: serverTimestamp()
+  };
+  const saved = await addDoc(collection(db, "users", user.uid, "examResults"), record);
+  return { id: saved.id, ...record };
+}
+async function listMyExamResults() {
+  const user = auth?.currentUser;
+  if (!user || !db) throw new Error("Sign in to see study progress.");
+  const snapshot = await getDocs(query(collection(db, "users", user.uid, "examResults"), orderBy("createdAt", "desc"), limit(20)));
+  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+}
+async function deleteMyExamResult(resultId) {
+  const user = auth?.currentUser;
+  if (!user || !db) throw new Error("Sign in to manage study progress.");
+  await deleteDoc(doc(db, "users", user.uid, "examResults", resultId));
+  return true;
 }
 
 async function publishQuestionBank({ program, year, subject, topic, filename, questions }) {
@@ -378,7 +425,8 @@ try {
   const app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getFirestore(app);
-  window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
+  window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
+  window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult };
   window.drmcqAuth = { getCurrentUser: () => auth?.currentUser || null, getIdToken: async () => { if (!auth?.currentUser) throw new Error("Sign in first."); return auth.currentUser.getIdToken(); } };
   window.dispatchEvent(new Event("drmcq-firestore-ready"));
   onAuthStateChanged(auth, async user => {
