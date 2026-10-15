@@ -16,6 +16,7 @@ In Cloudflare Dashboard → Workers & Pages → your DrMCQ Pages project → Set
 
 - **Secret** `OPENAI_API_KEY`: the replacement OpenAI API key, stored server-side.
 - **Variable** `FIREBASE_API_KEY`: the Firebase Web API key from `firebase-config.js`. This is a public Firebase client configuration value, used here to verify Firebase ID tokens through Firebase's account lookup endpoint. Do not put an OpenAI key here.
+- Optional **Variable** `FIREBASE_PROJECT_ID`: `drmcq-fe509` (the code falls back to this project ID if the variable is omitted).
 
 Create a Workers KV namespace for daily AI usage and bind it in Cloudflare Pages:
 
@@ -24,7 +25,7 @@ Create a Workers KV namespace for daily AI usage and bind it in Cloudflare Pages
 3. Set the binding name to **`DRMCQ_AI_LIMITS`** and select that namespace.
 4. Configure production and preview environments as appropriate, then redeploy.
 
-The first version limits each authenticated Firebase UID to five AI explanations per Nepal calendar day. KV is eventually consistent; it is a lightweight limit and can allow edge-case overages during simultaneous requests. Set a budget/usage alert in the OpenAI platform as well. A daily app limit does not replace provider-side billing controls.
+The first version limits each authenticated Firebase UID to five AI explanations per Nepal calendar day. Before generating an explanation, the endpoint checks that the question belongs to a saved exam result owned by the signed-in user and that the submitted question/options match the published Firestore question. KV is eventually consistent; it is a lightweight limit and can allow edge-case overages during simultaneous requests. Set a budget/usage alert in the OpenAI platform as well. A daily app limit does not replace provider-side billing controls. OpenAI API usage is billed separately from a ChatGPT subscription.
 
 ## Firestore exam history rules
 
