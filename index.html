@@ -1355,6 +1355,7 @@ let examReviewMode = false;
 let aiRequestPending = false;
 const aiExplanationCache = new Map();
 let aiRemainingToday = null;
+let reviewAnswerCorrectness = [];
 let activeExamResultId = null;
 let examSavePromise = null;
 let adminBanks = [];
@@ -1474,7 +1475,7 @@ async function beginExam(){
  $("#examSetupDialog").close();
  path={program,year:String(year),subject,topic:null};
  activeQuestions=randomSample(pool,count);questionIndex=0;chosenIndex=null;answered=false;score=0;
- examAnswers={};examMode=true;isExamResult=false;examReviewMode=false;activeExamResultId=null;examSavePromise=null;examEndReason="submitted";examStartedAt=Date.now();examDeadline=Date.now()+minutes*60*1000;$("#remainingText").nextElementSibling.textContent="Remaining questions";
+ examAnswers={};examMode=true;isExamResult=false;examReviewMode=false;activeExamResultId=null;examSavePromise=null;reviewAnswerCorrectness=[];examEndReason="submitted";examStartedAt=Date.now();examDeadline=Date.now()+minutes*60*1000;$("#remainingText").nextElementSibling.textContent="Remaining questions";
  setActive("quizSection");$(".persistent-search").classList.add("hidden");$("#quizSection").classList.add("exam-running");
  makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,String(year))},{label:subject,action:()=>renderTopics(program,String(year),subject)},{label:"Exam Mode",action:()=>{}}]);
  $("#quizTitle").textContent=`${subject} Exam`;
@@ -1546,7 +1547,7 @@ async function openSavedExam(resultId){
   showToast("Loading saved exam review…");
   const hydrated=await Promise.all(result.answers.map(async answer=>({...normalizeQuestion(await api.loadBankQuestionById(answer.bankId,answer.questionId)),bankId:answer.bankId,questionId:answer.questionId})));
   activeQuestions=hydrated;examAnswers={};result.answers.forEach((answer,i)=>{if(Number.isInteger(answer.selectedOption))examAnswers[i]=answer.selectedOption});
-  score=Number(result.correctCount)||0;path={program:result.program,year:String(result.year),subject:result.subject,topic:null};examEndReason=result.endReason||"submitted";activeExamResultId=result.id;examSavePromise=Promise.resolve(result);examMode=false;isExamResult=true;examReviewMode=true;questionIndex=0;chosenIndex=null;answered=false;
+  score=Number(result.correctCount)||0;reviewAnswerCorrectness=result.answers.map(answer=>typeof answer.correct==="boolean"?answer.correct:null);path={program:result.program,year:String(result.year),subject:result.subject,topic:null};examEndReason=result.endReason||"submitted";activeExamResultId=result.id;examSavePromise=Promise.resolve(result);examMode=false;isExamResult=true;examReviewMode=true;questionIndex=0;chosenIndex=null;answered=false;
   $("#authDialog").close();$(".persistent-search").classList.add("hidden");$("#quizSection").classList.remove("exam-running");
   $("#quizTitle").textContent=`${result.subject} Exam Review`;$("#quizMeta").textContent=`${result.program} · Year ${result.year} · Saved result · ${result.percent||0}%`;
   makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:"Study progress",action:()=>{setActive("hero");$("#authDialog").showModal();$("#signedInActions").classList.remove("hidden");$("#studyProgressPanel").classList.remove("hidden");loadExamHistory()}},{label:"Saved exam review",action:()=>{}}]);
@@ -1639,7 +1640,7 @@ function renderQuestion(){
    const total=activeQuestions.length,answeredCount=Object.keys(examAnswers).length,unanswered=total-answeredCount;
    $("#questionCount").textContent="EXAM COMPLETE";$("#questionText").textContent=examEndReason==="time expired"?"Time is up — exam submitted":"Exam submitted";
    $("#options").innerHTML=`<div class="exam-results"><div class="exam-result-stat"><strong>${score}/${total}</strong><span>Correct answers</span></div><div class="exam-result-stat"><strong>${answeredCount}</strong><span>Answered</span></div><div class="exam-result-stat"><strong>${unanswered}</strong><span>Unanswered</span></div></div><div class="exam-review-note">Review your submitted choices below. Only your selected answer is highlighted: green if correct and red if incorrect.</div><div class="exam-result-actions"><button class="button button-primary" id="reviewExamBtn" type="button">See your answers →</button></div>`;
-   $("#difficulty").textContent="Complete";$("#reviewExamBtn").onclick=()=>{examReviewMode=true;questionIndex=0;renderQuestion()};
+   $("#difficulty").textContent="Complete";$("#reviewExamBtn").onclick=()=>{reviewAnswerCorrectness=activeQuestions.map((q,i)=>Object.prototype.hasOwnProperty.call(examAnswers,i)?examAnswers[i]===q.correct_option:null);examReviewMode=true;questionIndex=0;renderQuestion()};
   }else{$("#questionCount").textContent="SET COMPLETE";$("#questionText").textContent=activeQuestions.length?"You’ve reached the end of this question set.":"No questions available yet";$("#options").innerHTML=`<div class="empty-state">${activeQuestions.length?`Your score: ${score} out of ${activeQuestions.length}. Choose another topic to continue practising.`:"Ask the administrator to import a valid JSON question bank for this topic. Each quiz randomly selects up to 10 questions from the imported pool."}</div>`;}
   updateQuizStats();return;
  }
@@ -1647,9 +1648,10 @@ function renderQuestion(){
  $("#showAnswer").classList.toggle("hidden",examMode||reviewActive);$("#prevQuestion").classList.toggle("hidden",!examMode&&!reviewActive);$(".auto-next-label").classList.toggle("hidden",examMode||reviewActive);$("#examTimerPill").classList.toggle("hidden",!examMode);
  $("#nextQuestion").textContent=examMode?(questionIndex===activeQuestions.length-1?"Submit exam ✓":"Next question →"):(reviewActive?(questionIndex===activeQuestions.length-1?"Back to results →":"Next question →"):(questionIndex===activeQuestions.length-1?"Finish set →":"Next question →"));$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").disabled=questionIndex===0;
  $("#questionCount").textContent=`QUESTION ${questionIndex+1} / ${activeQuestions.length}`;$("#questionText").textContent=q.question;$("#difficulty").textContent=q.difficulty;$("#options").replaceChildren();
- q.options.forEach((option,i)=>{const btn=document.createElement("button");btn.className="option";btn.type="button";if(examMode&&chosenIndex===i)btn.classList.add("selected");if(reviewActive&&chosenIndex===i){btn.classList.add("selected");btn.classList.add(chosenIndex===q.correct_option?"correct":"incorrect")}btn.innerHTML=`<span class="option-letter">${String.fromCharCode(65+i)}</span><span>${escapeHTML(option)}</span>`;if(reviewActive){btn.disabled=true;btn.setAttribute("aria-disabled","true")}else btn.onclick=()=>selectOption(i);$("#options").append(btn)});
+ const selectedIsCorrect=chosenIndex!==null&&(typeof reviewAnswerCorrectness[questionIndex]==="boolean"?reviewAnswerCorrectness[questionIndex]:chosenIndex===q.correct_option);
+ q.options.forEach((option,i)=>{const btn=document.createElement("button");btn.className="option";btn.type="button";if(examMode&&chosenIndex===i)btn.classList.add("selected");if(reviewActive&&chosenIndex===i){btn.classList.add("selected");btn.classList.add(selectedIsCorrect?"correct":"incorrect")}btn.innerHTML=`<span class="option-letter">${String.fromCharCode(65+i)}</span><span>${escapeHTML(option)}</span>`;if(reviewActive){btn.disabled=true;btn.setAttribute("aria-disabled","true")}else btn.onclick=()=>selectOption(i);$("#options").append(btn)});
  if(!examMode&&!reviewActive&&answered)$$(".option")[chosenIndex]?.classList.add("selected");
- if(reviewActive){const status=$("#reviewAnswerStatus");status.className="review-answer-status";if(chosenIndex===null){status.textContent="Not answered";status.classList.add("unanswered-text")}else if(chosenIndex===q.correct_option){status.textContent="Your selected answer · Correct";status.classList.add("correct-text")}else{status.textContent="Your selected answer · Incorrect";status.classList.add("incorrect-text")}
+ if(reviewActive){const status=$("#reviewAnswerStatus");status.className="review-answer-status";if(chosenIndex===null){status.textContent="Not answered";status.classList.add("unanswered-text")}else if(selectedIsCorrect){status.textContent="Your selected answer · Correct";status.classList.add("correct-text")}else{status.textContent="Your selected answer · Incorrect";status.classList.add("incorrect-text")}
   const cacheKey=`${questionIndex}:${q.question}`,cached=aiExplanationCache.get(cacheKey),canExplain=Boolean(q.bankId&&q.questionId);$("#aiExplanation").classList.toggle("hidden",!cached);$("#aiExplanation").textContent=cached||"";$("#aiAllowanceText").textContent=!canExplain?"AI explanations require a published Firebase question bank.":(aiRemainingToday===null?"5 quick explanations per day":`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today`);$("#askChatGPT").disabled=aiRequestPending||!canExplain;
  }else{$("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";$("#askChatGPT").disabled=false}
  $("#progressBar").style.width=`${(questionIndex+(reviewActive?1:0))/Math.max(1,activeQuestions.length)*100}%`;
