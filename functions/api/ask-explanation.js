@@ -37,6 +37,35 @@ function firestoreValue(fields, key) {
   return undefined;
 }
 
+
+async function getPublishedQuestion({ projectId, apiKey, idToken, bankId, questionId, questionText, options, program, year, subject }) {
+  const prefix = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents`;
+  const headers = { "Authorization": `Bearer ${idToken}` };
+  const bankUrl = `${prefix}/questionBanks/${encodeURIComponent(bankId)}?key=${encodeURIComponent(apiKey)}`;
+  const bankResponse = await fetch(bankUrl, { headers });
+  if (!bankResponse.ok) return null;
+  const bank = await bankResponse.json();
+  const bankFields = bank?.fields;
+  if (firestoreValue(bankFields, "published") !== true) return null;
+  if (program && firestoreValue(bankFields, "program") !== program) return null;
+  if (subject && firestoreValue(bankFields, "subject") !== subject) return null;
+  if (year && Number(firestoreValue(bankFields, "year")) !== Number(year)) return null;
+
+  const questionUrl = `${prefix}/questionBanks/${encodeURIComponent(bankId)}/questions/${encodeURIComponent(questionId)}?key=${encodeURIComponent(apiKey)}`;
+  const questionResponse = await fetch(questionUrl, { headers });
+  if (!questionResponse.ok) return null;
+  const question = await questionResponse.json();
+  const fields = question?.fields;
+  const storedText = firestoreValue(fields, "question");
+  const storedOptions = (fields?.options?.arrayValue?.values || []).map(item => item?.stringValue);
+  if (typeof storedText !== "string" || storedText.trim() !== questionText.trim() ||
+      storedOptions.length !== options.length ||
+      storedOptions.some((option, index) => typeof option !== "string" || option.trim() !== options[index].trim())) return null;
+  const correctOption = firestoreValue(fields, "correct_option");
+  if (!Number.isInteger(correctOption) || correctOption < 0 || correctOption >= storedOptions.length) return null;
+  return { correctOption, question: fields };
+}
+
 async function getSubmittedExamAnswer({ projectId, apiKey, idToken, uid, attemptId, bankId, questionId, selectedOption, questionText, options }) {
   const path = ["users", encodeURIComponent(uid), "examResults", encodeURIComponent(attemptId)].join("/");
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${path}?key=${encodeURIComponent(apiKey)}`;
@@ -115,35 +144,60 @@ export async function onRequestPost({ request, env }) {
   let body;
   try { body = JSON.parse(raw); } catch { return json({ error: "The question payload is not valid JSON." }, 400); }
   const idPattern = /^[A-Za-z0-9_-]{10,64}$/;
-  if (!body || !validText(body.question, 1800) || !Array.isArray(body.options) ||
+  const mode = body?.mode === "review" ? "review" : body?.mode === "practice" ? "practice" : null;
+  if (!body || !mode || !validText(body.question, 1800) || !Array.isArray(body.options) ||
       body.options.length < 2 || body.options.length > 6 ||
       !body.options.every(option => validText(option, 450)) ||
       !(body.selectedOption === null || (Number.isInteger(body.selectedOption) && body.selectedOption >= 0 && body.selectedOption < body.options.length)) ||
-      !validText(body.attemptId, 64) || !idPattern.test(body.attemptId) ||
       !validText(body.bankId, 64) || !idPattern.test(body.bankId) ||
-      !validText(body.questionId, 64) || !idPattern.test(body.questionId)) {
-    return json({ error: "The question or submitted-exam reference is incomplete or invalid." }, 400);
+      !validText(body.questionId, 64) || !idPattern.test(body.questionId) ||
+      (mode === "review" && (!validText(body.attemptId, 64) || !idPattern.test(body.attemptId)))) {
+    return json({ error: "The question, answer selection, or request mode is incomplete or invalid." }, 400);
   }
 
-  let submittedAnswer;
+  let verifiedAnswer = null;
   try {
-    submittedAnswer = await getSubmittedExamAnswer({
-      projectId: env.FIREBASE_PROJECT_ID || "drmcq-fe509",
-      apiKey: env.FIREBASE_API_KEY,
-      idToken,
-      uid: user.uid,
-      attemptId: body.attemptId,
-      bankId: body.bankId,
-      questionId: body.questionId,
-      selectedOption: body.selectedOption,
-      questionText: body.question,
-      options: body.options
-    });
+    if (mode === "review") {
+      verifiedAnswer = await getSubmittedExamAnswer({
+        projectId: env.FIREBASE_PROJECT_ID || "drmcq-fe509",
+        apiKey: env.FIREBASE_API_KEY,
+        idToken,
+        uid: user.uid,
+        attemptId: body.attemptId,
+        bankId: body.bankId,
+        questionId: body.questionId,
+        selectedOption: body.selectedOption,
+        questionText: body.question,
+        options: body.options
+      });
+    } else {
+      const publishedQuestion = await getPublishedQuestion({
+        projectId: env.FIREBASE_PROJECT_ID || "drmcq-fe509",
+        apiKey: env.FIREBASE_API_KEY,
+        idToken,
+        bankId: body.bankId,
+        questionId: body.questionId,
+        questionText: body.question,
+        options: body.options,
+        program: typeof body.program === "string" ? body.program : "",
+        year: body.year,
+        subject: typeof body.subject === "string" ? body.subject : ""
+      });
+      if (publishedQuestion) {
+        verifiedAnswer = {
+          selectionCorrect: body.selectedOption === null ? null : body.selectedOption === publishedQuestion.correctOption
+        };
+      }
+    }
   } catch {
-    return json({ error: "Could not verify the submitted exam. Please try again." }, 502);
+    return json({ error: "Could not verify this published question or submitted exam. Please try again." }, 502);
   }
-  if (!submittedAnswer) {
-    return json({ error: "AI explanations are available only for questions recorded in your submitted exam review." }, 403);
+  if (!verifiedAnswer) {
+    return json({
+      error: mode === "review"
+        ? "AI explanations are available only for questions recorded in your submitted exam review."
+        : "This question could not be matched to a published Firebase question bank. Refresh the topic and try again."
+    }, 403);
   }
 
   const now = new Date();
@@ -169,7 +223,7 @@ export async function onRequestPost({ request, env }) {
 
   const selectedText = body.selectedOption === null
     ? "No option was selected."
-    : `Selected option: ${String.fromCharCode(65 + body.selectedOption)}. ${body.options[body.selectedOption]}\\nSelection status: ${submittedAnswer.selectionCorrect === true ? "correct" : submittedAnswer.selectionCorrect === false ? "incorrect" : "not marked"} according to the stored exam result.`;
+    : `Selected option: ${String.fromCharCode(65 + body.selectedOption)}. ${body.options[body.selectedOption]}\\nSelection status: ${verifiedAnswer.selectionCorrect === true ? "correct" : verifiedAnswer.selectionCorrect === false ? "incorrect" : "not marked"} according to the verified question and answer record.`;
   const questionPacket = {
     programme: typeof body.program === "string" ? body.program.slice(0, 20) : "",
     year: String(body.year ?? "").slice(0, 10),

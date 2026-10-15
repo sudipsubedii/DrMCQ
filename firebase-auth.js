@@ -71,7 +71,7 @@ function showAccountDetails(user) {
     .filter((value, index, values) => values.indexOf(value) === index)
     .map(value => ({"google.com": "Google", password: "Email and password"}[value] || value));
   $("#accountProvider").textContent = providers.length ? providers.join(" · ") : "Firebase account";
-  $("#accountUid").textContent = user.uid || "";
+
 }
 function showUser(user) {
   const greeting = $("#studyGreeting");
@@ -407,18 +407,7 @@ $("#signOutBtn").addEventListener("click", async () => {
     msg(explain(error), true);
   }
 });
-$("#copyUidBtn").addEventListener("click", async event => {
-  const button = event.currentTarget;
-  const uid = $("#accountUid").textContent.trim();
-  if (!uid) return;
-  try {
-    await navigator.clipboard.writeText(uid);
-    button.textContent = "Copied";
-    setTimeout(() => { button.textContent = "Copy UID"; }, 1500);
-  } catch {
-    msg("Select and copy the UID shown above.", true);
-  }
-});
+
 
 try {
   if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith("PASTE_") ||

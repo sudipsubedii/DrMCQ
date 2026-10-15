@@ -25,7 +25,7 @@ Create a Workers KV namespace for daily AI usage and bind it in Cloudflare Pages
 3. Set the binding name to **`DRMCQ_AI_LIMITS`** and select that namespace.
 4. Configure production and preview environments as appropriate, then redeploy.
 
-The first version limits each authenticated Firebase UID to five AI explanations per Nepal calendar day. Before generating an explanation, the endpoint checks that the question belongs to a saved exam result owned by the signed-in user and that the submitted question/options match the published Firestore question. KV is eventually consistent; it is a lightweight limit and can allow edge-case overages during simultaneous requests. Set a budget/usage alert in the OpenAI platform as well. A daily app limit does not replace provider-side billing controls. OpenAI API usage is billed separately from a ChatGPT subscription.
+The first version limits each authenticated Firebase UID to five AI explanations per Nepal calendar day. It supports both practice mode (after the student chooses an answer) and post-exam review, but never during a timed exam. Practice requests are checked against a published Firestore question; review requests are checked against a saved exam result owned by the signed-in user and the matching published question/options. KV is eventually consistent; it is a lightweight limit and can allow edge-case overages during simultaneous requests. Set a budget/usage alert in the OpenAI platform as well. A daily app limit does not replace provider-side billing controls. OpenAI API usage is billed separately from a ChatGPT subscription.
 
 ## Firestore exam history rules
 
