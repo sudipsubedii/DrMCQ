@@ -374,7 +374,7 @@ body.dark .study-greeting{background:var(--surface)}
     <footer class="site-footer">
       <div class="footer-brand"><strong>Dr<span>MCQ</span></strong><small>Learn. Practice. Excel.</small><p>Focused MCQ practice for medical and dental students.</p></div>
       <div class="footer-links"><strong>Explore</strong><a href="#hero" id="footerHomeLink">Home</a><button type="button" id="curriculumNoteBtn">Curriculum notes</button></div>
-      <div class="footer-links"><strong>Information</strong><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a><a href="mailto:contact@drmcq.pages.dev">Contact</a></div>
+      <div class="footer-links"><strong>Information</strong><a href="#hero" id="footerAboutLink">About DrMCQ</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a></div>
       <div class="footer-social"><strong>Connect</strong><div class="social-links">
         <a href="https://www.facebook.com/" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8h3V4h-3c-3 0-5 2-5 5v2H6v4h3v5h4v-5h3l1-4h-4V9c0-.7.3-1 1-1Z"/></svg></a>
         <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor" stroke="none"/></svg></a>
@@ -1767,10 +1767,9 @@ async function importFile(){
 function renderUploadedFiles(){
  const host=$("#uploadedFilesList");if(!host)return;host.replaceChildren();
  const localRecords=uploadedFiles.filter(f=>!f.cloud&&!f.bankId);
- const unrefreshedCloud=uploadedFiles.filter(f=>(f.cloud||f.bankId)&&!cloudBanks.some(b=>b.id===f.bankId));
  const sourceBanks=document.documentElement.dataset.drmcqAdmin==="true"?adminBanks:cloudBanks;
  const remoteRecords=sourceBanks.map(b=>({id:b.id,bankId:b.id,cloud:true,published:b.published!==false,filename:b.filename||"Question bank",program:b.program,year:b.year,subject:b.subject,topic:b.topic,questionCount:Number(b.questionCount)||0}));
- const records=[...localRecords,...unrefreshedCloud,...remoteRecords];
+ const records=[...localRecords,...remoteRecords];
  if(!records.length){host.innerHTML='<div class="empty-state">No question banks published yet. Import a JSON file to add one.</div>';return;}
  records.forEach(file=>{
   const row=document.createElement("div");row.className="uploaded-file-row";
