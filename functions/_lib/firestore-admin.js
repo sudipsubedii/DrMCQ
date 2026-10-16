@@ -157,30 +157,14 @@ export async function patchDocument(path, fields, updateTime, env) {
   }
   return await response.json();
 }
-export async function commitExamResult(sessionId, sessionDocument, uid, result, env) {
-  if (!sessionDocument || !sessionDocument.updateTime) throw new Error("Exam session has no concurrency version.");
-  const root = "https://firestore.googleapis.com/v1/projects/" + encodeURIComponent(projectId(env)) + "/databases/(default)/documents";
-  const sessionPath = "examSessions/" + sessionId;
-  const resultPath = "users/" + uid + "/examResults/" + sessionId;
-  const writes = [
-    {
-      update: { name: documentName(sessionPath, env), fields: encodeFields({ status: "submitted", resultId: sessionId, submittedAt: new Date().toISOString() }) },
-      updateMask: { fieldPaths: ["status", "resultId", "submittedAt"] },
-      currentDocument: { updateTime: sessionDocument.updateTime }
-    },
-    {
-      update: { name: documentName(resultPath, env), fields: encodeFields(result) },
-      currentDocument: { exists: false }
-    }
-  ];
-  const response = await authorizedFetch(root + ":commit", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ writes })
-  }, env);
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    throw new Error((data.error && data.error.message) || "Exam session was already submitted or changed.");
-  }
-  return await response.json();
+export async function commitExamResult(sessionId, sessionDocument, uid, result, gradedQuestions, env) {
+ if(!sessionDocument||!sessionDocument.updateTime)throw new Error("Exam session has no concurrency version.");
+ const root="https://firestore.googleapis.com/v1/projects/"+encodeURIComponent(projectId(env))+"/databases/(default)/documents",sessionPath="examSessions/"+sessionId,resultPath="users/"+uid+"/examResults/"+sessionId;
+ const response=await authorizedFetch(root+":commit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({writes:[
+  {update:{name:documentName(sessionPath,env),fields:encodeFields({status:"submitted",resultId:sessionId,submittedAt:new Date().toISOString(),questions:gradedQuestions})},updateMask:{fieldPaths:["status","resultId","submittedAt","questions"]},currentDocument:{updateTime:sessionDocument.updateTime}},
+  {update:{name:documentName(resultPath,env),fields:encodeFields(result)},currentDocument:{exists:false}}
+ ]})},env);
+ if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error((data.error&&data.error.message)||"Exam session was already submitted or changed.");}return response.json();
 }
 export async function getQuestion(bankId, questionId, env) {
   const [bankRaw, questionRaw, answerRaw] = await Promise.all([

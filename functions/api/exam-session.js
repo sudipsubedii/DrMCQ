@@ -77,7 +77,7 @@ export async function onRequestPost({ request, env }) {
   }
   const now = new Date(), ipHash = await requestIpHash(request);
   const identity = user ? "uid:" + user.uid : "ip:" + ipHash;
-  const daily = dateParts(now), sessionLimit = user ? 60 : 20;
+  const daily = dateParts(now), sessionLimit = mode === "exam" ? (user ? 5 : 0) : (user ? 25 : 10);
   if (!await consumeLimit(env.DRMCQ_AI_LIMITS, "sessions:" + identity + ":" + daily, sessionLimit, 172800)) {
     return jsonResponse({ error: "Daily session limit reached. Try again tomorrow." }, 429);
   }
@@ -105,6 +105,7 @@ export async function onRequestPost({ request, env }) {
       }
     }
     if (!candidates.length) return jsonResponse({ error: "No published questions match this topic yet." }, 404);
+    if (mode === "exam" && candidates.length < requestedCount) return jsonResponse({ error: "Only " + candidates.length + " usable questions are available. Choose a smaller exam question count." }, 400);
     const selected = randomSample(candidates, requestedCount);
     const questions = [];
     for (let offset = 0; offset < selected.length; offset += 8) {

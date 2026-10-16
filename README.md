@@ -42,7 +42,7 @@ The server uses FIREBASE_SERVICE_ACCOUNT_JSON for trusted Firestore REST access.
 
 Email/password sign-up sends a verification email. Exam creation/submission and saved-exam review require emailVerified. In Firebase Console → Authentication, set a minimum password length of at least eight and enable email-enumeration protection where available.
 
-To enable Firebase App Check: Firebase Console → App Check → select the DrMCQ web app → register reCAPTCHA Enterprise (or another supported web provider) → monitor metrics → enable enforcement for Firestore after validating legitimate traffic. App Check supplements, but never replaces, Firestore Security Rules.
+To enable Firebase App Check: Firebase Console → App Check → select the DrMCQ web app → register reCAPTCHA Enterprise → copy the public site key into the `firebase-app-check-site-key` meta tag in `index.html` → deploy a preview → monitor metrics → enable enforcement for Firestore after validating traffic. App Check supplements, but never replaces, Firestore Security Rules.
 
 ## Rollout checklist
 
