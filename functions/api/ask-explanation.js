@@ -104,6 +104,32 @@ function nepalDateParts(date) {
   return `${values.year}-${values.month}-${values.day}`;
 }
 
+const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
+
+async function verifyRegisteredDevice(env, uid, credential) {
+  if (!env.DRMCQ_DEVICE_REGISTRY) {
+    return { ok: false, status: 503, error: "Device security is not configured for this environment." };
+  }
+  const id = env.DRMCQ_DEVICE_REGISTRY.idFromName("user:" + uid);
+  const stub = env.DRMCQ_DEVICE_REGISTRY.get(id);
+  try {
+    const response = await stub.fetch("https://device-registry.internal/operate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, action: "list", credential })
+    });
+    if (response.ok) return { ok: true };
+    const result = await response.json().catch(() => ({}));
+    return {
+      ok: false,
+      status: response.status === 403 ? 403 : 503,
+      error: result.message || "This browser is not a registered device."
+    };
+  } catch {
+    return { ok: false, status: 503, error: "Device verification is temporarily unavailable." };
+  }
+}
+
 function secondsUntilNepalMidnight(now) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Kathmandu", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
@@ -135,6 +161,13 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "Could not verify the signed-in account. Please try again." }, 502);
   }
   if (!user) return json({ error: "Your sign-in session is invalid or expired. Sign in again." }, 401);
+
+  const deviceCredential = request.headers.get("X-DrMCQ-Device-Credential") || "";
+  if (!DEVICE_CREDENTIAL_PATTERN.test(deviceCredential)) {
+    return json({ error: "A registered device credential is required. Verify this browser and retry." }, 401);
+  }
+  const deviceCheck = await verifyRegisteredDevice(env, user.uid, deviceCredential);
+  if (!deviceCheck.ok) return json({ error: deviceCheck.error }, deviceCheck.status);
 
   const contentType = request.headers.get("Content-Type") || "";
   if (!contentType.toLowerCase().includes("application/json")) return json({ error: "Send the question as JSON." }, 415);
