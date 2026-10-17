@@ -7,6 +7,10 @@ on:
     paths:
       - "device-registry-worker/**"
       - "functions/api/devices.js"
+      - "functions/api/question-banks.js"
+      - "functions/api/progress.js"
+      - "functions/_shared/**"
+      - "firestore.rules"
       - "functions/api/ask-explanation.js"
       - "firebase-auth.js"
       - "index.html"
@@ -18,6 +22,10 @@ on:
     paths:
       - "device-registry-worker/**"
       - "functions/api/devices.js"
+      - "functions/api/question-banks.js"
+      - "functions/api/progress.js"
+      - "functions/_shared/**"
+      - "firestore.rules"
       - "functions/api/ask-explanation.js"
       - "firebase-auth.js"
       - "index.html"
@@ -49,8 +57,11 @@ jobs:
 
       - name: Check Pages endpoint syntax
         run: |
-          node --check functions/api/devices.js
+          node --check --input-type=module < functions/api/devices.js
           node --check --input-type=module < functions/api/ask-explanation.js
+          node --check --input-type=module < functions/api/question-banks.js
+          node --check --input-type=module < functions/api/progress.js
+          node --check --input-type=module < functions/_shared/security.js
           node --check --input-type=module < firebase-auth.js
 
       - name: Check inline HTML script syntax
