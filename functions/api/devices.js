@@ -20,7 +20,7 @@ function getBearerToken(request) {
 
 async function getFirebaseUser(idToken, apiKey) {
   const response = await fetch(
-    \`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=\${encodeURIComponent(apiKey)}\`,
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -64,7 +64,7 @@ async function runRegistryOperation(env, uid, payload) {
     return json({ error: "DEVICE_REGISTRY_NOT_CONFIGURED", message: "The device registry is not configured on this environment yet." }, 503);
   }
 
-  const id = env.DRMCQ_DEVICE_REGISTRY.idFromName(\`user:\${uid}\`);
+  const id = env.DRMCQ_DEVICE_REGISTRY.idFromName(`user:${uid}`);
   const stub = env.DRMCQ_DEVICE_REGISTRY.get(id);
   let response;
   try {
