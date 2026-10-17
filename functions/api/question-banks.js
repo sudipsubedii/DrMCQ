@@ -247,6 +247,20 @@ async function handlePost(request, env, user) {
     if (!bank || (action === "publish" && decodeValue(bank.fields?.createdBy) !== user.uid)) {
       return json({ error: "BANK_NOT_FOUND" }, 404);
     }
+    if (published) {
+      try {
+        const docs = await listCollection(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions");
+        const expected = Number(decodeValue(bank.fields?.questionCount)) || 0;
+        if (expected < 1 || docs.length !== expected) {
+          return json({
+            error: "BANK_INCOMPLETE",
+            message: `This bank contains ${docs.length} of ${expected} expected questions. It remains unpublished until the import is complete.`
+          }, 409);
+        }
+      } catch (error) {
+        return json({ error: "BANK_VALIDATION_FAILED", message: safeError(error) }, 502);
+      }
+    }
     try {
       await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId) + "?updateMask.fieldPaths=published&updateMask.fieldPaths=updatedAt", {
         method: "PATCH",
