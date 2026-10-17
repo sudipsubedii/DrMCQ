@@ -146,6 +146,7 @@ export async function onRequestPost({ request, env }) {
   }
   if (!env.OPENAI_API_KEY) return json({ error: "AI service is not configured. Add the OPENAI_API_KEY secret in Cloudflare Pages." }, 503);
   if (!env.FIREBASE_API_KEY) return json({ error: "Authentication verification is not configured. Add FIREBASE_API_KEY in Cloudflare Pages." }, 503);
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "Protected Firestore server access is not configured. Add FIREBASE_SERVICE_ACCOUNT_JSON in Cloudflare Pages." }, 503);
   if (!env.DRMCQ_AI_LIMITS) return json({ error: "AI usage limits are not configured yet. Add the DRMCQ_AI_LIMITS KV binding in Cloudflare Pages." }, 503);
 
   const authHeader = request.headers.get("Authorization") || "";
