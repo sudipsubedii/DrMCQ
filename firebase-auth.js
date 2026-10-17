@@ -162,31 +162,22 @@ async function loadBankQuestionById(bankId, questionId) {
 async function saveExamResult(result) {
   const user = auth?.currentUser;
   if (!user || !db) throw new Error("Sign in to save exam progress.");
-  if (!result || !Number.isInteger(result.totalQuestions) || result.totalQuestions < 1) throw new Error("Exam result data is invalid.");
-  const answers = Array.isArray(result.answers) ? result.answers.slice(0, 200).map(item => ({
-    bankId: typeof item.bankId === "string" ? item.bankId.slice(0, 160) : "",
-    questionId: typeof item.questionId === "string" ? item.questionId.slice(0, 160) : "",
-    selectedOption: Number.isInteger(item.selectedOption) ? item.selectedOption : null,
-    correct: typeof item.correct === "boolean" ? item.correct : null
-  })) : [];
-  const record = {
-    uid: user.uid,
-    program: String(result.program || "").slice(0, 10),
-    year: Number(result.year) || 0,
-    subject: String(result.subject || "").slice(0, 120),
-    totalQuestions: result.totalQuestions,
-    answeredCount: Number(result.answeredCount) || 0,
-    correctCount: Number(result.correctCount) || 0,
-    incorrectCount: Number(result.incorrectCount) || 0,
-    unansweredCount: Number(result.unansweredCount) || 0,
-    percent: Number(result.percent) || 0,
-    endReason: String(result.endReason || "submitted").slice(0, 30),
-    durationSeconds: Math.max(0, Number(result.durationSeconds) || 0),
-    reviewAvailable: result.reviewAvailable === true && answers.every(item => item.bankId && item.questionId),
-    answers,
-    createdAt: serverTimestamp()
-  };
-  const token=await user.getIdToken(),response=await fetch("/api/check",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`},body:JSON.stringify({mode:"exam",program:record.program,year:record.year,subject:record.subject,endReason:record.endReason,durationSeconds:record.durationSeconds,answers})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"The server could not grade this exam.");return data;
+  if (!result || typeof result.sessionId !== "string" || !Array.isArray(result.answers) ||
+      result.answers.length < 1 || result.answers.length > 100) throw new Error("Exam session data is invalid. Restart Exam Mode.");
+  const answers = result.answers.map(item => ({
+    questionId: typeof item.questionId === "string" ? item.questionId : "",
+    selectedIndex: Number.isInteger(item.selectedIndex) ? item.selectedIndex : null
+  }));
+  if (answers.some(item => !item.questionId)) throw new Error("An exam question reference is missing.");
+  const token = await user.getIdToken();
+  const response = await fetch("/api/check", {
+    method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+    body: JSON.stringify({ mode: "exam", sessionId: result.sessionId, endReason: String(result.endReason || "submitted"), answers })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "The server could not grade this exam.");
+  return data;
 }
 async function listMyExamResults() {
   const user = auth?.currentUser;

@@ -92,33 +92,7 @@
       <div class="footer-bottom"><span>© <span id="yearNow"></span> DrMCQ. All rights reserved.</span><span>For educational use; not a substitute for professional medical advice.</span><button type="button" id="footerShareBtn">Share DrMCQ ↗</button></div>
     </footer>
   </div>
-
-  <template id="adminTemplate">
-<button class="button button-soft hidden" id="adminBtn" type="button" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5"/><path d="M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg><span>Admin upload</span></button>
-<dialog id="adminDialog" class="modal">
-    <form method="dialog" class="modal-head"><div><span class="eyebrow">CONTENT MANAGER</span><h2>Upload question bank</h2></div><button class="icon-btn" aria-label="Close">×</button></form>
-    <div class="modal-body">
-      <div class="notice"><strong>Firebase question-bank publishing</strong><p>Published JSON questions are saved to Firestore and can appear for other signed-in students. Each file is checked first; it only appears after every question uploads successfully.</p></div>
-      <div class="form-grid">
-        <label>Programme<select id="uploadProgram"><option>MBBS</option><option>BDS</option></select></label>
-        <label>Year<select id="uploadYear"><option value="1">Year 1</option><option value="2">Year 2</option><option value="3">Year 3</option><option value="4">Year 4</option><option value="5">Year 5</option></select></label>
-        <label class="full">Subject<select id="uploadSubject"></select></label>
-        <label class="full">Topic<input id="uploadTopic" placeholder="e.g. Cardiovascular Physiology" required></label>
-      </div>
-      <label class="dropzone" for="jsonFile"><span class="upload-icon">↑</span><strong>Choose a JSON file</strong><span>Use a question array or an object containing a questions array.</span><input id="jsonFile" type="file" accept=".json,application/json"></label>
-      <div class="file-picked hidden" id="filePicked"></div>
-      <div class="modal-actions"><button class="button button-outline" id="downloadTemplate" type="button">Download sample JSON</button><button class="button button-primary" id="uploadNow" type="button">Import questions</button></div>
-      <p class="form-message" id="uploadMessage" role="status"></p><p class="json-format-hint">Required per question: <code>question</code>, <code>options</code> (array), and <code>correct_option</code> (zero-based integer). <code>explanation</code> and <code>difficulty</code> are optional.</p>
-      <div class="uploaded-manager">
-        <div class="uploaded-manager-head"><div><strong>Question bank manager</strong><small>Open topics, publish or unpublish banks, and permanently delete a bank with its questions.</small></div><button class="button button-outline" id="refreshUploads" type="button">Refresh</button></div>
-        <div id="uploadedFilesList" class="uploaded-files-list"><div class="empty-state">No JSON files imported yet.</div></div>
-      </div>
-    </div>
-  </dialog>
-</template>
-
-
-  <dialog id="examSetupDialog" class="modal small-modal">
+<dialog id="examSetupDialog" class="modal small-modal">
     <form method="dialog" class="modal-head">
       <div><span class="eyebrow">EXAM MODE</span><h2>Build a timed exam</h2></div>
       <button class="icon-btn" aria-label="Close">×</button>

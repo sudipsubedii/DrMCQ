@@ -31,6 +31,7 @@ const aiExplanationCache = new Map();
 let aiRemainingToday = null;
 let reviewAnswerCorrectness = [];
 let activeExamResultId = null;
+let activeSessionId = null;
 let examSavePromise = null;
 let adminBanks = [];
 let examAnswers = {};
@@ -113,6 +114,16 @@ async function refreshCloudBanks({rerender=false}={}){
 function escapeAttr(v){return escapeHTML(v).replace(/`/g,"&#96;")}
 function saveBank(){localStorage.setItem(STORE_KEY,JSON.stringify(questionBank))}
 function escapeHTML(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function postDrmcqApi(endpoint,payload,{requireUser=false}={}){
+ const headers={"Content-Type":"application/json"};
+ const user=window.drmcqAuth?.getCurrentUser?.();
+ if(requireUser&&!user)throw new Error("Sign in to continue.");
+ if(user)headers.Authorization="Bearer "+await window.drmcqAuth.getIdToken();
+ const response=await fetch(endpoint,{method:"POST",headers,credentials:"same-origin",body:JSON.stringify(payload)});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||"The secure server request failed.");
+ return data;
+}
 function slug(v){return String(v||"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
 function allTopics(){let list=[];for(const program of Object.keys(curriculum))for(const year of Object.keys(curriculum[program]))for(const subject of Object.keys(curriculum[program][year]))for(const topic of curriculum[program][year][subject])list.push({program,year,subject,topic});return list}
 function topicKey(p,y,s,t){return [p,y,slug(s),slug(t)].join("/")}
@@ -133,34 +144,33 @@ async function openExamSetup(program,year,subject){
  try{await loadCloudForSubject(program,String(year),subject)}catch(error){console.error("DrMCQ exam question loading failed:",error);$("#examSetupMessage").textContent="Could not load published question banks. Refresh and try again.";}
  const pool=getSubjectQuestionPool(program,String(year),subject);
  $("#examAvailable").textContent=`${pool.length} question${pool.length===1?"":"s"} available across ${curriculum[program][String(year)]?.[subject]?.length||0} topics.`;
- const countInput=$("#examQuestionCount");countInput.max=Math.max(1,pool.length);countInput.value=String(pool.length?Math.min(30,pool.length):30);
+ const countInput=$("#examQuestionCount");countInput.max="100";countInput.value=String(pool.length?Math.min(30,pool.length):30);
 }
 async function beginExam(){
- const currentUser=window.drmcqAuth?.getCurrentUser?.();if(!currentUser){showToast("Sign in and verify your email before Exam Mode.");return}if(!currentUser.emailVerified){showToast("Verify your email before Exam Mode.");return}
- 
+ const currentUser=window.drmcqAuth?.getCurrentUser?.();
+ if(!currentUser){showToast("Sign in and verify your email before Exam Mode.");return}
+ if(!currentUser.emailVerified){showToast("Verify your email before Exam Mode.");return}
  const {program,year,subject}=examSelected;
- const startButton=$("#startExamBtn");startButton.disabled=true;startButton.textContent="Loading questions…";
- try{await loadCloudForSubject(program,String(year),subject)}catch(error){console.error("DrMCQ exam question loading failed:",error);$("#examSetupMessage").textContent="Could not load questions from Firebase. Check Firestore rules and retry.";startButton.disabled=false;startButton.textContent="Start exam →";return;}
- startButton.disabled=false;startButton.textContent="Start exam →";
- const pool=getSubjectQuestionPool(program,year,subject);
- const count=Number($("#examQuestionCount").value);
- const minutes=Number($("#examDurationMinutes").value);
- if(!pool.length){$("#examSetupMessage").textContent="No questions have been uploaded for this subject yet. Upload JSON question banks under its topics first.";return}
- if(!Number.isInteger(count)||count<1||count>pool.length){$("#examSetupMessage").textContent=`Enter a question count from 1 to ${pool.length}, the number currently available.`;return}
- if(!Number.isFinite(minutes)||!Number.isInteger(minutes)||minutes<1||minutes>240){$("#examSetupMessage").textContent="Enter a whole-number time limit from 1 to 240 minutes.";return}
- $("#examSetupDialog").close();
- path={program,year:String(year),subject,topic:null};
- activeQuestions=randomSample(pool,count);questionIndex=0;chosenIndex=null;answered=false;score=0;
- examAnswers={};examMode=true;isExamResult=false;examReviewMode=false;activeExamResultId=null;examSavePromise=null;reviewAnswerCorrectness=[];examEndReason="submitted";examStartedAt=Date.now();examDeadline=Date.now()+minutes*60*1000;$("#remainingText").nextElementSibling.textContent="Remaining questions";
- setActive("quizSection");$(".persistent-search").classList.add("hidden");$("#quizSection").classList.add("exam-running");
- makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,String(year))},{label:subject,action:()=>renderTopics(program,String(year),subject)},{label:"Exam Mode",action:()=>{}}]);
- $("#quizTitle").textContent=`${subject} Exam`;
- $("#quizMeta").textContent=`${program} · Year ${year} · ${count} random questions · ${minutes} minutes`;
- $("#showAnswer").classList.add("hidden");$(".auto-next-label").classList.add("hidden");
- $("#examTimerPill").classList.remove("hidden");
- $("#scoreText").nextElementSibling.textContent="Answered questions";
- $("#nextQuestion").textContent=count===1?"Submit exam":"Next question →";
- renderQuestion();startExamTimer();
+ const startButton=$("#startExamBtn"),count=Number($("#examQuestionCount").value),minutes=Number($("#examDurationMinutes").value);
+ if(!Number.isInteger(count)||count<1||count>100){$("#examSetupMessage").textContent="Enter a whole-number question count from 1 to 100.";return}
+ if(!Number.isInteger(minutes)||minutes<1||minutes>240){$("#examSetupMessage").textContent="Enter a whole-number time limit from 1 to 240 minutes.";return}
+ startButton.disabled=true;startButton.textContent="Starting securely…";$("#examSetupMessage").textContent="";
+ try{
+  const session=await postDrmcqApi("/api/exam-session",{mode:"exam",program,year:Number(year),subject,questionCount:count,durationSeconds:minutes*60},{requireUser:true});
+  if(!session.sessionId||!Array.isArray(session.questions)||!session.questions.length)throw new Error("The server did not create a usable exam session.");
+  activeSessionId=session.sessionId;path={program,year:String(year),subject,topic:null};
+  activeQuestions=session.questions.map(item=>({id:item.id||item.questionId,questionId:item.questionId||item.id,bankId:item.bankId,question:String(item.question||""),options:Array.isArray(item.options)?item.options.map(String):[],difficulty:String(item.difficulty||"Standard"),topic:String(item.topic||""),correct_option:-1,explanation:""}));
+  if(activeQuestions.some(question=>!question.questionId||!question.bankId||question.options.length<2))throw new Error("The server returned an incomplete exam question.");
+  questionIndex=0;chosenIndex=null;answered=false;score=0;examAnswers={};examMode=true;isExamResult=false;examReviewMode=false;
+  activeExamResultId=null;examSavePromise=null;reviewAnswerCorrectness=[];examEndReason="submitted";examStartedAt=Date.now();examDeadline=Date.parse(session.expiresAt);
+  if(!Number.isFinite(examDeadline)||examDeadline<=Date.now())throw new Error("The server returned an invalid exam deadline.");
+  $("#examSetupDialog").close();examSubmitting=false;examGradingFailed=false;setActive("quizSection");$(".persistent-search").classList.add("hidden");$("#quizSection").classList.add("exam-running");
+  makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,String(year))},{label:subject,action:()=>renderTopics(program,String(year),subject)},{label:"Exam Mode",action:()=>{}}]);
+  $("#quizTitle").textContent=subject+" Exam";$("#quizMeta").textContent=program+" · Year "+year+" · "+activeQuestions.length+" random questions · "+minutes+" minutes";
+  $("#showAnswer").classList.add("hidden");$(".auto-next-label").classList.add("hidden");$("#examTimerPill").classList.remove("hidden");$("#scoreText").nextElementSibling.textContent="Answered questions";
+  $("#nextQuestion").textContent=activeQuestions.length===1?"Submit exam":"Next question →";renderQuestion();startExamTimer();
+ }catch(error){activeSessionId=null;$("#examSetupMessage").textContent=error.message||"Could not create a secure exam session."}
+ finally{startButton.disabled=false;startButton.textContent="Start exam →"}
 }
 function startExamTimer(){
  clearInterval(examTimerInterval);updateExamTimer();
@@ -174,12 +184,11 @@ function updateExamTimer(){
 
 async function finishExam(reason="submitted"){
  if(!examMode||examSubmitting)return;
- examSubmitting=true;clearInterval(examTimerInterval);examTimerInterval=null;examEndReason=reason;
- $("#nextQuestion").disabled=true;$("#nextQuestion").textContent="Grading exam…";
+ if(!activeSessionId){showToast("This exam has no secure server session. Restart Exam Mode.");return}
+ examSubmitting=true;clearInterval(examTimerInterval);examTimerInterval=null;examEndReason=reason;$("#nextQuestion").disabled=true;$("#nextQuestion").textContent="Grading exam…";
  try{
-  const saved=await persistExamResult(reason);
-  if(!saved)throw new Error("The server could not grade and save this exam.");
-  activeExamResultId=saved.id;score=saved.correctCount;examAnswers={};
+  const saved=await persistExamResult(reason);if(!saved||!Array.isArray(saved.answers))throw new Error("The server could not grade and save this exam.");
+  activeExamResultId=saved.id||activeSessionId;activeSessionId=activeExamResultId;score=Number(saved.correctCount)||0;examAnswers={};
   saved.answers.forEach((answer,i)=>{if(Number.isInteger(answer.selectedOption))examAnswers[i]=answer.selectedOption;if(activeQuestions[i]){activeQuestions[i].correct_option=answer.correctOption;activeQuestions[i].explanation=answer.explanation||""}});
   reviewAnswerCorrectness=saved.answers.map(answer=>typeof answer.correct==="boolean"?answer.correct:null);examGradingFailed=false;
  }catch(error){examGradingFailed=true;showToast(error.message||"Could not verify exam results. Reconnect and try again.")}
@@ -190,10 +199,11 @@ async function finishExam(reason="submitted"){
  }
 }
 async function persistExamResult(reason){
- const user=window.drmcqAuth?.getCurrentUser?.();if(!user)throw new Error("Sign in to submit and grade an exam.");if(!user.emailVerified)throw new Error("Verify your email before using Exam Mode.");
- const answers=activeQuestions.map((q,i)=>({bankId:q.bankId||"",questionId:q.questionId||"",selectedOption:Object.prototype.hasOwnProperty.call(examAnswers,i)?examAnswers[i]:null}));
- if(!answers.length||answers.some(answer=>!answer.bankId||!answer.questionId))throw new Error("Every exam question must come from a published Firebase bank before grading.");
- return window.drmcqProgress.saveExamResult({program:path.program,year:Number(path.year),subject:path.subject,endReason:reason,durationSeconds:examStartedAt?Math.round((Date.now()-examStartedAt)/1000):0,answers});
+ const user=window.drmcqAuth?.getCurrentUser?.();if(!user)throw new Error("Sign in to submit and grade an exam.");
+ if(!user.emailVerified)throw new Error("Verify your email before using Exam Mode.");if(!activeSessionId)throw new Error("The secure exam session has expired. Restart Exam Mode.");
+ const answers=activeQuestions.map((question,index)=>({questionId:question.questionId||question.id,selectedIndex:Object.prototype.hasOwnProperty.call(examAnswers,index)?examAnswers[index]:null}));
+ if(!answers.length||answers.some(answer=>typeof answer.questionId!=="string"||!answer.questionId))throw new Error("The exam question list is incomplete.");
+ return window.drmcqProgress.saveExamResult({sessionId:activeSessionId,endReason:reason,answers});
 }
 async function loadExamHistory(){
  const host=$("#examHistoryList");host.innerHTML='<p class="history-empty">Loading your exam history…</p>';
@@ -219,21 +229,17 @@ async function loadExamHistory(){
 
 async function openSavedExam(resultId){
  const result=examHistoryCache.find(item=>item.id===resultId);if(!result||!result.reviewAvailable)return showToast("This saved result has no answer review.");
- const api=window.drmcqFirestore;if(!api?.loadBankQuestionById)return showToast("Question-bank access is not ready.");
  try{
-  showToast("Loading saved exam review…");
-  const response=await window.drmcqProgress.loadExamAnswerKey(result.id);
-  const answerById=new Map((response.answers||[]).map(answer=>[`${answer.bankId}/${answer.questionId}`,answer]));
-  const hydrated=await Promise.all(result.answers.map(async answer=>{
-   const question=normalizeQuestion(await api.loadBankQuestionById(answer.bankId,answer.questionId));
-   const key=answerById.get(`${answer.bankId}/${answer.questionId}`);if(!key)throw new Error("The server could not match a saved answer to its private key.");
-   return {...question,bankId:answer.bankId,questionId:answer.questionId,correct_option:key.correctOption,explanation:key.explanation||""};
-  }));
-  activeQuestions=hydrated;examAnswers={};result.answers.forEach((answer,i)=>{if(Number.isInteger(answer.selectedOption))examAnswers[i]=answer.selectedOption});
-  score=Number(result.correctCount)||0;reviewAnswerCorrectness=result.answers.map(answer=>typeof answer.correct==="boolean"?answer.correct:null);
-  path={program:result.program,year:String(result.year),subject:result.subject,topic:null};examEndReason=result.endReason||"submitted";activeExamResultId=result.id;examMode=false;isExamResult=true;examReviewMode=true;questionIndex=0;chosenIndex=null;answered=false;
+  showToast("Loading saved exam review…");const response=await window.drmcqProgress.loadExamAnswerKey(result.id);
+  if(!Array.isArray(response.answers)||!response.answers.length)throw new Error("The server returned no saved exam answers.");
+  activeQuestions=response.answers.map(answer=>({id:answer.questionId,bankId:answer.bankId,questionId:answer.questionId,question:String(answer.question||""),options:Array.isArray(answer.options)?answer.options.map(String):[],difficulty:String(answer.difficulty||"Standard"),topic:String(answer.topic||""),correct_option:Number.isInteger(answer.correctOption)?answer.correctOption:-1,explanation:String(answer.explanation||"")}));
+  if(activeQuestions.some(question=>!question.questionId||!question.bankId||question.options.length<2))throw new Error("A saved exam question is incomplete.");
+  examAnswers={};response.answers.forEach((answer,i)=>{if(Number.isInteger(answer.selectedOption))examAnswers[i]=answer.selectedOption});
+  score=Number(result.correctCount)||0;reviewAnswerCorrectness=response.answers.map(answer=>typeof answer.correct==="boolean"?answer.correct:null);
+  path={program:result.program,year:String(result.year),subject:result.subject,topic:null};examEndReason=result.endReason||"submitted";activeExamResultId=result.id;activeSessionId=result.id;
+  examMode=false;isExamResult=true;examReviewMode=true;questionIndex=0;chosenIndex=null;answered=false;
   $("#authDialog").close();$(".persistent-search").classList.add("hidden");$("#quizSection").classList.remove("exam-running");
-  $("#quizTitle").textContent=`${result.subject} Exam Review`;$("#quizMeta").textContent=`${result.program} · Year ${result.year} · Saved result · ${result.percent||0}%`;
+  $("#quizTitle").textContent=result.subject+" Exam Review";$("#quizMeta").textContent=result.program+" · Year "+result.year+" · Saved result · "+(result.percent||0)+"%";
   makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:"Study progress",action:()=>{setActive("hero");$("#authDialog").showModal();$("#signedInActions").classList.remove("hidden");$("#studyProgressPanel").classList.remove("hidden");loadExamHistory()}},{label:"Saved exam review",action:()=>{}}]);
   setActive("quizSection");renderQuestion();
  }catch(error){showToast(error.message||"Saved exam review could not be loaded.");}
@@ -245,7 +251,7 @@ async function deleteSavedExam(resultId){
 }
 function previousQuestion(){if((examMode||examReviewMode)&&questionIndex>0){questionIndex--;renderQuestion()}}
 function cancelCurrentExam(){
- clearInterval(examTimerInterval);examTimerInterval=null;examMode=false;isExamResult=false;$(".persistent-search").classList.remove("hidden");
+ clearInterval(examTimerInterval);examTimerInterval=null;examMode=false;isExamResult=false;activeSessionId=null;$(".persistent-search").classList.remove("hidden");
  $("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");
  $(".auto-next-label").classList.remove("hidden");renderTopics(path.program,path.year,path.subject);
 }
@@ -291,27 +297,27 @@ function renderTopics(program,year,subject){
  if(!grid.children.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="No topics added for this subject yet.";grid.append(empty)}
  $("#browseContent").replaceChildren(toolbar,grid);updateStats();
 }
-function goHome(){if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;clearInterval(examTimerInterval);examTimerInterval=null;examMode=false}examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
+function goHome(){if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;clearInterval(examTimerInterval);examTimerInterval=null;examMode=false}activeSessionId=null;examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
 async function startQuiz(program,year,subject,topic){
- clearInterval(examTimerInterval);examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;$("#remainingText").nextElementSibling.textContent="Questions in this set";$(".persistent-search").classList.remove("hidden");
- $("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").onclick=previousQuestion;
- path={program,year:String(year),subject,topic};const target=topicKey(program,String(year),subject,topic);
- questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];setActive("quizSection");
- $("#scoreText").nextElementSibling.textContent="Correct answers";
- $("#quizTitle").textContent=topic;$("#quizMeta").textContent=`${program} · Year ${year} · ${subject}`;
- $("#questionText").textContent="Loading questions…";$("#options").replaceChildren();$("#feedback").classList.add("hidden");
+ clearInterval(examTimerInterval);examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;activeSessionId=null;
+ $("#remainingText").nextElementSibling.textContent="Questions in this set";$(".persistent-search").classList.remove("hidden");$("#quizSection").classList.remove("exam-running","review-mode");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");
+ $("#showAnswer").classList.add("hidden");$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").onclick=previousQuestion;
+ path={program,year:String(year),subject,topic};const target=topicKey(program,String(year),subject,topic);questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];examAnswers={};setActive("quizSection");
+ $("#scoreText").nextElementSibling.textContent="Correct answers";$("#quizTitle").textContent=topic;$("#quizMeta").textContent=program+" · Year "+year+" · "+subject;
+ $("#questionText").textContent="Creating a secure practice session…";$("#options").replaceChildren();$("#feedback").classList.add("hidden");$("#questionCount").textContent="LOADING QUESTIONS";
  makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,year)},{label:subject,action:()=>renderTopics(program,year,subject)},{label:topic,action:()=>startQuiz(program,year,subject,topic)}]);
- try{await loadCloudForTopic(program,String(year),subject,topic)}catch(error){console.error("DrMCQ failed to load this topic:",error);showToast("Could not load published questions. Check Firestore rules and refresh.");}
- if(topicKey(path.program,String(path.year),path.subject,path.topic)!==target)return;
- const pool=getQuestions(program,String(year),subject,topic);
- activeQuestions=randomSample(pool,10);
- if(!activeQuestions.length){
-  $("#questionText").textContent="No questions are available in this topic yet. Import a JSON file with the correct programme, year, subject and topic.";
-  $("#options").replaceChildren();$("#questionCount").textContent="NO QUESTIONS";$("#progressBar").style.width="0%";
-  $("#nextQuestion").textContent="Back to topics →";$("#nextQuestion").onclick=()=>renderTopics(program,String(year),subject);
-  return;
+ try{
+  const session=await postDrmcqApi("/api/exam-session",{mode:"practice",program,year:Number(year),subject,topic,questionCount:10});
+  if(topicKey(path.program,String(path.year),path.subject,path.topic)!==target)return;
+  if(!session.sessionId||!Array.isArray(session.questions)||!session.questions.length)throw new Error("No published questions are available for this topic.");
+  activeSessionId=session.sessionId;activeQuestions=session.questions.map(item=>({id:item.id||item.questionId,questionId:item.questionId||item.id,bankId:item.bankId,question:String(item.question||""),options:Array.isArray(item.options)?item.options.map(String):[],difficulty:String(item.difficulty||"Standard"),topic:String(item.topic||topic),correct_option:-1,explanation:""}));
+  if(activeQuestions.some(question=>!question.questionId||!question.bankId||question.options.length<2))throw new Error("The server returned an incomplete practice question.");
+  $("#quizMeta").textContent=program+" · Year "+year+" · "+subject+" · "+activeQuestions.length+" server-selected questions";renderQuestion();
+ }catch(error){
+  if(topicKey(path.program,String(path.year),path.subject,path.topic)!==target)return;
+  activeSessionId=null;activeQuestions=[];$("#questionCount").textContent="QUESTIONS UNAVAILABLE";$("#questionText").textContent=error.message||"Could not create a secure practice session. Try again.";
+  $("#options").replaceChildren();$("#feedback").classList.add("hidden");$("#showAnswer").classList.add("hidden");$("#nextQuestion").disabled=false;$("#nextQuestion").textContent="Back to topics →";$("#nextQuestion").onclick=()=>renderTopics(program,String(year),subject);showToast(error.message||"Could not create a secure practice session.");
  }
- renderQuestion();
 }
 function normalizeQuestion(q,defaults={}){const options=Array.isArray(q.options)?q.options:(q.options&&typeof q.options==="object"?Object.values(q.options):[]);let correct=q.correct_option??q.correctOption??q.correctAnswer??q.answer??q.correct; if(typeof correct==="string"){const letter=correct.trim().toUpperCase();if(/^[A-Z]$/.test(letter))correct=letter.charCodeAt(0)-65;else if(options.includes(correct))correct=options.indexOf(correct);else if(/^\d+$/.test(correct))correct=Number(correct)}if(typeof correct==="string")correct=Number(correct);return {question:String(q.question??q.text??""),options:options.map(String),correct_option:Number.isFinite(correct)?correct:-1,explanation:String(q.explanation??q.rationale??""),difficulty:String(q.difficulty??"Standard"),topic:String(q.topic??defaults.topic??""),...({source:q.source||undefined})}}
 function renderQuestion(){
@@ -329,18 +335,18 @@ function renderQuestion(){
    $("#questionCount").textContent="EXAM COMPLETE";$("#questionText").textContent=examEndReason==="time expired"?"Time is up — exam submitted":"Exam submitted";
    $("#options").innerHTML=`<div class="exam-results"><div class="exam-result-stat"><strong>${score}/${total}</strong><span>Correct answers</span></div><div class="exam-result-stat"><strong>${answeredCount}</strong><span>Answered</span></div><div class="exam-result-stat"><strong>${unanswered}</strong><span>Unanswered</span></div></div><div class="exam-review-note">Review your submitted choices below. Only your selected answer is highlighted: green if correct and red if incorrect.</div><div class="exam-result-actions"><button class="button button-primary" id="reviewExamBtn" type="button">See your answers →</button></div>`;
    $("#difficulty").textContent="Complete";$("#reviewExamBtn").onclick=()=>{if(reviewAnswerCorrectness.length!==activeQuestions.length)reviewAnswerCorrectness=activeQuestions.map((q,i)=>Object.prototype.hasOwnProperty.call(examAnswers,i)?examAnswers[i]===q.correct_option:null);examReviewMode=true;questionIndex=0;renderQuestion()};
-  }else{$("#questionCount").textContent="SET COMPLETE";$("#questionText").textContent=activeQuestions.length?"You’ve reached the end of this question set.":"No questions available yet";$("#options").innerHTML=`<div class="empty-state">${activeQuestions.length?`Your score: ${score} out of ${activeQuestions.length}. Choose another topic to continue practising.`:"Ask the administrator to import a valid JSON question bank for this topic. Each quiz randomly selects up to 10 questions from the imported pool."}</div>`;}
+  }}else{$("#questionCount").textContent="SET COMPLETE";$("#questionText").textContent=activeQuestions.length?"You’ve reached the end of this question set.":"No questions available yet";$("#options").innerHTML=`<div class="empty-state">${activeQuestions.length?`Your score: ${score} out of ${activeQuestions.length}. Choose another topic to continue practising.`:"Ask the administrator to import a valid JSON question bank for this topic. Each quiz randomly selects up to 10 questions from the imported pool."}</div>`;}
   updateQuizStats();return;
  }
  if(examMode||reviewActive){chosenIndex=Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null;answered=chosenIndex!==null}else{chosenIndex=null;answered=false}
- $("#showAnswer").classList.toggle("hidden",examMode||reviewActive);$("#prevQuestion").classList.toggle("hidden",!examMode&&!reviewActive);$(".auto-next-label").classList.toggle("hidden",examMode||reviewActive);$("#examTimerPill").classList.toggle("hidden",!examMode);
+ $("#showAnswer").classList.toggle("hidden",examMode||reviewActive||!answered);$("#prevQuestion").classList.toggle("hidden",!examMode&&!reviewActive);$(".auto-next-label").classList.toggle("hidden",examMode||reviewActive);$("#examTimerPill").classList.toggle("hidden",!examMode);
  $("#nextQuestion").textContent=examMode?(questionIndex===activeQuestions.length-1?"Submit exam ✓":"Next question →"):(reviewActive?(questionIndex===activeQuestions.length-1?"Back to results →":"Next question →"):(questionIndex===activeQuestions.length-1?"Finish set →":"Next question →"));$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").disabled=questionIndex===0;
  $("#questionCount").textContent=`QUESTION ${questionIndex+1} / ${activeQuestions.length}`;$("#questionText").textContent=q.question;$("#difficulty").textContent=q.difficulty;$("#options").replaceChildren();
  const selectedIsCorrect=chosenIndex!==null&&(typeof reviewAnswerCorrectness[questionIndex]==="boolean"?reviewAnswerCorrectness[questionIndex]:chosenIndex===q.correct_option);
  q.options.forEach((option,i)=>{const btn=document.createElement("button");btn.className="option";btn.type="button";if(examMode&&chosenIndex===i)btn.classList.add("selected");if(reviewActive&&i===q.correct_option)btn.classList.add("correct");if(reviewActive&&chosenIndex===i){btn.classList.add("selected");if(!selectedIsCorrect)btn.classList.add("incorrect")}const letter=document.createElement("span");letter.className="option-letter";letter.textContent=String.fromCharCode(65+i);const choice=document.createElement("span");choice.textContent=option;btn.replaceChildren(letter,choice);if(reviewActive){btn.disabled=true;btn.setAttribute("aria-disabled","true")}else btn.onclick=()=>selectOption(i);$("#options").append(btn)});
  if(!examMode&&!reviewActive&&answered)$$(".option")[chosenIndex]?.classList.add("selected");
  if(aiPanelActive){const status=$("#reviewAnswerStatus");status.className="review-answer-status";if(chosenIndex===null){status.textContent=reviewActive?"Not answered":"Answer selected";status.classList.add("unanswered-text")}else if(selectedIsCorrect){status.textContent=reviewActive?"Your selected answer · Correct":"Correct answer";status.classList.add("correct-text")}else{status.textContent=reviewActive?"Your selected answer · Incorrect":"Incorrect — review the green option";status.classList.add("incorrect-text")}
-  const cacheKey=`${questionIndex}:${q.question}:${chosenIndex}`,cached=aiExplanationCache.get(cacheKey),canExplain=Boolean(q.bankId&&q.questionId);$("#aiExplanation").classList.toggle("hidden",!cached);$("#aiExplanation").textContent=cached||"";$("#aiAllowanceText").textContent=!canExplain?"AI explanations require a published Firebase question bank.":(aiRemainingToday===null?"5 quick explanations per day":`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today`);$("#askChatGPT").disabled=aiRequestPending||!canExplain;
+  const cacheKey=`${questionIndex}:${q.question}:${chosenIndex}`,cached=aiExplanationCache.get(cacheKey),canExplain=Boolean(activeSessionId&&q.bankId&&q.questionId&&Number.isInteger(chosenIndex));$("#aiExplanation").classList.toggle("hidden",!cached);$("#aiExplanation").textContent=cached||"";$("#aiAllowanceText").textContent=!canExplain?"AI explanations require a published Firebase question bank.":(aiRemainingToday===null?"5 quick explanations per day":`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today`);$("#askChatGPT").disabled=aiRequestPending||!canExplain;
  }else{$("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";$("#askChatGPT").disabled=false}
  $("#progressBar").style.width=`${(questionIndex+(reviewActive?1:0))/Math.max(1,activeQuestions.length)*100}%`;
  if(reviewActive){$("#questionText").classList.remove("review-page-transition");void $("#questionText").offsetWidth;$("#questionText").classList.add("review-page-transition")}updateQuizStats();
@@ -348,45 +354,42 @@ function renderQuestion(){
 async function askChatGPTExplanation(){
  if(examMode){showToast("AI explanations are disabled during Exam Mode.");return}
  if(!isExamResult&&!answered){showToast("Choose an answer first to get an explanation.");return}
- if(aiRequestPending)return;
- clearTimeout(autoNextTimer);autoNextTimer=null;
- const q=activeQuestions[questionIndex];if(!q)return;const selected=isExamResult?(Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null):chosenIndex;const cacheKey=`${questionIndex}:${q.question}:${selected}`;
+ if(aiRequestPending)return;clearTimeout(autoNextTimer);autoNextTimer=null;
+ const q=activeQuestions[questionIndex];if(!q)return;
+ const selected=isExamResult?(Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null):chosenIndex;
+ if(!Number.isInteger(selected)){showToast("Choose an answer before requesting an explanation.");return}
+ const cacheKey=questionIndex+":"+q.question+":"+selected;
  if(aiExplanationCache.has(cacheKey)){$("#aiExplanation").classList.remove("hidden");$("#aiExplanation").textContent=aiExplanationCache.get(cacheKey);return}
- const aiButton=$("#askChatGPT"),panel=$("#aiExplanation");
- aiRequestPending=true;aiButton.disabled=true;aiButton.textContent="Preparing explanation…";panel.classList.remove("hidden");panel.textContent="Generating a quick explanation…";
+ const aiButton=$("#askChatGPT"),panel=$("#aiExplanation");aiRequestPending=true;aiButton.disabled=true;aiButton.textContent="Preparing explanation…";panel.classList.remove("hidden");panel.textContent="Generating a quick explanation…";
  try{
   if(!window.drmcqAuth?.getCurrentUser?.())throw new Error("Sign in to use AI explanations.");
-  if(!q.bankId||!q.questionId)throw new Error("AI explanations require a published Firebase question bank.");
-  const isReview=isExamResult&&examReviewMode;
-  if(isReview&&!activeExamResultId&&examSavePromise)await examSavePromise;
-  if(isReview&&!activeExamResultId)throw new Error("This exam result could not be saved. Publish the updated Firestore rules, then submit another exam.");
-  const token=await window.drmcqAuth.getIdToken();const payload={mode:isReview?"review":"practice",attemptId:isReview?activeExamResultId:null,bankId:q.bankId,questionId:q.questionId,program:path.program,year:path.year,subject:path.subject,topic:q.topic||path.topic||"",question:q.question,options:q.options,selectedIndex:selected};
-  const response=await fetch("/api/explain",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`},body:JSON.stringify(payload)});
-  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"AI explanation could not be generated. Please try again.");const explanation=String(data.explanation||"").trim();if(!explanation)throw new Error("The AI service returned an empty explanation. Please try again.");
-  aiExplanationCache.set(cacheKey,explanation);aiRemainingToday=Number.isInteger(data.remaining)?data.remaining:aiRemainingToday;panel.textContent=explanation;$("#aiAllowanceText").textContent=aiRemainingToday===null?"Daily allowance applies":`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today`;
+  if(!activeSessionId||!q.questionId)throw new Error("This question has no secure server session. Start the topic again.");
+  const isReview=isExamResult&&examReviewMode;if(isReview&&!activeExamResultId)throw new Error("This exam result is not available for review.");
+  const token=await window.drmcqAuth.getIdToken(),payload={mode:isReview?"review":"practice",attemptId:isReview?activeExamResultId:undefined,sessionId:isReview?activeExamResultId:activeSessionId,questionId:q.questionId,selectedIndex:selected};
+  const response=await fetch("/api/explain",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+token},credentials:"same-origin",body:JSON.stringify(payload)});
+  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"AI explanation could not be generated. Please try again.");
+  const explanation=String(data.explanation||"").trim();if(!explanation)throw new Error("The AI service returned an empty explanation. Please try again.");
+  aiExplanationCache.set(cacheKey,explanation);aiRemainingToday=Number.isInteger(data.remaining)?data.remaining:aiRemainingToday;panel.textContent=explanation;
+  $("#aiAllowanceText").textContent=aiRemainingToday===null?"Daily allowance applies":aiRemainingToday+" quick explanation"+(aiRemainingToday===1?"":"s")+" remaining today";
  }catch(error){panel.textContent=error.message||"Could not generate an explanation. Please try again."}
  finally{aiRequestPending=false;aiButton.disabled=false;aiButton.textContent="Ask ChatGPT"}
 }
-
 async function selectOption(i){
  if(examSubmitting)return;
- if(examMode){examAnswers[questionIndex]=i;chosenIndex=i;answered=true;$$(".option").forEach((button,j)=>{button.classList.toggle("selected",j===i);button.classList.remove("correct","incorrect")});updateQuizStats();return;}
+ if(examMode){examAnswers[questionIndex]=i;chosenIndex=i;answered=true;$("#showAnswer").classList.add("hidden");$$(".option").forEach((button,j)=>{button.classList.toggle("selected",j===i);button.classList.remove("correct","incorrect")});updateQuizStats();return}
  if(answered)return;
- const q=activeQuestions[questionIndex];if(!q)return;chosenIndex=i;answered=true;
- const buttons=$$(".option");buttons.forEach((button,j)=>{button.classList.toggle("selected",j===i);button.disabled=true});
+ const q=activeQuestions[questionIndex];if(!q||!activeSessionId||!q.questionId)return;
+ chosenIndex=i;answered=true;$("#showAnswer").classList.add("hidden");const buttons=$$(".option");buttons.forEach((button,j)=>{button.classList.toggle("selected",j===i);button.disabled=true});
  $("#feedback").classList.remove("hidden");$("#feedback").textContent="Checking your answer…";
  try{
-  const user=window.drmcqAuth?.getCurrentUser?.();if(!user)throw new Error("Sign in to check answers securely.");
-  const token=await window.drmcqAuth.getIdToken();
-  const response=await fetch("/api/check",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`},body:JSON.stringify({mode:"practice",bankId:q.bankId,questionId:q.questionId,selectedIndex:i})});
-  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"The server could not check this answer.");
+  const data=await postDrmcqApi("/api/check",{mode:"practice",sessionId:activeSessionId,questionId:q.questionId,selectedIndex:i});
   q.correct_option=data.correctOption;q.explanation=data.explanation||"";const correct=data.correct===true;if(correct)score++;
   buttons.forEach((button,j)=>{button.classList.toggle("correct",j===q.correct_option);button.classList.toggle("incorrect",j===i&&!correct)});
   showFeedback(correct);updateQuizStats();$("#examReviewTools").classList.remove("hidden");
   const status=$("#reviewAnswerStatus");status.className="review-answer-status";status.textContent=correct?"Your selected answer · Correct":"Your selected answer · Incorrect";status.classList.add(correct?"correct-text":"incorrect-text");
-  $("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";$("#askChatGPT").disabled=!(q.bankId&&q.questionId)||aiRequestPending;$("#aiAllowanceText").textContent="5 quick explanations per day";
+  $("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";$("#askChatGPT").disabled=!(q.bankId&&q.questionId)||aiRequestPending;$("#aiAllowanceText").textContent="5 quick explanations per day";$("#showAnswer").classList.remove("hidden");
   if($("#autoNextToggle")?.checked){clearTimeout(autoNextTimer);autoNextTimer=setTimeout(nextQuestion,1400)}
- }catch(error){answered=false;chosenIndex=null;buttons.forEach(button=>{button.disabled=false;button.classList.remove("selected","correct","incorrect")});$("#feedback").classList.add("hidden");showToast(error.message||"Could not check your answer.")}
+ }catch(error){answered=false;chosenIndex=null;buttons.forEach(button=>{button.disabled=false;button.classList.remove("selected","correct","incorrect")});$("#feedback").classList.add("hidden");$("#showAnswer").classList.add("hidden");showToast(error.message||"Could not check your answer.")}
 }
 function nextQuestion(){
  if(examMode){if(questionIndex<activeQuestions.length-1){questionIndex++;renderQuestion()}else{finishExam("submitted")}return}
@@ -551,19 +554,28 @@ function doSearch(query){
  if(!allMatches.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="No matching subjects, topics, or question text. Try a broader search.";grid.append(empty)}
  $("#browseContent").replaceChildren(grid);
 }
-async 
 let adminPanelMounted=false;
-function mountAdminDialog(){
+let adminMountPromise=null;
+async function mountAdminDialog(){
+ if(document.documentElement.dataset.drmcqAdmin!=="true")return;
  if(adminPanelMounted&&$("#adminDialog")&&$("#adminBtn"))return;
- const template=$("#adminTemplate"),slot=$("#adminButtonSlot");if(!template||!slot)return;
- const fragment=template.content.cloneNode(true),button=fragment.querySelector("#adminBtn"),dialog=fragment.querySelector("#adminDialog");
- if(!button||!dialog)return;
- slot.replaceChildren(button);document.body.append(dialog);adminPanelMounted=true;
- button.onclick=openAdmin;
- $("#uploadProgram").onchange=refreshUploadSubjects;$("#uploadYear").onchange=refreshUploadSubjects;
- $("#jsonFile").onchange=previewSelectedFile;$("#uploadNow").onclick=importFile;
- $("#downloadTemplate").onclick=downloadSample;$("#refreshUploads").onclick=renderUploadedFiles;
- refreshUploadSubjects();renderUploadedFiles();
+ if(adminMountPromise)return adminMountPromise;
+ const job=(async()=>{
+  const response=await fetch("./admin-panel.html",{cache:"no-store",credentials:"same-origin"});
+  if(!response.ok)throw new Error("Admin panel file is unavailable ("+response.status+").");
+  const markup=await response.text();if(markup.length>80000)throw new Error("Admin panel markup is unexpectedly large.");
+  const parsed=new DOMParser().parseFromString(markup,"text/html"),sourceButton=parsed.querySelector("#adminBtn"),sourceDialog=parsed.querySelector("#adminDialog"),slot=$("#adminButtonSlot");
+  if(!sourceButton||!sourceDialog||!slot)throw new Error("Admin panel markup is incomplete.");
+  if(document.documentElement.dataset.drmcqAdmin!=="true")return;
+  const button=document.importNode(sourceButton,true),dialog=document.importNode(sourceDialog,true);
+  button.classList.remove("hidden");button.removeAttribute("aria-hidden");slot.replaceChildren(button);document.body.append(dialog);adminPanelMounted=true;button.onclick=openAdmin;
+  $("#uploadProgram").onchange=refreshUploadSubjects;$("#uploadYear").onchange=refreshUploadSubjects;$("#jsonFile").onchange=previewSelectedFile;$("#uploadNow").onclick=importFile;
+  $("#downloadTemplate").onclick=downloadSample;$("#refreshUploads").onclick=renderUploadedFiles;refreshUploadSubjects();renderUploadedFiles();
+ })();
+ adminMountPromise=job;
+ try{await job}
+ catch(error){console.error("DrMCQ admin panel could not load:",error);if(document.documentElement.dataset.drmcqAdmin==="true")showToast("Administrator panel could not load. Refresh and retry.")}
+ finally{if(adminMountPromise===job)adminMountPromise=null}
 }
 function unmountAdminDialog(){
  const dialog=$("#adminDialog");if(dialog&&dialog.open)dialog.close();if(dialog)dialog.remove();
@@ -571,7 +583,6 @@ function unmountAdminDialog(){
 }
 window.drmcqMountAdminDialog=mountAdminDialog;
 window.drmcqUnmountAdminDialog=unmountAdminDialog;
-
 function init(){try{curriculum=JSON.parse(document.getElementById("curriculum-data").textContent)}catch(e){curriculum={}}try{JSON.parse(localStorage.getItem(CUSTOM_TOPICS_KEY)||"[]").forEach(x=>{if(curriculum[x.program]?.[x.year]?.[x.subject]&&!curriculum[x.program][x.year][x.subject].some(t=>t.toLowerCase()===x.topic.toLowerCase()))curriculum[x.program][x.year][x.subject].push(x.topic)})}catch(e){}const savedTheme=localStorage.getItem(THEME_KEY);if(savedTheme==="dark")document.body.classList.add("dark");updateThemeLogoAndIcon();$("#yearNow").textContent=new Date().getFullYear();$$("[data-program]").forEach(b=>b.addEventListener("click",()=>renderYears(b.dataset.program)));$("#homeBtn").onclick=goHome;$("#themeBtn").onclick=()=>{document.body.classList.toggle("dark");localStorage.setItem(THEME_KEY,document.body.classList.contains("dark")?"dark":"light");updateThemeLogoAndIcon()};$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback(true)};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");clearTimeout(doSearch.timer);const value=e.target.value;doSearch.timer=setTimeout(()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open]").forEach(d=>d.close())}});updateStats()}
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-admin-status-changed",event=>{if(event.detail?.isAdmin)mountAdminDialog();else unmountAdminDialog();refreshCloudBanks({rerender:true})});
