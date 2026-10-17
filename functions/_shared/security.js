@@ -1,0 +1,201 @@
+const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
+let cachedServiceToken = null;
+let cachedServiceTokenExpiresAt = 0;
+let serviceTokenPromise = null;
+
+export function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
+
+function base64UrlBytes(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+function base64UrlText(value) {
+  return base64UrlBytes(new TextEncoder().encode(value));
+}
+
+export async function verifyFirebaseUser(idToken, apiKey) {
+  if (!idToken || !apiKey) return null;
+  const response = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken })
+    }
+  );
+  if (!response.ok) return null;
+  const result = await response.json();
+  const user = result?.users?.[0];
+  return user?.localId ? { uid: user.localId, email: user.email || null } : null;
+}
+
+export async function verifyRegisteredDevice(env, uid, credential) {
+  if (!env.DRMCQ_DEVICE_REGISTRY) {
+    return { ok: false, status: 503, error: "Device security is not configured for this environment." };
+  }
+  if (typeof credential !== "string" || !DEVICE_CREDENTIAL_PATTERN.test(credential)) {
+    return { ok: false, status: 401, error: "A registered device credential is required." };
+  }
+  const id = env.DRMCQ_DEVICE_REGISTRY.idFromName("user:" + uid);
+  const stub = env.DRMCQ_DEVICE_REGISTRY.get(id);
+  try {
+    const response = await stub.fetch("https://device-registry.internal/operate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, action: "list", credential })
+    });
+    if (response.ok) return { ok: true };
+    const result = await response.json().catch(() => ({}));
+    return {
+      ok: false,
+      status: response.status === 403 ? 403 : 503,
+      error: result.message || "This browser is not a registered device."
+    };
+  } catch {
+    return { ok: false, status: 503, error: "Device verification is temporarily unavailable." };
+  }
+}
+
+export async function authorizeRegisteredRequest(request, env) {
+  const url = new URL(request.url);
+  const origin = request.headers.get("Origin");
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== url.origin) {
+        return { response: json({ error: "REQUEST_ORIGIN_NOT_ALLOWED" }, 403) };
+      }
+    } catch {
+      return { response: json({ error: "REQUEST_ORIGIN_NOT_ALLOWED" }, 403) };
+    }
+  }
+
+  const auth = request.headers.get("Authorization") || "";
+  const match = /^Bearer\\s+([A-Za-z0-9._~-]+)$/i.exec(auth);
+  if (!match) return { response: json({ error: "AUTH_REQUIRED", message: "Sign in to continue." }, 401) };
+  if (!env.FIREBASE_API_KEY) {
+    return { response: json({ error: "SERVER_CONFIGURATION_ERROR", message: "Firebase sign-in verification is not configured." }, 503) };
+  }
+
+  let user;
+  try {
+    user = await verifyFirebaseUser(match[1], env.FIREBASE_API_KEY);
+  } catch {
+    return { response: json({ error: "AUTH_VERIFICATION_UNAVAILABLE", message: "Could not verify your sign-in. Please retry." }, 503) };
+  }
+  if (!user) return { response: json({ error: "INVALID_AUTH_TOKEN", message: "Your sign-in has expired. Sign in again." }, 401) };
+
+  const credential = request.headers.get("X-DrMCQ-Device-Credential") || "";
+  const device = await verifyRegisteredDevice(env, user.uid, credential);
+  if (!device.ok) return { response: json({ error: "DEVICE_ACCESS_DENIED", message: device.error }, device.status) };
+  return { user, idToken: match[1], credential };
+}
+
+function firestoreBase64(value) {
+  return btoa(value).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+
+export function firestoreDocumentsUrl(env, path = "") {
+  const projectId = env.FIREBASE_PROJECT_ID || "drmcq-fe509";
+  const suffix = path ? "/" + path.replace(/^\\//, "") : "";
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents${suffix}`;
+}
+
+async function createServiceToken(env) {
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    throw new Error("Firestore server access is not configured. Add FIREBASE_SERVICE_ACCOUNT_JSON to this Cloudflare environment.");
+  }
+  let serviceAccount;
+  try {
+    serviceAccount = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  } catch {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.");
+  }
+  if (!serviceAccount.client_email || !serviceAccount.private_key) {
+    throw new Error("The Firestore service-account JSON is missing client_email or private_key.");
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64UrlText(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const claims = base64UrlText(JSON.stringify({
+    iss: serviceAccount.client_email,
+    scope: "https://www.googleapis.com/auth/datastore",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600
+  }));
+  const unsigned = header + "." + claims;
+
+  const pem = String(serviceAccount.private_key).replace(/\\n/g, "\n");
+  const encodedKey = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  let keyBytes;
+  try {
+    const binary = atob(encodedKey);
+    keyBytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  } catch {
+    throw new Error("The private_key in FIREBASE_SERVICE_ACCOUNT_JSON is malformed.");
+  }
+  const key = await crypto.subtle.importKey(
+    "pkcs8", keyBytes,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false, ["sign"]
+  );
+  const signature = new Uint8Array(await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned)
+  ));
+  const assertion = unsigned + "." + base64UrlBytes(signature);
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion
+    })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || typeof result.access_token !== "string") {
+    throw new Error("Google did not issue a Firestore access token. Check the service account and its Firestore permissions.");
+  }
+  cachedServiceToken = result.access_token;
+  cachedServiceTokenExpiresAt = Date.now() + Math.max(60, Number(result.expires_in) || 3600) * 1000 - 120000;
+  return cachedServiceToken;
+}
+
+export async function getFirestoreAccessToken(env) {
+  if (cachedServiceToken && Date.now() < cachedServiceTokenExpiresAt) return cachedServiceToken;
+  if (!serviceTokenPromise) {
+    serviceTokenPromise = createServiceToken(env).finally(() => { serviceTokenPromise = null; });
+  }
+  return serviceTokenPromise;
+}
+
+export async function firestoreFetch(env, path, { method = "GET", body, headers = {} } = {}) {
+  const token = await getFirestoreAccessToken(env);
+  const requestHeaders = { "Authorization": "Bearer " + token, ...headers };
+  const init = { method, headers: requestHeaders, cache: "no-store" };
+  if (body !== undefined) {
+    requestHeaders["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  const response = await fetch(firestoreDocumentsUrl(env, path), init);
+  const raw = await response.text();
+  let data = null;
+  try { data = raw ? JSON.parse(raw) : null; } catch {}
+  if (!response.ok) {
+    const error = new Error("Firestore request failed.");
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
