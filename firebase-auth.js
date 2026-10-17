@@ -3,13 +3,12 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, collection, getDocs, query, where, setDoc, updateDoc, deleteDoc, addDoc, orderBy, documentId, limit, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const $ = selector => document.querySelector(selector);
 const dialog = $("#authDialog");
 const message = $("#authMessage");
-let auth = null, db = null, authMode = "signin";
+let auth = null, authMode = "signin";
 const DEVICE_CREDENTIAL_STORAGE_PREFIX = "drmcq.device.credential.v1:";
 const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 let deviceAccessAuthorized = false;
@@ -438,7 +437,7 @@ function showUser(user) {
 
 async function verifyAdminForWrite() {
   const user = auth?.currentUser;
-  if (!user || !db) throw new Error("Sign in with the administrator account before managing questions.");
+  if (!user) throw new Error("Sign in with the administrator account before managing questions.");
   requireTrustedDevice();
   const status = await protectedApiRequest("/api/question-banks?action=admin-status");
   if (status.isAdmin !== true) {
@@ -562,7 +561,7 @@ async function updateAdminVisibility(user) {
   button.classList.add("hidden");
   button.setAttribute("aria-hidden", "true");
   document.documentElement.dataset.drmcqAdmin = "false";
-  if (!user || !db || !deviceAccessAuthorized) {
+  if (!user || !deviceAccessAuthorized) {
     setAdminStatus("Verify a registered device to check administrator access.", "checking");
     window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false } }));
     return;
@@ -697,7 +696,6 @@ try {
   }
   const app = initializeApp(firebaseConfig);
   auth = getAuth(app);
-  db = getFirestore(app);
   window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
   window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult };
   window.drmcqAuth = {
