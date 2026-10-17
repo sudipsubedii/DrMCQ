@@ -34,6 +34,7 @@ assert.match(aiApi, /FIREBASE_SERVICE_ACCOUNT_JSON/);
 assert.match(aiApi, /firestoreFetch\(/);
 assert.match(shared, /FIREBASE_SERVICE_ACCOUNT_JSON/);
 assert.match(shared, /DRMCQ_DEVICE_REGISTRY/);
+assert.match(shared, /path\.startsWith\(":"\)/, "Firestore REST action URLs must be formed correctly");
 assert.match(firebaseConfigApi, /PUBLIC_FIELDS/);
 assert.match(firebaseConfigApi, /FIREBASE_CONFIG_MISMATCH/);
 
