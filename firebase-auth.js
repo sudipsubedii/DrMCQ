@@ -629,6 +629,7 @@ $("#authOpenBtn").addEventListener("click", () => {
     showAccountDetails(auth.currentUser);
     msg("");
     updateAdminVisibility(auth.currentUser);
+    if (deviceAccessAuthorized) refreshRegisteredDevices({ quiet: true });
   } else {
     $("#authSignInPanel").classList.remove("hidden");
     $("#signedInActions").classList.add("hidden");
