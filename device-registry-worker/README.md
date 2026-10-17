@@ -39,6 +39,14 @@ npx wrangler deploy --config wrangler.production.jsonc
 
 Do not run that production command until preview testing is complete and production deployment is explicitly approved. Later, bind `DRMCQ_DEVICE_REGISTRY` in the Pages **Production** environment to the namespace exported by `drmcq-device-registry`; keep the Preview binding attached to `drmcq-device-registry-preview` so testing cannot affect live users.
 
+## Frontend integration (implemented on the feature branch)
+
+The DrMCQ sign-in flow now stores a random 256-bit browser credential in local storage under a Firebase-UID-specific key and sends it to `/api/devices`. The app remains behind the access gate until the device registry confirms registration. The account panel lists devices and allows the current trusted device to remove the other device. Removing a device records a credential tombstone so the same saved credential cannot immediately register again.
+
+The built-in AI endpoint also checks the device registry; the browser sends the `X-DrMCQ-Device-Credential` header. A revoked or unregistered browser cannot use the built-in AI endpoint.
+
+This is still a preview-stage integration. The existing Firestore client rules allow direct reads of published question-bank data, and a determined user with browser developer-tools may tamper with client-side UI checks. Do not claim the feature is a complete server-side firewall for all direct Firebase requests until question-bank access and any other protected data operations are made to enforce device registration server-side. Validate the intended threat model before production release.
+
 ## API contract (same-origin Pages endpoint)
 
 All calls use `Authorization: Bearer <Firebase ID token>` and `X-DrMCQ-Device-Credential: <random 32-byte base64url credential>`.
