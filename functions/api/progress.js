@@ -30,7 +30,12 @@ function encodeValue(value) {
   return { stringValue: String(value) };
 }
 function encodeFields(fields) {
-  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, encodeValue(value)]));
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [
+    key,
+    (key === "createdAt" || key === "updatedAt") && typeof value === "string"
+      ? { timestampValue: value }
+      : encodeValue(value)
+  ]));
 }
 function documentName(env, uid, resultId) {
   const project = env.FIREBASE_PROJECT_ID || "drmcq-fe509";
