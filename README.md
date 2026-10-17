@@ -1,15 +1,62 @@
 # DrMCQ security release — deployment notes
 
-## Critical: data migration before deployment
+## Production release: required safety sequence
 
-Published question documents may still contain correct_option and explanation. Firestore rules cannot hide individual fields. Back up Firestore and finish the one-time migration before deploying this frontend/rules release. The migration moves those fields to questionBanks/{bankId}/answers/{questionId} and removes them from public question documents.
+The production project is `drmcq-fe509`. Do not run a migration, publish the new Firestore rules, or merge this release until a full Firestore export has completed. The current production frontend may still depend on answer fields embedded in question documents; removing those fields before the new backend is deployed can interrupt answer checking.
 
-1. From a trusted computer, run npm install.
-2. Authenticate the Admin SDK using Application Default Credentials (for example, gcloud auth application-default login) or GOOGLE_APPLICATION_CREDENTIALS pointing to a local service-account key. Never add that key to this repo.
-3. Run FIREBASE_PROJECT_ID=drmcq-fe509 node scripts/migrate-answer-keys.js. Verify sampled question documents no longer contain correct_option or explanation.
-4. Publish firestore.rules in Firebase Console → Firestore Database → Rules.
-5. Set the admin custom claim.
-6. Deploy a Cloudflare Pages preview and test with both admin and non-admin users before production rollout.
+### 1. Back up live Firestore first
+
+1. Open the [Google Cloud Console](https://console.cloud.google.com/firestore/databases?project=drmcq-fe509) and confirm the selected project is `drmcq-fe509`.
+2. Select the `(default)` Firestore database and open **Import/Export**.
+3. Choose **Export → Export entire database**.
+4. Choose an existing private Cloud Storage bucket, or create one near the Firestore database location. Do not make the bucket public.
+5. Start the export and wait until its status is **Completed**. Confirm the export metadata is present in the bucket.
+
+Managed Firestore export requires billing to be enabled and incurs document-read and Cloud Storage costs. If the console asks you to enable billing, create a bucket, or grant permissions and you are unsure, stop and confirm those details before proceeding. See the [official Firestore export guide](https://firebase.google.com/docs/firestore/manage-data/export-import).
+
+### 2. Prepare a local copy of this branch
+
+In Windows Command Prompt, from the folder where you want the repository, run:
+
+    git clone --branch fix/security-batch-1 https://github.com/sudipsubedii/DrMCQ.git
+    cd DrMCQ
+    npm install
+
+If you already have a clone, change to that repository directory instead. This repository is private, so GitHub may ask you to authenticate. Do not paste an access token into chat.
+
+Authenticate the Firebase Admin SDK as an account with the required production permissions, for example by using Google Cloud CLI Application Default Credentials. Never add a service-account JSON file to this repository.
+
+### 3. Run a read-only migration preflight
+
+In PowerShell, from the repository root:
+
+    $env:FIREBASE_PROJECT_ID = "drmcq-fe509"
+    gcloud auth application-default login
+    gcloud config set project drmcq-fe509
+    node scripts/migrate-answer-keys.js
+
+The script defaults to a read-only preflight. It checks each question against its private answer record and stops before making changes if keys are missing, invalid, or inconsistent. Review the counts and resolve any error before continuing.
+
+### 4. Apply the migration only after backup and clean preflight
+
+Only after the export status is **Completed** and the preflight finishes without errors, keep the maintenance window active and run:
+
+    $env:CONFIRM_DRMCQ_PRODUCTION_MIGRATION = "YES"
+    node scripts/migrate-answer-keys.js --apply
+
+The script revalidates the full data set before writing, moves answer keys into `questionBanks/{bankId}/answers/{questionId}`, removes `correct_option` and `explanation` from question documents, and verifies every changed question afterward. The extra confirmation variable and `--apply` flag are required for production writes.
+
+### 5. Coordinated cutover
+
+1. Pause admin question-bank uploads and announce the maintenance window.
+2. Complete the migration and verify its post-write checks.
+3. Publish the `firestore.rules` from this branch in Firebase Console → Firestore Database → Rules.
+4. Confirm Cloudflare Production has the required environment values and `DRMCQ_AI_LIMITS` binding for `drmcq-fe509`.
+5. Confirm the intended admin custom claim is set and refresh that account's token.
+6. Merge PR #3 to `main` only after the migration and rule publication are confirmed; verify Cloudflare's production deployment succeeds.
+7. Smoke-test sign-in, question loading, practice grading, timed exam submission, saved review, AI explanations, and admin upload.
+
+Do not leave the old frontend live after removing embedded answer fields. The code release and database migration must be coordinated in one maintenance window. If migration or verification fails, stop the cutover and use the backup/recovery procedure rather than continuing blindly.
 
 ## Cloudflare Pages secrets and variables
 
