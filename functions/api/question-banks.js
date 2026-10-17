@@ -247,7 +247,9 @@ async function handlePost(request, env, user) {
     if (!bank || decodeValue(bank.fields?.createdBy) !== user.uid || decodeValue(bank.fields?.published) !== false) {
       return json({ error: "BANK_NOT_FOUND", message: "The draft question bank was not found or cannot be modified." }, 404);
     }
-    const writes = body.questions.map((question, index) => {
+    let writes;
+    try {
+      writes = body.questions.map((question, index) => {
       if (!question || typeof question !== "object" || Array.isArray(question)) throw new Error("INVALID_QUESTION");
       const id = crypto.randomUUID().replace(/-/g, "");
       const row = {
@@ -265,7 +267,10 @@ async function handlePost(request, env, user) {
       }
       if (question.source) row.source = String(question.source).slice(0, 1000);
       return { update: { name: firestoreDocumentName(env, "questionBanks/" + bankId + "/questions/" + id), fields: encodeFields(row) } };
-    });
+      });
+    } catch {
+      return json({ error: "INVALID_QUESTION", message: "One or more questions have invalid text, options, or correct-answer indexes." }, 400);
+    }
     try {
       await commitWrites(env, writes);
       return json({ uploaded: writes.length });
