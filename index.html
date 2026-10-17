@@ -1576,7 +1576,7 @@ async function loadExamHistory(){
    const row=document.createElement("article");row.className="exam-history-row";
    const summary=document.createElement("div");summary.className="exam-history-summary";
    const title=document.createElement("strong");title.textContent=`${result.subject||"Exam"} · ${result.program||""} Year ${result.year||""}`;
-   const date=result.createdAt?.toDate?result.createdAt.toDate().toLocaleString():"Saved exam";
+   const date=result.createdAt?.toDate?result.createdAt.toDate().toLocaleString():(result.createdAt?new Date(result.createdAt).toLocaleString():"Saved exam");
    const details=document.createElement("small");details.textContent=`${result.correctCount||0}/${result.totalQuestions||0} correct · ${Number(result.percent)||0}% · ${date}`;
    summary.append(title,details);
    const actions=document.createElement("div");actions.className="exam-history-actions";
