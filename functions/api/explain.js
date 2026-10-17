@@ -44,7 +44,10 @@ export async function onRequestPost({ request, env }) {
       session = decodeDocument(rawSession);
       if (!session || session.uid !== user.uid || session.status !== "submitted") return jsonResponse({ error: "Exam explanations are available only after submission." }, 403);
       question = (session.questions || []).find(item => item.questionId === body.questionId);
-      if (!question || question.selectedIndex !== body.selectedIndex) return jsonResponse({ error: "This answer is not part of the submitted exam." }, 403);
+      const recordedSelection = question && Object.prototype.hasOwnProperty.call(question, "selectedOption")
+        ? question.selectedOption
+        : (question ? question.selectedIndex : undefined);
+      if (!question || recordedSelection !== body.selectedIndex) return jsonResponse({ error: "This answer is not part of the submitted exam." }, 403);
     }
     const now = new Date(), quotaKey = "ai:" + user.uid + ":" + nepalDay(now);
     const used = Number(await env.DRMCQ_AI_LIMITS.get(quotaKey)) || 0;

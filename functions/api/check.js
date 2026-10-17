@@ -6,7 +6,12 @@ async function bump(kv,key,max,ttl){if(!kv)return false;const n=Number(await kv.
 async function owns(session,user,request){if(session.uid)return Boolean(user&&user.uid===session.uid);if(user)return false;return session.ipHash===await dailyKeySuffix(request.headers.get("CF-Connecting-IP")||"unknown-ip")}
 function validChoice(value,count){return value===null||(Number.isInteger(value)&&value>=0&&value<count)}
 function graded(question,selectedIndex){return {bankId:question.bankId,questionId:question.questionId,question:question.question,options:question.options,difficulty:question.difficulty,topic:question.topic,selectedOption:selectedIndex,correct:selectedIndex===null?null:selectedIndex===question.correctOption,correctOption:question.correctOption,explanation:question.explanation||""}}
-function reviewRecord(question){return {bankId:question.bankId,questionId:question.questionId,question:question.question,options:question.options,difficulty:question.difficulty,topic:question.topic,selectedOption:question.selectedIndex,correct:question.correct,correctOption:question.correctOption,explanation:question.explanation||""}}
+function reviewRecord(question){
+ const selectedOption=Object.prototype.hasOwnProperty.call(question,"selectedOption")
+  ? question.selectedOption
+  : (Object.prototype.hasOwnProperty.call(question,"selectedIndex") ? question.selectedIndex : null);
+ return {bankId:question.bankId,questionId:question.questionId,question:question.question,options:question.options,difficulty:question.difficulty,topic:question.topic,selectedOption,correct:question.correct,correctOption:question.correctOption,explanation:question.explanation||""};
+}
 export async function onRequestPost({request,env}){
  const origin=request.headers.get("Origin"),url=new URL(request.url);if(!origin||new URL(origin).origin!==url.origin)return jsonResponse({error:"Request origin is not allowed."},403);
  if(!env.FIREBASE_SERVICE_ACCOUNT_JSON||!env.DRMCQ_AI_LIMITS)return jsonResponse({error:"Configure FIREBASE_SERVICE_ACCOUNT_JSON and DRMCQ_AI_LIMITS in Cloudflare Pages."},503);
