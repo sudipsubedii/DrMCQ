@@ -1,8 +1,8 @@
 # DrMCQ deployment notes
 
-## Current feature branch
+## Current deployment status
 
-This work is prepared on `feature/exam-review-ai-auth`. Do not merge to the production branch until the Firebase and Cloudflare configuration steps below are complete and the preview has been tested.
+The two-device registry and server-protected question/progress APIs have been merged to `main`. Cloudflare Pages is configured to deploy `main` automatically. Do not publish the restrictive Firestore rules until the updated production Pages deployment is confirmed healthy, because those rules apply to the entire Firebase project.
 
 ## Firebase Authentication
 
