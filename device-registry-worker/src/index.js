@@ -59,6 +59,12 @@ export class UserDeviceRegistry extends DurableObject {
     this.ctx.storage.sql.exec(
       "CREATE INDEX IF NOT EXISTS registered_devices_created_idx ON registered_devices(created_at);"
     );
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS revoked_credentials (
+        credential_hash TEXT PRIMARY KEY,
+        revoked_at INTEGER NOT NULL
+      );
+    `);
   }
 
   async fetch(request) {
@@ -110,6 +116,12 @@ export class UserDeviceRegistry extends DurableObject {
     const deviceId = crypto.randomUUID();
     const now = Date.now();
     const result = this.ctx.storage.transactionSync(() => {
+      const revoked = this.ctx.storage.sql.exec(
+        "SELECT credential_hash FROM revoked_credentials WHERE credential_hash = ?",
+        credentialHash
+      ).toArray()[0];
+      if (revoked) return { error: "DEVICE_REVOKED" };
+
       const existing = this.ctx.storage.sql.exec(
         "SELECT device_id FROM registered_devices WHERE credential_hash = ?",
         credentialHash
@@ -135,6 +147,9 @@ export class UserDeviceRegistry extends DurableObject {
       return { deviceId, alreadyRegistered: false };
     });
 
+    if (result.error === "DEVICE_REVOKED") {
+      return json({ error: result.error, message: "This browser credential was revoked when the device was removed. Use a fresh browser installation or another trusted device." }, 403);
+    }
     if (result.error) {
       return json({ error: result.error, maximumDevices: MAX_DEVICES, message: "This account already has two registered devices. Remove a device from a trusted device before registering another." }, 409);
     }
@@ -145,6 +160,12 @@ export class UserDeviceRegistry extends DurableObject {
   listDevices(credentialHash) {
     const now = Date.now();
     const result = this.ctx.storage.transactionSync(() => {
+      const revoked = this.ctx.storage.sql.exec(
+        "SELECT credential_hash FROM revoked_credentials WHERE credential_hash = ?",
+        credentialHash
+      ).toArray()[0];
+      if (revoked) return { error: "DEVICE_REVOKED" };
+
       const current = this.ctx.storage.sql.exec(
         "SELECT device_id FROM registered_devices WHERE credential_hash = ?",
         credentialHash
@@ -161,6 +182,9 @@ export class UserDeviceRegistry extends DurableObject {
       return { devices: rows.map(row => publicDevice(row, credentialHash)) };
     });
 
+    if (result.error === "DEVICE_REVOKED") {
+      return json({ error: result.error, message: "This browser was removed from the account and no longer has access." }, 403);
+    }
     if (result.error) {
       return json({ error: result.error, message: "This browser is not registered for this account." }, 403);
     }
@@ -181,11 +205,15 @@ export class UserDeviceRegistry extends DurableObject {
       if (current.device_id === targetDeviceId) return { error: "CANNOT_REMOVE_CURRENT_DEVICE" };
 
       const target = this.ctx.storage.sql.exec(
-        "SELECT device_id FROM registered_devices WHERE device_id = ?",
+        "SELECT device_id, credential_hash FROM registered_devices WHERE device_id = ?",
         targetDeviceId
       ).toArray()[0];
       if (!target) return { error: "DEVICE_NOT_FOUND" };
 
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO revoked_credentials (credential_hash, revoked_at) VALUES (?, ?)",
+        target.credential_hash, now
+      );
       this.ctx.storage.sql.exec(
         "DELETE FROM registered_devices WHERE device_id = ?",
         targetDeviceId
