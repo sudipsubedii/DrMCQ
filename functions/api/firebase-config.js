@@ -1,0 +1,51 @@
+const PUBLIC_FIELDS = [
+  "apiKey", "authDomain", "projectId", "storageBucket",
+  "messagingSenderId", "appId", "measurementId"
+];
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
+
+export async function onRequestGet({ env }) {
+  if (!env.FIREBASE_WEB_CONFIG_JSON) {
+    return json({
+      error: "FIREBASE_WEB_CONFIG_NOT_CONFIGURED",
+      message: "Firebase Web configuration is not configured for this Pages environment."
+    }, 503);
+  }
+
+  let supplied;
+  try {
+    supplied = JSON.parse(env.FIREBASE_WEB_CONFIG_JSON);
+  } catch {
+    return json({ error: "INVALID_FIREBASE_WEB_CONFIG", message: "FIREBASE_WEB_CONFIG_JSON must be valid JSON." }, 503);
+  }
+
+  const config = {};
+  for (const field of PUBLIC_FIELDS) {
+    if (typeof supplied?.[field] === "string" && supplied[field].trim()) {
+      config[field] = supplied[field].trim();
+    }
+  }
+  if (!config.apiKey || !config.authDomain || !config.projectId || !config.messagingSenderId || !config.appId) {
+    return json({
+      error: "INCOMPLETE_FIREBASE_WEB_CONFIG",
+      message: "Firebase Web config must include apiKey, authDomain, projectId, messagingSenderId, and appId."
+    }, 503);
+  }
+  if (env.FIREBASE_API_KEY && config.apiKey !== env.FIREBASE_API_KEY) {
+    return json({ error: "FIREBASE_CONFIG_MISMATCH", message: "The browser Firebase API key and server verification API key do not match." }, 503);
+  }
+  if (env.FIREBASE_PROJECT_ID && config.projectId !== env.FIREBASE_PROJECT_ID) {
+    return json({ error: "FIREBASE_CONFIG_MISMATCH", message: "The browser Firebase project ID and server-side Firestore project ID do not match." }, 503);
+  }
+  return json(config);
+}

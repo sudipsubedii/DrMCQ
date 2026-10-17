@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "drmcq-device-registry",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-17",
+  "workers_dev": true,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "DEVICE_REGISTRY",
+        "class_name": "UserDeviceRegistry"
+      }
+    ]
+  },
+  "exports": {
+    "UserDeviceRegistry": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  }
+}

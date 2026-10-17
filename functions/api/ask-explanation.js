@@ -1,3 +1,5 @@
+import { firestoreFetch } from "../_shared/security.js";
+
 const DAILY_LIMIT = 5;
 const MAX_BODY_CHARS = 14000;
 const MODEL = "gpt-5.4-mini";
@@ -38,61 +40,58 @@ function firestoreValue(fields, key) {
 }
 
 
-async function getPublishedQuestion({ projectId, apiKey, idToken, bankId, questionId, questionText, options, program, year, subject }) {
-  const prefix = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents`;
-  const headers = { "Authorization": `Bearer ${idToken}` };
-  const bankUrl = `${prefix}/questionBanks/${encodeURIComponent(bankId)}?key=${encodeURIComponent(apiKey)}`;
-  const bankResponse = await fetch(bankUrl, { headers });
-  if (!bankResponse.ok) return null;
-  const bank = await bankResponse.json();
-  const bankFields = bank?.fields;
-  if (firestoreValue(bankFields, "published") !== true) return null;
-  if (program && firestoreValue(bankFields, "program") !== program) return null;
-  if (subject && firestoreValue(bankFields, "subject") !== subject) return null;
-  if (year && Number(firestoreValue(bankFields, "year")) !== Number(year)) return null;
+async function getPublishedQuestion({ env, bankId, questionId, questionText, options, program, year, subject }) {
+  try {
+    const bank = await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId));
+    const bankFields = bank?.fields;
+    if (firestoreValue(bankFields, "published") !== true) return null;
+    if (program && firestoreValue(bankFields, "program") !== program) return null;
+    if (subject && firestoreValue(bankFields, "subject") !== subject) return null;
+    if (year && Number(firestoreValue(bankFields, "year")) !== Number(year)) return null;
 
-  const questionUrl = `${prefix}/questionBanks/${encodeURIComponent(bankId)}/questions/${encodeURIComponent(questionId)}?key=${encodeURIComponent(apiKey)}`;
-  const questionResponse = await fetch(questionUrl, { headers });
-  if (!questionResponse.ok) return null;
-  const question = await questionResponse.json();
-  const fields = question?.fields;
-  const storedText = firestoreValue(fields, "question");
-  const storedOptions = (fields?.options?.arrayValue?.values || []).map(item => item?.stringValue);
-  if (typeof storedText !== "string" || storedText.trim() !== questionText.trim() ||
-      storedOptions.length !== options.length ||
-      storedOptions.some((option, index) => typeof option !== "string" || option.trim() !== options[index].trim())) return null;
-  const correctOption = firestoreValue(fields, "correct_option");
-  if (!Number.isInteger(correctOption) || correctOption < 0 || correctOption >= storedOptions.length) return null;
-  return { correctOption, question: fields };
+    const question = await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions/" + encodeURIComponent(questionId));
+    const fields = question?.fields;
+    const storedText = firestoreValue(fields, "question");
+    const storedOptions = (fields?.options?.arrayValue?.values || []).map(item => item?.stringValue);
+    if (typeof storedText !== "string" || storedText.trim() !== questionText.trim() ||
+        storedOptions.length !== options.length ||
+        storedOptions.some((option, index) => typeof option !== "string" || option.trim() !== options[index].trim())) return null;
+    const correctOption = firestoreValue(fields, "correct_option");
+    if (!Number.isInteger(correctOption) || correctOption < 0 || correctOption >= storedOptions.length) return null;
+    return { correctOption, question: fields };
+  } catch {
+    return null;
+  }
 }
 
-async function getSubmittedExamAnswer({ projectId, apiKey, idToken, uid, attemptId, bankId, questionId, selectedOption, questionText, options }) {
-  const path = ["users", encodeURIComponent(uid), "examResults", encodeURIComponent(attemptId)].join("/");
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${path}?key=${encodeURIComponent(apiKey)}`;
-  const response = await fetch(url, { headers: { "Authorization": `Bearer ${idToken}` } });
-  if (!response.ok) return null;
-  const document = await response.json();
-  const fields = document?.fields;
-  if (firestoreValue(fields, "uid") !== uid || firestoreValue(fields, "reviewAvailable") !== true) return null;
-  const values = fields?.answers?.arrayValue?.values;
-  if (!Array.isArray(values)) return null;
-  const match = values.map(item => item?.mapValue?.fields || {}).find(item =>
-    firestoreValue(item, "bankId") === bankId && firestoreValue(item, "questionId") === questionId
-  );
-  if (!match) return null;
-  const savedSelection = firestoreValue(match, "selectedOption");
-  if (savedSelection !== selectedOption) return null;
-  const questionPath = ["questionBanks", encodeURIComponent(bankId), "questions", encodeURIComponent(questionId)].join("/");
-  const questionUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${questionPath}?key=${encodeURIComponent(apiKey)}`;
-  const questionResponse = await fetch(questionUrl, { headers: { "Authorization": `Bearer ${idToken}` } });
-  if (!questionResponse.ok) return null;
-  const storedQuestion = await questionResponse.json();
-  const questionFields = storedQuestion?.fields;
-  const storedText = firestoreValue(questionFields, "question");
-  const storedOptions = (questionFields?.options?.arrayValue?.values || []).map(item => item?.stringValue);
-  if (typeof storedText !== "string" || storedText.trim() !== questionText.trim() || storedOptions.length !== options.length || storedOptions.some((option, index) => typeof option !== "string" || option.trim() !== options[index].trim())) return null;
-  const savedCorrectness = firestoreValue(match, "correct");
-  return { selectionCorrect: selectedOption === null ? null : typeof savedCorrectness === "boolean" ? savedCorrectness : null };
+async function getSubmittedExamAnswer({ env, uid, attemptId, bankId, questionId, selectedOption, questionText, options }) {
+  try {
+    const document = await firestoreFetch(env, "users/" + encodeURIComponent(uid) + "/examResults/" + encodeURIComponent(attemptId));
+    const fields = document?.fields;
+    if (firestoreValue(fields, "uid") !== uid || firestoreValue(fields, "reviewAvailable") !== true) return null;
+    const values = fields?.answers?.arrayValue?.values;
+    if (!Array.isArray(values)) return null;
+    const match = values.map(item => item?.mapValue?.fields || {}).find(item =>
+      firestoreValue(item, "bankId") === bankId && firestoreValue(item, "questionId") === questionId
+    );
+    if (!match) return null;
+    const savedSelection = firestoreValue(match, "selectedOption");
+    if (savedSelection !== selectedOption) return null;
+
+    const bank = await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId));
+    if (firestoreValue(bank?.fields, "published") !== true) return null;
+    const storedQuestion = await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions/" + encodeURIComponent(questionId));
+    const questionFields = storedQuestion?.fields;
+    const storedText = firestoreValue(questionFields, "question");
+    const storedOptions = (questionFields?.options?.arrayValue?.values || []).map(item => item?.stringValue);
+    if (typeof storedText !== "string" || storedText.trim() !== questionText.trim() ||
+        storedOptions.length !== options.length ||
+        storedOptions.some((option, index) => typeof option !== "string" || option.trim() !== options[index].trim())) return null;
+    const savedCorrectness = firestoreValue(match, "correct");
+    return { selectionCorrect: selectedOption === null ? null : typeof savedCorrectness === "boolean" ? savedCorrectness : null };
+  } catch {
+    return null;
+  }
 }
 
 function nepalDateParts(date) {
@@ -102,6 +101,32 @@ function nepalDateParts(date) {
   }).formatToParts(date);
   const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
   return `${values.year}-${values.month}-${values.day}`;
+}
+
+const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
+
+async function verifyRegisteredDevice(env, uid, credential) {
+  if (!env.DRMCQ_DEVICE_REGISTRY) {
+    return { ok: false, status: 503, error: "Device security is not configured for this environment." };
+  }
+  const id = env.DRMCQ_DEVICE_REGISTRY.idFromName("user:" + uid);
+  const stub = env.DRMCQ_DEVICE_REGISTRY.get(id);
+  try {
+    const response = await stub.fetch("https://device-registry.internal/operate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, action: "list", credential })
+    });
+    if (response.ok) return { ok: true };
+    const result = await response.json().catch(() => ({}));
+    return {
+      ok: false,
+      status: response.status === 403 ? 403 : 503,
+      error: result.message || "This browser is not a registered device."
+    };
+  } catch {
+    return { ok: false, status: 503, error: "Device verification is temporarily unavailable." };
+  }
 }
 
 function secondsUntilNepalMidnight(now) {
@@ -121,6 +146,7 @@ export async function onRequestPost({ request, env }) {
   }
   if (!env.OPENAI_API_KEY) return json({ error: "AI service is not configured. Add the OPENAI_API_KEY secret in Cloudflare Pages." }, 503);
   if (!env.FIREBASE_API_KEY) return json({ error: "Authentication verification is not configured. Add FIREBASE_API_KEY in Cloudflare Pages." }, 503);
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "Protected Firestore server access is not configured. Add FIREBASE_SERVICE_ACCOUNT_JSON in Cloudflare Pages." }, 503);
   if (!env.DRMCQ_AI_LIMITS) return json({ error: "AI usage limits are not configured yet. Add the DRMCQ_AI_LIMITS KV binding in Cloudflare Pages." }, 503);
 
   const authHeader = request.headers.get("Authorization") || "";
@@ -135,6 +161,13 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "Could not verify the signed-in account. Please try again." }, 502);
   }
   if (!user) return json({ error: "Your sign-in session is invalid or expired. Sign in again." }, 401);
+
+  const deviceCredential = request.headers.get("X-DrMCQ-Device-Credential") || "";
+  if (!DEVICE_CREDENTIAL_PATTERN.test(deviceCredential)) {
+    return json({ error: "A registered device credential is required. Verify this browser and retry." }, 401);
+  }
+  const deviceCheck = await verifyRegisteredDevice(env, user.uid, deviceCredential);
+  if (!deviceCheck.ok) return json({ error: deviceCheck.error }, deviceCheck.status);
 
   const contentType = request.headers.get("Content-Type") || "";
   if (!contentType.toLowerCase().includes("application/json")) return json({ error: "Send the question as JSON." }, 415);
@@ -159,9 +192,7 @@ export async function onRequestPost({ request, env }) {
   try {
     if (mode === "review") {
       verifiedAnswer = await getSubmittedExamAnswer({
-        projectId: env.FIREBASE_PROJECT_ID || "drmcq-fe509",
-        apiKey: env.FIREBASE_API_KEY,
-        idToken,
+        env,
         uid: user.uid,
         attemptId: body.attemptId,
         bankId: body.bankId,
@@ -172,9 +203,7 @@ export async function onRequestPost({ request, env }) {
       });
     } else {
       const publishedQuestion = await getPublishedQuestion({
-        projectId: env.FIREBASE_PROJECT_ID || "drmcq-fe509",
-        apiKey: env.FIREBASE_API_KEY,
-        idToken,
+        env,
         bankId: body.bankId,
         questionId: body.questionId,
         questionText: body.question,

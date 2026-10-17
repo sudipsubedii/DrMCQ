@@ -15,8 +15,9 @@ The endpoint is `functions/api/ask-explanation.js`; the browser calls `/api/ask-
 In Cloudflare Dashboard → Workers & Pages → your DrMCQ Pages project → Settings → Variables and Secrets, add:
 
 - **Secret** `OPENAI_API_KEY`: the replacement OpenAI API key, stored server-side.
-- **Variable** `FIREBASE_API_KEY`: the Firebase Web API key from `firebase-config.js`. This is a public Firebase client configuration value, used here to verify Firebase ID tokens through Firebase's account lookup endpoint. Do not put an OpenAI key here.
-- Optional **Variable** `FIREBASE_PROJECT_ID`: `drmcq-fe509` (the code falls back to this project ID if the variable is omitted).
+- **Variable** `FIREBASE_API_KEY`: the Firebase Web API key for the same Firebase project used by that Pages environment. This is a public client configuration value and is also used to verify ID tokens through Firebase's account lookup endpoint. Do not put an OpenAI key here.
+- **Variable** `FIREBASE_PROJECT_ID`: the Firebase project ID used by that Pages environment.
+- **Variable** `FIREBASE_WEB_CONFIG_JSON`: JSON containing that project's public Firebase Web config (`apiKey`, `authDomain`, `projectId`, `messagingSenderId`, `appId`, and optionally `storageBucket`/`measurementId`). This is served by `/api/firebase-config` and can differ between Preview and Production; do not put service-account keys in it.
 
 Create a Workers KV namespace for daily AI usage and bind it in Cloudflare Pages:
 
@@ -27,11 +28,25 @@ Create a Workers KV namespace for daily AI usage and bind it in Cloudflare Pages
 
 The first version limits each authenticated Firebase UID to five AI explanations per Nepal calendar day. It supports both practice mode (after the student chooses an answer) and post-exam review, but never during a timed exam. Practice requests are checked against a published Firestore question; review requests are checked against a saved exam result owned by the signed-in user and the matching published question/options. KV is eventually consistent; it is a lightweight limit and can allow edge-case overages during simultaneous requests. Set a budget/usage alert in the OpenAI platform as well. A daily app limit does not replace provider-side billing controls. OpenAI API usage is billed separately from a ChatGPT subscription.
 
-## Firestore exam history rules
+## Two registered devices and server-protected data
 
-The new `firestore.rules` file preserves the existing admin/question-bank rules and adds owner-only access to `users/{uid}/examResults/{attemptId}`. **Rules in a repository file do not automatically publish to Firebase.** In Firebase Console → Firestore Database → Rules, review and publish this file's rules before expecting exam history to save or load. The existing question-bank import/read rules should be retained.
+The browser loads a public Firebase Web config from `/api/firebase-config`, then uses Firebase Authentication for sign-in. Question banks, question documents, admin actions, and exam progress go through Cloudflare Pages Functions. Each endpoint verifies the Firebase ID token and the browser's registered-device credential before it accesses Firestore through the server-side service account. The browser must not read or write these protected collections directly.
 
-Exam history stores a compact score summary and, when every exam question has a Firestore document reference, selected option indexes and references rather than a duplicate copy of the question text. If a question bank is deleted, its saved review may no longer load; summary scores remain.
+Before deploying the preview backend, configure the Pages **Preview** environment:
+
+- Variable `FIREBASE_API_KEY`: the web API key for the staging Firebase project.
+- Variable `FIREBASE_PROJECT_ID`: the staging Firebase project's ID.
+- Variable `FIREBASE_WEB_CONFIG_JSON`: the staging project's public Web config JSON; its `apiKey` and `projectId` must match the two variables above.
+- Secret `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete JSON key for a dedicated Google Cloud service account with the Firestore data permissions required by these endpoints. Create it in Google Cloud IAM, grant only the permissions needed for DrMCQ's Firestore records, and store it only as a Cloudflare secret. Never commit the JSON key to GitHub or paste it into chat.
+- Durable Object binding `DRMCQ_DEVICE_REGISTRY`: bind the Preview Pages environment to the `UserDeviceRegistry` namespace of `drmcq-device-registry-preview`. Keep production unbound until separately approved.
+
+The protected API also needs the existing `OPENAI_API_KEY` secret and `DRMCQ_AI_LIMITS` KV binding for the AI explanation feature. Configure these in Preview as well if that feature is included in the preview test.
+
+**Firestore rules are a required security step, not optional documentation.** Review `firestore.rules`. These rules deny direct client access to `admins`, `questionBanks`, question subcollections, and `users/{uid}/examResults`; the protected Cloudflare API uses the server-side service account instead. A copy of rules in GitHub does not automatically update Firebase.
+
+**Important: Firestore rules are project-wide.** If the live website and Preview use the same Firebase project, publishing these rules will also block the current live site if it still uses direct Firestore reads/writes. Do not publish these rules to a shared production project during preview testing. Use a separate staging Firebase project for Preview, and publish the protected rules there when it is configured; for Production, switch the live Pages code and rules together during an explicitly approved cutover. No Firebase rules have been published or production settings changed as part of this branch.
+
+Question access is served by `GET /api/question-banks`; admin operations use `POST /api/question-banks`; exam history uses `/api/progress`. All require the Firebase bearer token and `X-DrMCQ-Device-Credential`. If device registry verification, Firestore service-account access, or Firebase token verification fails, the API fails closed instead of returning protected data.
 
 ## OpenAI key safety
 
@@ -43,9 +58,11 @@ Facebook and Instagram links currently open their general sites because official
 
 ## Before merging to production
 
-- Test Google sign-in, email sign-in, account creation, and password reset on the Cloudflare preview hostname.
-- Test Exam Mode timeout, manual submission, review colours, Previous/Next, swipes, and the AI daily limit.
-- Test publishing/unpublishing/deleting a bank using the admin account only.
-- Verify exam-history saving after Firestore rules are published.
-- Set Cloudflare secrets and the KV binding, then redeploy.
+- Prepare a separate staging Firebase project for Preview; do not run destructive admin tests against the live question-bank database.
+- Configure and deploy only the Preview Durable Object Worker and Pages bindings/secrets, and make sure the Preview web app uses the staging project's public Firebase web configuration.
+- Publish the reviewed Firestore rules to the staging project's Firestore database; confirm direct browser queries to protected collections are denied.
+- Test sign-in and device registration on Preview. Register two browsers, confirm a third is blocked, remove a device from a remaining trusted browser, confirm the removed browser is denied, then register its replacement.
+- Test question-bank browsing, AI explanations, exam-history saving/loading/deletion, admin upload/publish/unpublish/deletion, logout, page refresh, and temporary backend outage behavior.
+- Inspect browser network requests and confirm question data is served through `/api/question-banks`, not the Firebase client SDK.
+- Only after the Preview tests pass, request explicit approval before any Production binding or deployment changes.
 - Confirm privacy/terms content and social profile URLs are accurate.

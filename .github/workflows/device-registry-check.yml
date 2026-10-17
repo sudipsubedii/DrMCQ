@@ -1,0 +1,84 @@
+name: Device registry checks
+
+on:
+  push:
+    branches:
+      - feature/two-device-registry
+    paths:
+      - "device-registry-worker/**"
+      - "functions/api/devices.js"
+      - "functions/api/firebase-config.js"
+      - "functions/api/question-banks.js"
+      - "functions/api/progress.js"
+      - "functions/_shared/**"
+      - "firestore.rules"
+      - "functions/api/ask-explanation.js"
+      - "firebase-auth.js"
+      - "index.html"
+      - "scripts/check-inline-script.mjs"
+      - "scripts/check-two-device-security.mjs"
+      - ".github/workflows/device-registry-check.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "device-registry-worker/**"
+      - "functions/api/devices.js"
+      - "functions/api/firebase-config.js"
+      - "functions/api/question-banks.js"
+      - "functions/api/progress.js"
+      - "functions/_shared/**"
+      - "firestore.rules"
+      - "functions/api/ask-explanation.js"
+      - "firebase-auth.js"
+      - "index.html"
+      - "scripts/check-inline-script.mjs"
+      - "scripts/check-two-device-security.mjs"
+      - ".github/workflows/device-registry-check.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Worker dependencies
+        working-directory: device-registry-worker
+        run: npm install --no-audit --no-fund
+
+      - name: Check Worker JavaScript syntax
+        working-directory: device-registry-worker
+        run: npm run check
+
+      - name: Check Pages endpoint syntax
+        run: |
+          node --check --input-type=module < functions/api/devices.js
+          node --check --input-type=module < functions/api/firebase-config.js
+          node --check --input-type=module < functions/api/ask-explanation.js
+          node --check --input-type=module < functions/api/question-banks.js
+          node --check --input-type=module < functions/api/progress.js
+          node --check --input-type=module < functions/_shared/security.js
+          node --check --input-type=module < firebase-auth.js
+
+      - name: Check inline HTML script syntax
+        run: node scripts/check-inline-script.mjs
+
+      - name: Check two-device security invariants
+        run: node scripts/check-two-device-security.mjs
+
+      - name: Validate preview Worker bundle
+        working-directory: device-registry-worker
+        run: npx wrangler deploy --dry-run --outdir .wrangler-preview --config wrangler.jsonc
+
+      - name: Validate production Worker bundle without deploying
+        working-directory: device-registry-worker
+        run: npx wrangler deploy --dry-run --outdir .wrangler-production --config wrangler.production.jsonc

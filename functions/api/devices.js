@@ -1,0 +1,156 @@
+const CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
+const MAX_BODY_BYTES = 2048;
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
+
+function getBearerToken(request) {
+  const header = request.headers.get("Authorization") || "";
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match ? match[1].trim() : null;
+}
+
+async function getFirebaseUser(idToken, apiKey) {
+  const response = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken })
+    }
+  );
+  if (!response.ok) return null;
+  const result = await response.json();
+  const user = result?.users?.[0];
+  return user?.localId ? { uid: user.localId, email: user.email || null } : null;
+}
+
+function getDeviceCredential(request) {
+  const credential = request.headers.get("X-DrMCQ-Device-Credential") || "";
+  return CREDENTIAL_PATTERN.test(credential) ? credential : null;
+}
+
+async function validateUser(request, env) {
+  const token = getBearerToken(request);
+  if (!token) {
+    return { response: json({ error: "AUTH_REQUIRED", message: "Sign in with Google to continue." }, 401) };
+  }
+  if (!env.FIREBASE_API_KEY) {
+    return { response: json({ error: "SERVER_CONFIGURATION_ERROR" }, 503) };
+  }
+
+  let user;
+  try {
+    user = await getFirebaseUser(token, env.FIREBASE_API_KEY);
+  } catch {
+    return { response: json({ error: "AUTH_VERIFICATION_UNAVAILABLE", message: "We could not verify your sign-in. Please retry." }, 503) };
+  }
+  if (!user) {
+    return { response: json({ error: "INVALID_AUTH_TOKEN", message: "Your sign-in has expired. Please sign in again." }, 401) };
+  }
+  return { user };
+}
+
+async function runRegistryOperation(env, uid, payload) {
+  if (!env.DRMCQ_DEVICE_REGISTRY) {
+    return json({ error: "DEVICE_REGISTRY_NOT_CONFIGURED", message: "The device registry is not configured on this environment yet." }, 503);
+  }
+
+  const id = env.DRMCQ_DEVICE_REGISTRY.idFromName(`user:${uid}`);
+  const stub = env.DRMCQ_DEVICE_REGISTRY.get(id);
+  let response;
+  try {
+    response = await stub.fetch("https://device-registry.internal/operate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, ...payload })
+    });
+  } catch {
+    return json({ error: "DEVICE_REGISTRY_UNAVAILABLE", message: "Device services are temporarily unavailable. Please retry." }, 503);
+  }
+
+  return new Response(response.body, {
+    status: response.status,
+    headers: {
+      "Content-Type": response.headers.get("Content-Type") || "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff"
+    }
+  });
+}
+
+export async function onRequestGet({ request, env }) {
+  const auth = await validateUser(request, env);
+  if (auth.response) return auth.response;
+
+  const credential = getDeviceCredential(request);
+  if (!credential) return json({ error: "INVALID_DEVICE_CREDENTIAL" }, 400);
+
+  return runRegistryOperation(env, auth.user.uid, {
+    action: "list",
+    credential
+  });
+}
+
+export async function onRequestPost({ request, env }) {
+  const auth = await validateUser(request, env);
+  if (auth.response) return auth.response;
+
+  const credential = getDeviceCredential(request);
+  if (!credential) return json({ error: "INVALID_DEVICE_CREDENTIAL" }, 400);
+
+  const contentType = request.headers.get("Content-Type") || "";
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
+    return json({ error: "UNSUPPORTED_MEDIA_TYPE" }, 415);
+  }
+
+  let rawBody;
+  try {
+    rawBody = await request.text();
+  } catch {
+    return json({ error: "INVALID_BODY" }, 400);
+  }
+  if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
+    return json({ error: "REQUEST_TOO_LARGE" }, 413);
+  }
+
+  let body;
+  try {
+    body = JSON.parse(rawBody);
+  } catch {
+    return json({ error: "INVALID_JSON" }, 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ error: "INVALID_REQUEST" }, 400);
+  }
+
+  if (body.action === "register") {
+    if (body.label !== undefined && (typeof body.label !== "string" || body.label.length > 160)) {
+      return json({ error: "INVALID_DEVICE_LABEL" }, 400);
+    }
+    return runRegistryOperation(env, auth.user.uid, {
+      action: "register",
+      credential,
+      label: typeof body.label === "string" ? body.label : "Unknown device"
+    });
+  }
+
+  if (body.action === "remove") {
+    if (typeof body.deviceId !== "string") return json({ error: "INVALID_DEVICE_ID" }, 400);
+    return runRegistryOperation(env, auth.user.uid, {
+      action: "remove",
+      credential,
+      deviceId: body.deviceId
+    });
+  }
+
+  return json({ error: "INVALID_ACTION" }, 400);
+}

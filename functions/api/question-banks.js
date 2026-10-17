@@ -1,0 +1,343 @@
+import {
+  authorizeRegisteredRequest, firestoreFetch, json
+} from "../_shared/security.js";
+
+const MAX_BANK_ID = /^[A-Za-z0-9_-]{1,160}$/;
+const MAX_QUESTION_ID = /^[A-Za-z0-9_-]{1,160}$/;
+const MAX_IMPORT_QUESTIONS = 400;
+const MAX_REQUEST_CHARS = 2_000_000;
+
+function decodeValue(value) {
+  if (!value || typeof value !== "object") return undefined;
+  if (Object.prototype.hasOwnProperty.call(value, "nullValue")) return null;
+  if (typeof value.stringValue === "string") return value.stringValue;
+  if (typeof value.booleanValue === "boolean") return value.booleanValue;
+  if (value.integerValue !== undefined) return Number(value.integerValue);
+  if (value.doubleValue !== undefined) return Number(value.doubleValue);
+  if (typeof value.timestampValue === "string") return value.timestampValue;
+  if (value.referenceValue) return value.referenceValue;
+  if (Array.isArray(value.arrayValue?.values)) return value.arrayValue.values.map(decodeValue);
+  if (value.mapValue?.fields) return decodeFields(value.mapValue.fields);
+  return undefined;
+}
+
+function decodeFields(fields = {}) {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeValue(value)]));
+}
+
+function decodeDocument(document) {
+  const id = String(document?.name || "").split("/").pop();
+  return { id, ...decodeFields(document?.fields) };
+}
+
+function encodeValue(value) {
+  if (value === null || value === undefined) return { nullValue: null };
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "number") return Number.isInteger(value)
+    ? { integerValue: String(value) }
+    : { doubleValue: value };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(encodeValue) } };
+  if (typeof value === "object") return { mapValue: { fields: encodeFields(value) } };
+  return { stringValue: String(value) };
+}
+
+function encodeFields(fields) {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [
+    key,
+    (key === "createdAt" || key === "updatedAt") && typeof value === "string"
+      ? { timestampValue: value }
+      : encodeValue(value)
+  ]));
+}
+
+function firestoreDocumentName(env, path) {
+  const projectId = env.FIREBASE_PROJECT_ID || "drmcq-fe509";
+  return `projects/${projectId}/databases/(default)/documents/${path}`;
+}
+
+function safeError(error) {
+  if (error?.status === 404) return "The requested Firestore record was not found.";
+  if (error?.status === 400) return "Firestore rejected the request. Check the data and retry.";
+  return "The protected question service could not complete this request.";
+}
+
+async function getAdminStatus(env, uid) {
+  try {
+    const doc = await firestoreFetch(env, "admins/" + encodeURIComponent(uid));
+    const record = decodeFields(doc?.fields);
+    return record.role === "admin" && record.active === true;
+  } catch (error) {
+    if (error?.status === 404) return false;
+    throw error;
+  }
+}
+
+async function requireAdmin(env, uid) {
+  if (!(await getAdminStatus(env, uid))) {
+    return json({ error: "ADMIN_REQUIRED", message: "An active DrMCQ administrator account is required for this action." }, 403);
+  }
+  return null;
+}
+
+async function listCollection(env, path, { pageSize = 1000, orderBy = null } = {}) {
+  const documents = [];
+  let pageToken = "";
+  do {
+    const params = new URLSearchParams({ pageSize: String(pageSize) });
+    if (pageToken) params.set("pageToken", pageToken);
+    if (orderBy) params.set("orderBy", orderBy);
+    const result = await firestoreFetch(env, path + "?" + params.toString());
+    documents.push(...(result?.documents || []));
+    pageToken = result?.nextPageToken || "";
+  } while (pageToken);
+  return documents;
+}
+
+async function getBank(env, bankId) {
+  try {
+    return await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId));
+  } catch (error) {
+    if (error?.status === 404) return null;
+    throw error;
+  }
+}
+
+async function countCollection(env, path) {
+  let pageToken = "";
+  let total = 0;
+  do {
+    const params = new URLSearchParams({ pageSize: "1000" });
+    if (pageToken) params.set("pageToken", pageToken);
+    const page = await firestoreFetch(env, path + "?" + params.toString());
+    total += (page?.documents || []).length;
+    pageToken = page?.nextPageToken || "";
+  } while (pageToken);
+  return total;
+}
+
+async function deleteCollection(env, path) {
+  let total = 0;
+  while (true) {
+    // Always delete the first page so deleting rows cannot invalidate a later cursor.
+    const page = await firestoreFetch(env, path + "?pageSize=400");
+    const documents = page?.documents || [];
+    if (!documents.length) break;
+    await commitWrites(env, documents.map(document => ({ delete: document.name })));
+    total += documents.length;
+  }
+  return total;
+}
+
+async function checkBankReadAccess(env, uid, bankId) {
+  if (!MAX_BANK_ID.test(bankId || "")) return { error: json({ error: "INVALID_BANK_ID" }, 400) };
+  const bank = await getBank(env, bankId);
+  if (!bank) return { error: json({ error: "BANK_NOT_FOUND" }, 404) };
+  if (decodeValue(bank.fields?.published) === true) return { bank };
+  const adminFailure = await requireAdmin(env, uid);
+  if (adminFailure) return { error: json({ error: "BANK_NOT_AVAILABLE", message: "This question bank is not published." }, 404) };
+  return { bank };
+}
+
+async function handleGet(request, env, user) {
+  const url = new URL(request.url);
+  const action = url.searchParams.get("action") || "published";
+  if (action === "admin-status") {
+    return json({ isAdmin: await getAdminStatus(env, user.uid) });
+  }
+  if (action === "published" || action === "admin-list") {
+    if (action === "admin-list") {
+      const denied = await requireAdmin(env, user.uid);
+      if (denied) return denied;
+    }
+    const docs = await listCollection(env, "questionBanks");
+    const banks = docs.map(decodeDocument).filter(bank => action === "admin-list" || bank.published === true);
+    return json({ banks });
+  }
+
+  const bankId = url.searchParams.get("bankId") || "";
+  const access = await checkBankReadAccess(env, user.uid, bankId);
+  if (access.error) return access.error;
+
+  if (action === "questions") {
+    const docs = await listCollection(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions");
+    const questions = docs.map(document => ({ ...decodeDocument(document), bankId }));
+    questions.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+    return json({ questions });
+  }
+  if (action === "question") {
+    const questionId = url.searchParams.get("questionId") || "";
+    if (!MAX_QUESTION_ID.test(questionId)) return json({ error: "INVALID_QUESTION_ID" }, 400);
+    try {
+      const document = await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions/" + encodeURIComponent(questionId));
+      return json({ question: { ...decodeDocument(document), bankId } });
+    } catch (error) {
+      if (error?.status === 404) return json({ error: "QUESTION_NOT_FOUND", message: "A question from this old exam is no longer available in its original bank." }, 404);
+      throw error;
+    }
+  }
+  return json({ error: "INVALID_ACTION" }, 400);
+}
+
+async function readJson(request) {
+  const raw = await request.text();
+  if (raw.length > MAX_REQUEST_CHARS) throw Object.assign(new Error("REQUEST_TOO_LARGE"), { status: 413 });
+  try {
+    const body = JSON.parse(raw);
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("INVALID_JSON");
+    return body;
+  } catch {
+    throw Object.assign(new Error("INVALID_JSON"), { status: 400 });
+  }
+}
+
+async function commitWrites(env, writes) {
+  if (!Array.isArray(writes) || writes.length > 450) throw Object.assign(new Error("INVALID_WRITE_BATCH"), { status: 400 });
+  if (!writes.length) return;
+  await firestoreFetch(env, ":commit", {
+    method: "POST",
+    body: { writes }
+  });
+}
+
+async function handlePost(request, env, user) {
+  let body;
+  try { body = await readJson(request); }
+  catch (error) { return json({ error: error.message, message: error.status === 413 ? "This request is too large. Upload a smaller question batch." : "Send a valid JSON request." }, error.status || 400); }
+  const action = body.action;
+
+  if (["create-bank", "upload-questions", "publish", "set-published", "delete"].includes(action)) {
+    const denied = await requireAdmin(env, user.uid);
+    if (denied) return denied;
+  } else {
+    return json({ error: "INVALID_ACTION" }, 400);
+  }
+
+  const now = new Date().toISOString();
+  if (action === "create-bank") {
+    const program = String(body.program || "").slice(0, 10);
+    const year = Number(body.year);
+    const subject = String(body.subject || "").trim().slice(0, 120);
+    const topic = String(body.topic || "").trim().slice(0, 160);
+    const filename = String(body.filename || "question-bank.json").slice(0, 200);
+    const questionCount = Number(body.questionCount);
+    if (!["MBBS", "BDS"].includes(program) || !Number.isInteger(year) || year < 1 || year > 20 ||
+      !subject || !topic || !Number.isInteger(questionCount) || questionCount < 1 || questionCount > 100000) {
+      return json({ error: "INVALID_BANK_METADATA", message: "Check the programme, year, subject, topic, and question count." }, 400);
+    }
+    const bankId = crypto.randomUUID().replace(/-/g, "");
+    const fields = {
+      program, year, subject, topic, filename, questionCount, published: false,
+      createdBy: user.uid, createdAt: now, updatedAt: now
+    };
+    try {
+      await firestoreFetch(env, "questionBanks?documentId=" + encodeURIComponent(bankId), { method: "POST", body: { fields: encodeFields(fields) } });
+      return json({ id: bankId, ...fields });
+    } catch (error) { return json({ error: "BANK_CREATE_FAILED", message: safeError(error) }, error.status === 409 ? 409 : 502); }
+  }
+
+  const bankId = String(body.bankId || "");
+  if (!MAX_BANK_ID.test(bankId)) return json({ error: "INVALID_BANK_ID" }, 400);
+
+  if (action === "upload-questions") {
+    if (!Array.isArray(body.questions) || body.questions.length < 1 || body.questions.length > MAX_IMPORT_QUESTIONS) {
+      return json({ error: "INVALID_QUESTION_BATCH", message: "Upload between 1 and 400 questions per batch." }, 400);
+    }
+    const bank = await getBank(env, bankId);
+    if (!bank || decodeValue(bank.fields?.createdBy) !== user.uid || decodeValue(bank.fields?.published) !== false) {
+      return json({ error: "BANK_NOT_FOUND", message: "The draft question bank was not found or cannot be modified." }, 404);
+    }
+    let writes;
+    try {
+      writes = body.questions.map((question, index) => {
+      if (!question || typeof question !== "object" || Array.isArray(question)) throw new Error("INVALID_QUESTION");
+      const id = crypto.randomUUID().replace(/-/g, "");
+      const row = {
+        question: String(question.question || "").slice(0, 12000),
+        options: Array.isArray(question.options) ? question.options.slice(0, 10).map(value => String(value).slice(0, 3000)) : [],
+        correct_option: Number(question.correct_option),
+        explanation: String(question.explanation || "").slice(0, 12000),
+        difficulty: String(question.difficulty || "Standard").slice(0, 80),
+        topic: String(question.topic || "").slice(0, 160),
+        order: Number(body.startOrder || 0) + index
+      };
+      if (!row.question || row.options.length < 2 || !Number.isInteger(row.correct_option) ||
+          row.correct_option < 0 || row.correct_option >= row.options.length) {
+        throw new Error("INVALID_QUESTION");
+      }
+      if (question.source) row.source = String(question.source).slice(0, 1000);
+      return { update: { name: firestoreDocumentName(env, "questionBanks/" + bankId + "/questions/" + id), fields: encodeFields(row) } };
+      });
+    } catch {
+      return json({ error: "INVALID_QUESTION", message: "One or more questions have invalid text, options, or correct-answer indexes." }, 400);
+    }
+    try {
+      await commitWrites(env, writes);
+      return json({ uploaded: writes.length });
+    } catch (error) { return json({ error: "QUESTION_UPLOAD_FAILED", message: safeError(error) }, 502); }
+  }
+
+  if (action === "publish" || action === "set-published") {
+    const published = action === "publish" ? true : body.published === true;
+    const bank = await getBank(env, bankId);
+    if (!bank || (action === "publish" && decodeValue(bank.fields?.createdBy) !== user.uid)) {
+      return json({ error: "BANK_NOT_FOUND" }, 404);
+    }
+    if (published) {
+      try {
+        const actual = await countCollection(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions");
+        const expected = Number(decodeValue(bank.fields?.questionCount)) || 0;
+        if (expected < 1 || actual !== expected) {
+          return json({
+            error: "BANK_INCOMPLETE",
+            message: `This bank contains ${actual} of ${expected} expected questions. It remains unpublished until the import is complete.`
+          }, 409);
+        }
+      } catch (error) {
+        return json({ error: "BANK_VALIDATION_FAILED", message: safeError(error) }, 502);
+      }
+    }
+    try {
+      await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId) + "?updateMask.fieldPaths=published&updateMask.fieldPaths=updatedAt", {
+        method: "PATCH",
+        body: { fields: encodeFields({ published, updatedAt: now }) }
+      });
+      return json({ id: bankId, published });
+    } catch (error) { return json({ error: "BANK_UPDATE_FAILED", message: safeError(error) }, 502); }
+  }
+
+  if (action === "delete") {
+    const bank = await getBank(env, bankId);
+    if (!bank) return json({ error: "BANK_NOT_FOUND" }, 404);
+    try {
+      await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId) + "?updateMask.fieldPaths=published&updateMask.fieldPaths=updatedAt", {
+        method: "PATCH",
+        body: { fields: encodeFields({ published: false, updatedAt: now }) }
+      });
+      const count = await deleteCollection(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions");
+      await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId), { method: "DELETE" });
+      return json({ id: bankId, deletedQuestions: count });
+    } catch (error) { return json({ error: "BANK_DELETE_FAILED", message: safeError(error) }, 502); }
+  }
+  return json({ error: "INVALID_ACTION" }, 400);
+}
+
+export async function onRequestGet({ request, env }) {
+  const auth = await authorizeRegisteredRequest(request, env);
+  if (auth.response) return auth.response;
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
+  try { return await handleGet(request, env, auth.user); }
+  catch (error) {
+    return json({ error: "QUESTION_SERVICE_UNAVAILABLE", message: safeError(error) }, error.status === 400 ? 400 : 502);
+  }
+}
+
+export async function onRequestPost({ request, env }) {
+  const auth = await authorizeRegisteredRequest(request, env);
+  if (auth.response) return auth.response;
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
+  try { return await handlePost(request, env, auth.user); }
+  catch (error) {
+    return json({ error: "QUESTION_SERVICE_UNAVAILABLE", message: safeError(error) }, error.status === 400 ? 400 : 502);
+  }
+}

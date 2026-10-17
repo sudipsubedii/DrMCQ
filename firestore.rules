@@ -1,75 +1,24 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isAdmin() {
-      return isSignedIn()
-        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin'
-        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
-    }
-
+    // Privileged checks and writes are performed by the Cloudflare Pages API
+    // after Firebase ID-token verification and registered-device verification.
+    // Do not grant client SDK / REST access to these records: direct client
+    // calls cannot check the Cloudflare Durable Object device registry.
     match /admins/{adminUid} {
-      allow read: if isSignedIn() && request.auth.uid == adminUid;
-      allow write: if false;
+      allow read, write: if false;
     }
 
     match /questionBanks/{bankId} {
-      allow read: if isAdmin() || resource.data.published == true;
-      allow create, update, delete: if isAdmin();
+      allow read, write: if false;
 
       match /questions/{questionId} {
-        function bankIsPublished() {
-          return get(/databases/$(database)/documents/questionBanks/$(bankId)).data.published == true;
-        }
-        allow read: if isAdmin() || bankIsPublished();
-        allow create, update, delete: if isAdmin();
+        allow read, write: if false;
       }
     }
 
-    // Compact, user-owned exam history. The question content is referenced by
-    // Firestore document IDs instead of duplicated into each exam result.
     match /users/{userId}/examResults/{attemptId} {
-      function isOwner() {
-        return isSignedIn() && request.auth.uid == userId;
-      }
-      allow read, delete: if isOwner();
-      allow create: if isOwner()
-        && request.resource.data.uid == userId
-        && request.resource.data.keys().hasOnly([
-          'uid', 'program', 'year', 'subject', 'totalQuestions',
-          'answeredCount', 'correctCount', 'incorrectCount',
-          'unansweredCount', 'percent', 'endReason', 'durationSeconds',
-          'reviewAvailable', 'answers', 'createdAt'
-        ])
-        && request.resource.data.program in ['MBBS', 'BDS']
-        && request.resource.data.year is int
-        && request.resource.data.subject is string
-        && request.resource.data.subject.size() <= 120
-        && request.resource.data.totalQuestions is int
-        && request.resource.data.totalQuestions >= 1
-        && request.resource.data.totalQuestions <= 100
-        && request.resource.data.answeredCount is int
-        && request.resource.data.correctCount is int
-        && request.resource.data.incorrectCount is int
-        && request.resource.data.unansweredCount is int
-        && request.resource.data.percent is int
-        && request.resource.data.percent >= 0
-        && request.resource.data.percent <= 100
-        && request.resource.data.reviewAvailable is bool
-        && request.resource.data.answers is list
-        && request.resource.data.answers.size() <= 100
-        && (request.resource.data.reviewAvailable
-          ? request.resource.data.answers.size() == request.resource.data.totalQuestions
-          : request.resource.data.answers.size() == 0)
-        && request.resource.data.endReason in ['submitted', 'time expired']
-        && request.resource.data.durationSeconds is int
-        && request.resource.data.durationSeconds >= 0
-        && request.resource.data.createdAt == request.time;
-      allow update: if false;
+      allow read, write: if false;
     }
 
     match /{document=**} {
