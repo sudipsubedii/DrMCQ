@@ -33,6 +33,10 @@ Configure this binding for the **Preview** environment only for now. Verify that
 
 `wrangler.production.jsonc` targets the separate Worker name `drmcq-device-registry`. It has its own Durable Object namespace, separate from preview.
 
+### Git build configuration note
+
+The default `wrangler.jsonc` intentionally targets `drmcq-device-registry-preview`; do not rename it to the production Worker name. The production Git build command explicitly uses `--config wrangler.production.jsonc`, whose Worker name is `drmcq-device-registry`. Cloudflare may show a name-consistency warning because it inspects the default config; do not merge an auto-generated PR that changes the preview config to the production name.
+
 ```sh
 npx wrangler deploy --config wrangler.production.jsonc
 ```
