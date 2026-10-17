@@ -1,9 +1,9 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
-  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, getIdTokenResult
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, collection, getDocs, query, where, setDoc, updateDoc, deleteDoc, addDoc, orderBy, documentId, limit, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, collection, getDocs, query, where, setDoc, updateDoc, deleteDoc, addDoc, orderBy, documentId, limit, startAfter, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const $ = selector => document.querySelector(selector);
@@ -113,22 +113,14 @@ function showUser(user) {
 async function verifyAdminForWrite() {
   if (!auth?.currentUser || !db) throw new Error("Sign in with the administrator account before publishing questions.");
   const user = auth.currentUser;
-  const snapshot = await getDoc(doc(db, "admins", user.uid));
-  const record = snapshot.exists() ? snapshot.data() : null;
-  if (record?.role !== "admin" || record?.active !== true) {
-    throw new Error("This signed-in account is not an active DrMCQ administrator. Check the document admins/" + user.uid + " in Firestore.");
-  }
+  const result=await getIdTokenResult(user,true);if(result.claims.admin!==true)throw new Error("This account does not have the Firebase admin custom claim.");
   return user;
 }
 
 async function assertActiveAdmin() {
   return verifyAdminForWrite();
 }
-async function listQuestionBanksForAdmin() {
-  await assertActiveAdmin();
-  const snapshot = await getDocs(collection(db, "questionBanks"));
-  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
-}
+async function listQuestionBanksForAdmin(){await assertActiveAdmin();const rows=[];let cursor=null;while(true){const cs=[orderBy(documentId()),limit(20)];if(cursor)cs.push(startAfter(cursor));const page=await getDocs(query(collection(db,"questionBanks"),...cs));rows.push(...page.docs.map(item=>({id:item.id,...item.data()})));if(page.size<20)break;cursor=page.docs.at(-1)}return rows}
 async function setQuestionBankPublished(bankId, published) {
   await assertActiveAdmin();
   if (!bankId) throw new Error("Question bank ID is required.");
@@ -158,19 +150,9 @@ async function deleteQuestionBank(bankId) {
   return { id: bankId, deletedQuestions };
 }
 
-async function listPublishedBanks() {
-  if (!db) return [];
-  // Query only published docs so Firestore rules can safely authorize the result set.
-  const snapshot = await getDocs(query(collection(db, "questionBanks"), where("published", "==", true)));
-  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
-}
+async function listPublishedBanks(){if(!db)return [];const rows=[];let cursor=null;while(true){const cs=[where("published","==",true),orderBy(documentId()),limit(20)];if(cursor)cs.push(startAfter(cursor));const page=await getDocs(query(collection(db,"questionBanks"),...cs));rows.push(...page.docs.map(item=>({id:item.id,...item.data()})));if(page.size<20)break;cursor=page.docs.at(-1)}return rows}
 
-async function loadBankQuestions(bankId) {
-  if (!db || !bankId) throw new Error("Question bank connection is not ready.");
-  const snapshot = await getDocs(collection(db, "questionBanks", bankId, "questions"));
-  return snapshot.docs.map(item => ({ id: item.id, bankId, ...item.data() }))
-    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
-}
+async function loadBankQuestions(bankId){if(!db||!bankId)throw new Error("Question bank connection is not ready.");const rows=[];let cursor=null;while(true){const cs=[orderBy("order"),limit(20)];if(cursor)cs.push(startAfter(cursor));const page=await getDocs(query(collection(db,"questionBanks",bankId,"questions"),...cs));rows.push(...page.docs.map(item=>({id:item.id,bankId,...item.data()})));if(page.size<20)break;cursor=page.docs.at(-1)}return rows}
 async function loadBankQuestionById(bankId, questionId) {
   if (!db || !bankId || !questionId) throw new Error("Saved question reference is incomplete.");
   const snapshot = await getDoc(doc(db, "questionBanks", bankId, "questions", questionId));
@@ -180,32 +162,22 @@ async function loadBankQuestionById(bankId, questionId) {
 async function saveExamResult(result) {
   const user = auth?.currentUser;
   if (!user || !db) throw new Error("Sign in to save exam progress.");
-  if (!result || !Number.isInteger(result.totalQuestions) || result.totalQuestions < 1) throw new Error("Exam result data is invalid.");
-  const answers = Array.isArray(result.answers) ? result.answers.slice(0, 200).map(item => ({
-    bankId: typeof item.bankId === "string" ? item.bankId.slice(0, 160) : "",
-    questionId: typeof item.questionId === "string" ? item.questionId.slice(0, 160) : "",
-    selectedOption: Number.isInteger(item.selectedOption) ? item.selectedOption : null,
-    correct: typeof item.correct === "boolean" ? item.correct : null
-  })) : [];
-  const record = {
-    uid: user.uid,
-    program: String(result.program || "").slice(0, 10),
-    year: Number(result.year) || 0,
-    subject: String(result.subject || "").slice(0, 120),
-    totalQuestions: result.totalQuestions,
-    answeredCount: Number(result.answeredCount) || 0,
-    correctCount: Number(result.correctCount) || 0,
-    incorrectCount: Number(result.incorrectCount) || 0,
-    unansweredCount: Number(result.unansweredCount) || 0,
-    percent: Number(result.percent) || 0,
-    endReason: String(result.endReason || "submitted").slice(0, 30),
-    durationSeconds: Math.max(0, Number(result.durationSeconds) || 0),
-    reviewAvailable: result.reviewAvailable === true && answers.every(item => item.bankId && item.questionId),
-    answers,
-    createdAt: serverTimestamp()
-  };
-  const saved = await addDoc(collection(db, "users", user.uid, "examResults"), record);
-  return { id: saved.id, ...record };
+  if (!result || typeof result.sessionId !== "string" || !Array.isArray(result.answers) ||
+      result.answers.length < 1 || result.answers.length > 100) throw new Error("Exam session data is invalid. Restart Exam Mode.");
+  const answers = result.answers.map(item => ({
+    questionId: typeof item.questionId === "string" ? item.questionId : "",
+    selectedIndex: Number.isInteger(item.selectedIndex) ? item.selectedIndex : null
+  }));
+  if (answers.some(item => !item.questionId)) throw new Error("An exam question reference is missing.");
+  const token = await user.getIdToken();
+  const response = await fetch("/api/check", {
+    method: "POST", credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+    body: JSON.stringify({ mode: "exam", sessionId: result.sessionId, endReason: String(result.endReason || "submitted"), answers })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "The server could not grade this exam.");
+  return data;
 }
 async function listMyExamResults() {
   const user = auth?.currentUser;
@@ -213,6 +185,7 @@ async function listMyExamResults() {
   const snapshot = await getDocs(query(collection(db, "users", user.uid, "examResults"), orderBy("createdAt", "desc"), limit(20)));
   return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
 }
+async function loadExamAnswerKey(attemptId){const user=auth?.currentUser;if(!user||!db)throw new Error("Sign in to review this exam.");const token=await user.getIdToken(),response=await fetch("/api/check",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`},body:JSON.stringify({mode:"review",attemptId})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Could not load private answers.");return data}
 async function deleteMyExamResult(resultId) {
   const user = auth?.currentUser;
   if (!user || !db) throw new Error("Sign in to manage study progress.");
@@ -241,24 +214,16 @@ async function publishQuestionBank({ program, year, subject, topic, filename, qu
 
   // Keep the bank hidden until every batch succeeds, so students never read a partial import.
   await setDoc(bankRef, baseRecord);
-  const batchSize = 400;
+  const batchSize = 200;
   for (let start = 0; start < questions.length; start += batchSize) {
     const batch = writeBatch(db);
     const chunk = questions.slice(start, start + batchSize);
     chunk.forEach((question, offset) => {
       const order = start + offset;
       const questionRef = doc(collection(db, "questionBanks", bankId, "questions"));
-      const row = {
-        question: String(question.question || ""),
-        options: Array.isArray(question.options) ? question.options.map(String) : [],
-        correct_option: Number(question.correct_option),
-        explanation: String(question.explanation || ""),
-        difficulty: String(question.difficulty || "Standard"),
-        topic: String(question.topic || topic),
-        order
-      };
-      if (question.source) row.source = String(question.source);
-      batch.set(questionRef, row);
+      const row={question:String(question.question||""),options:Array.isArray(question.options)?question.options.map(String):[],difficulty:String(question.difficulty||"Standard"),topic:String(question.topic||topic),order};
+      if(question.source)row.source=String(question.source);batch.set(questionRef,row);
+      const answerRef=doc(db,"questionBanks",bankId,"answers",questionRef.id);batch.set(answerRef,{correct_option:Number(question.correct_option),explanation:String(question.explanation||"")});
     });
     await batch.commit();
   }
@@ -273,44 +238,17 @@ async function publishQuestionBank({ program, year, subject, topic, filename, qu
   };
 }
 
-async function updateAdminVisibility(user) {
-  const button = $("#adminBtn");
-  button.classList.add("hidden");
-  button.setAttribute("aria-hidden", "true");
-  document.documentElement.dataset.drmcqAdmin = "false";
-
-  if (!user || !db) {
-    setAdminStatus("Sign in to check administrator access.", "checking");
-    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false } }));
-    return;
-  }
-
-  setAdminStatus("Checking administrator access for this account…", "checking");
-  try {
-    const snapshot = await getDoc(doc(db, "admins", user.uid));
-    const record = snapshot.exists() ? snapshot.data() : null;
-    const allowed = record?.role === "admin" && record?.active === true;
-
-    document.documentElement.dataset.drmcqAdmin = allowed ? "true" : "false";
-    button.classList.toggle("hidden", !allowed);
-    button.setAttribute("aria-hidden", allowed ? "false" : "true");
-    button.title = allowed ? "Upload question bank (admin)" : "Admin access is not enabled for this account";
-
-    if (allowed) {
-      setAdminStatus("Administrator access is active for this account.", "active");
-      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: true } }));
-    } else {
-      setAdminStatus("No active admin record matches this signed-in UID. The upload button stays locked. In Firestore, check admins/" + user.uid + " and its role=admin, active=true fields.", "inactive");
-      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false } }));
-    }
-  } catch (error) {
-    document.documentElement.dataset.drmcqAdmin = "false";
-    button.classList.add("hidden");
-    button.setAttribute("aria-hidden", "true");
-    setAdminStatus("Could not verify administrator access. Check Firestore rules and network access, then retry.", "inactive");
-    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false } }));
-    // Avoid a noisy stack trace for an account-state check; the dialog presents the actionable status.
-  }
+async function updateAdminVisibility(user){
+ document.documentElement.dataset.drmcqAdmin="false";
+ if(!user||!db){window.drmcqUnmountAdminDialog?.();setAdminStatus("Sign in to check administrator access.","checking");window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed",{detail:{isAdmin:false}}));return}
+ setAdminStatus("Checking administrator access for this account…","checking");
+ try{
+  const result=await getIdTokenResult(user,true),allowed=result.claims.admin===true;
+  document.documentElement.dataset.drmcqAdmin=allowed?"true":"false";
+  if(allowed){window.drmcqMountAdminDialog?.();setAdminStatus("Administrator access is active for this account.","active")}
+  else{window.drmcqUnmountAdminDialog?.();setAdminStatus("This account does not have the admin custom claim. Admin controls remain unavailable.","inactive")}
+  window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed",{detail:{isAdmin:allowed}}));
+ }catch(error){document.documentElement.dataset.drmcqAdmin="false";window.drmcqUnmountAdminDialog?.();setAdminStatus("Could not verify administrator access. Refresh the session or check the network.","inactive");window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed",{detail:{isAdmin:false}}))}
 }
 
 $("#authOpenBtn").addEventListener("click", () => {
@@ -378,10 +316,7 @@ $("#emailAuthBtn").addEventListener("click", async event => {
   msg("");
   try {
     if (!auth) throw new Error("Firebase setup is incomplete. Check firebase-config.js.");
-    if (authMode === "signup") await createUserWithEmailAndPassword(auth, email, password);
-    else await signInWithEmailAndPassword(auth, email, password);
-    $("#authPassword").value = "";
-    dialog.close();
+    if(authMode==="signup"){const credential=await createUserWithEmailAndPassword(auth,email,password);await sendEmailVerification(credential.user);msg("Account created. Check your email and verify your address before starting Exam Mode.");}else{await signInWithEmailAndPassword(auth,email,password);dialog.close()}$("#authPassword").value="";
   } catch (error) {
     msg(explain(error), true);
   } finally {
@@ -419,7 +354,7 @@ try {
   auth = getAuth(app);
   db = getFirestore(app);
   window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
-  window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult };
+  window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, loadExamAnswerKey };
   window.drmcqAuth = { getCurrentUser: () => auth?.currentUser || null, getIdToken: async () => { if (!auth?.currentUser) throw new Error("Sign in first."); return auth.currentUser.getIdToken(); } };
   window.dispatchEvent(new Event("drmcq-firestore-ready"));
   onAuthStateChanged(auth, async user => {
@@ -427,7 +362,7 @@ try {
     await updateAdminVisibility(user);
   }, error => {
     document.documentElement.dataset.drmcqAdmin = "false";
-    $("#adminBtn").classList.add("hidden");
+    window.drmcqUnmountAdminDialog?.();
     setAdminStatus("Could not load the account session. Refresh and try again.", "inactive");
     msg(explain(error), true);
   });

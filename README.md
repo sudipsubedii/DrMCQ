@@ -1,51 +1,102 @@
-# DrMCQ deployment notes
+# DrMCQ security release — deployment notes
 
-## Current feature branch
+## Production release: required safety sequence
 
-This work is prepared on `feature/exam-review-ai-auth`. Do not merge to the production branch until the Firebase and Cloudflare configuration steps below are complete and the preview has been tested.
+The production project is `drmcq-fe509`. Do not run a migration, publish the new Firestore rules, or merge this release until a full Firestore export has completed. The current production frontend may still depend on answer fields embedded in question documents; removing those fields before the new backend is deployed can interrupt answer checking.
 
-## Firebase Authentication
+### 1. Back up live Firestore first
 
-In Firebase Console → Authentication → Sign-in method, keep Google enabled and enable **Email/Password**. Phone sign-in is no longer shown in DrMCQ. Existing Google accounts and their UIDs are preserved. A user who previously signed in with Google does not automatically gain an email/password credential; account linking is a separate flow.
+1. Open the [Google Cloud Console](https://console.cloud.google.com/firestore/databases?project=drmcq-fe509) and confirm the selected project is `drmcq-fe509`.
+2. Select the `(default)` Firestore database and open **Import/Export**.
+3. Choose **Export → Export entire database**.
+4. Choose an existing private Cloud Storage bucket, or create one near the Firestore database location. Do not make the bucket public.
+5. Start the export and wait until its status is **Completed**. Confirm the export metadata is present in the bucket.
 
-## Cloudflare Pages Function: Ask ChatGPT
+Managed Firestore export requires billing to be enabled and incurs document-read and Cloud Storage costs. If the console asks you to enable billing, create a bucket, or grant permissions and you are unsure, stop and confirm those details before proceeding. See the [official Firestore export guide](https://firebase.google.com/docs/firestore/manage-data/export-import).
 
-The endpoint is `functions/api/ask-explanation.js`; the browser calls `/api/ask-explanation`. The OpenAI secret must never be included in `index.html`, `firebase-auth.js`, or any GitHub file.
+### 2. Prepare a local copy of this branch
 
-In Cloudflare Dashboard → Workers & Pages → your DrMCQ Pages project → Settings → Variables and Secrets, add:
+In Windows Command Prompt, from the folder where you want the repository, run:
 
-- **Secret** `OPENAI_API_KEY`: the replacement OpenAI API key, stored server-side.
-- **Variable** `FIREBASE_API_KEY`: the Firebase Web API key from `firebase-config.js`. This is a public Firebase client configuration value, used here to verify Firebase ID tokens through Firebase's account lookup endpoint. Do not put an OpenAI key here.
-- Optional **Variable** `FIREBASE_PROJECT_ID`: `drmcq-fe509` (the code falls back to this project ID if the variable is omitted).
+    git clone --branch fix/security-batch-1 https://github.com/sudipsubedii/DrMCQ.git
+    cd DrMCQ
+    npm install
 
-Create a Workers KV namespace for daily AI usage and bind it in Cloudflare Pages:
+If you already have a clone, change to that repository directory instead. This repository is private, so GitHub may ask you to authenticate. Do not paste an access token into chat.
 
-1. Open Workers & Pages → KV and create a namespace, for example `drmcq-ai-limits`.
-2. In the DrMCQ Pages project, open Settings → Bindings → Add → KV namespace.
-3. Set the binding name to **`DRMCQ_AI_LIMITS`** and select that namespace.
-4. Configure production and preview environments as appropriate, then redeploy.
+Authenticate the Firebase Admin SDK as an account with the required production permissions, for example by using Google Cloud CLI Application Default Credentials. Never add a service-account JSON file to this repository.
 
-The first version limits each authenticated Firebase UID to five AI explanations per Nepal calendar day. It supports both practice mode (after the student chooses an answer) and post-exam review, but never during a timed exam. Practice requests are checked against a published Firestore question; review requests are checked against a saved exam result owned by the signed-in user and the matching published question/options. KV is eventually consistent; it is a lightweight limit and can allow edge-case overages during simultaneous requests. Set a budget/usage alert in the OpenAI platform as well. A daily app limit does not replace provider-side billing controls. OpenAI API usage is billed separately from a ChatGPT subscription.
+### 3. Run a read-only migration preflight
 
-## Firestore exam history rules
+In PowerShell, from the repository root:
 
-The new `firestore.rules` file preserves the existing admin/question-bank rules and adds owner-only access to `users/{uid}/examResults/{attemptId}`. **Rules in a repository file do not automatically publish to Firebase.** In Firebase Console → Firestore Database → Rules, review and publish this file's rules before expecting exam history to save or load. The existing question-bank import/read rules should be retained.
+    $env:FIREBASE_PROJECT_ID = "drmcq-fe509"
+    gcloud auth application-default login
+    gcloud config set project drmcq-fe509
+    node scripts/migrate-answer-keys.js
 
-Exam history stores a compact score summary and, when every exam question has a Firestore document reference, selected option indexes and references rather than a duplicate copy of the question text. If a question bank is deleted, its saved review may no longer load; summary scores remain.
+The script defaults to a read-only preflight. It checks each question against its private answer record and stops before making changes if keys are missing, invalid, or inconsistent. Review the counts and resolve any error before continuing.
 
-## OpenAI key safety
+### 4. Apply the migration only after backup and clean preflight
 
-A key previously pasted into the ChatGPT conversation should be revoked in the OpenAI API platform. Create a fresh key and store it only as the Cloudflare `OPENAI_API_KEY` secret. Do not send the replacement key in chat.
+Only after the export status is **Completed** and the preflight finishes without errors, keep the maintenance window active and run:
 
-## Social links
+    $env:CONFIRM_DRMCQ_PRODUCTION_MIGRATION = "YES"
+    node scripts/migrate-answer-keys.js --apply
 
-Facebook and Instagram links currently open their general sites because official DrMCQ profile URLs were not provided. Update the URLs in `index.html` when those profile links are available. WhatsApp is currently a share link for the DrMCQ homepage.
+The script revalidates the full data set before writing, moves answer keys into `questionBanks/{bankId}/answers/{questionId}`, removes `correct_option` and `explanation` from question documents, and verifies every changed question afterward. The extra confirmation variable and `--apply` flag are required for production writes.
 
-## Before merging to production
+### 5. Coordinated cutover
 
-- Test Google sign-in, email sign-in, account creation, and password reset on the Cloudflare preview hostname.
-- Test Exam Mode timeout, manual submission, review colours, Previous/Next, swipes, and the AI daily limit.
-- Test publishing/unpublishing/deleting a bank using the admin account only.
-- Verify exam-history saving after Firestore rules are published.
-- Set Cloudflare secrets and the KV binding, then redeploy.
-- Confirm privacy/terms content and social profile URLs are accurate.
+1. Pause admin question-bank uploads and announce the maintenance window.
+2. Complete the migration and verify its post-write checks.
+3. Publish the `firestore.rules` from this branch in Firebase Console → Firestore Database → Rules.
+4. Confirm Cloudflare Production has the required environment values and `DRMCQ_AI_LIMITS` binding for `drmcq-fe509`.
+5. Confirm the intended admin custom claim is set and refresh that account's token.
+6. Merge PR #3 to `main` only after the migration and rule publication are confirmed; verify Cloudflare's production deployment succeeds.
+7. Smoke-test sign-in, question loading, practice grading, timed exam submission, saved review, AI explanations, and admin upload.
+
+Do not leave the old frontend live after removing embedded answer fields. The code release and database migration must be coordinated in one maintenance window. If migration or verification fails, stop the cutover and use the backup/recovery procedure rather than continuing blindly.
+
+## Cloudflare Pages secrets and variables
+
+Set these in Workers & Pages → DrMCQ Pages → Settings → Variables and Secrets for production and preview:
+
+- Secret OPENAI_API_KEY — OpenAI API key.
+- Secret FIREBASE_SERVICE_ACCOUNT_JSON — full JSON contents of a dedicated Firebase service-account key. Never commit it or put it in browser code. Grant the required Firestore access and rotate/revoke it if exposed.
+- Variable FIREBASE_API_KEY — Firebase Web API key from firebase-config.js.
+- Variable FIREBASE_PROJECT_ID — drmcq-fe509.
+
+Create a Cloudflare Workers KV namespace and bind it under the exact name DRMCQ_AI_LIMITS. It stores AI/day, session/day, answer-check/day and shared explanation-cache keys. Configure both production and preview. KV counters are eventually consistent, not a transactional billing meter.
+
+## Assign or revoke admin
+
+Get the intended administrator's Firebase UID. In a trusted terminal authenticated with Firebase Admin credentials, run:
+
+    FIREBASE_PROJECT_ID=drmcq-fe509 node scripts/set-admin.js <UID> true
+
+Revoke with node scripts/set-admin.js <UID> false. The admin UI is fetched and inserted only after a refreshed Firebase ID token has admin === true. Existing admins/{uid} documents no longer grant admin access. The user must refresh their token or sign in again after claim changes.
+
+## Server endpoints
+
+- /api/exam-session: server selects and stores a fixed set of practice/exam questions, private keys and expiry. The browser receives question text/options and a random session ID only.
+- /api/check: checks a question from a server-created practice session once, grades only a server-created exam session, saves the score from authoritative grading, and releases full review only after submission to the owner.
+- /api/explain: verifies ownership of a submitted practice answer or completed exam, calls OpenAI server-side, and caches an explanation by question ID/version. Each user request counts toward five explanations/day, including cache hits.
+
+The server uses FIREBASE_SERVICE_ACCOUNT_JSON for trusted Firestore REST access. Firestore rules deny client access to sessions and answer records; trusted Pages Functions use server credentials.
+
+## Email verification and App Check
+
+Email/password sign-up sends a verification email. Exam creation/submission and saved-exam review require emailVerified. In Firebase Console → Authentication, set a minimum password length of at least eight and enable email-enumeration protection where available.
+
+To enable Firebase App Check: Firebase Console → App Check → select the DrMCQ web app → register reCAPTCHA Enterprise → copy the public site key into the `firebase-app-check-site-key` meta tag in `index.html` → deploy a preview → monitor metrics → enable enforcement for Firestore after validating traffic. App Check supplements, but never replaces, Firestore Security Rules.
+
+## Rollout checklist
+
+- [ ] Back up Firestore and migrate answer keys before deploying.
+- [ ] Verify public questions/{id} documents contain no answer fields.
+- [ ] Publish firestore.rules.
+- [ ] Set FIREBASE_SERVICE_ACCOUNT_JSON, FIREBASE_API_KEY, FIREBASE_PROJECT_ID, OPENAI_API_KEY and bind DRMCQ_AI_LIMITS.
+- [ ] Set the intended administrator's custom claim.
+- [ ] Test non-admin DOM absence and denied bank writes.
+- [ ] Test session ownership, session expiry, practice one-answer-per-question, exam deadline, replay, owner-only review and AI quotas on a Pages preview.

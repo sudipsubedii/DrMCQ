@@ -1,0 +1,27 @@
+name: Validate source
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: ["fix/security-batch-1"]
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check app.js
+          node --check firebase-auth.js
+          node --check functions/_lib/firestore-admin.js
+          node --check functions/api/ask-explanation.js
+          node --check functions/api/check.js
+          node --check functions/api/exam-session.js
+          node --check functions/api/explain.js
+          node --check scripts/set-admin.js
+          node --check scripts/migrate-answer-keys.js
