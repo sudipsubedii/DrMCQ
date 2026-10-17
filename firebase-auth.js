@@ -3,7 +3,6 @@ import {
   getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js";
 
 const $ = selector => document.querySelector(selector);
 const dialog = $("#authDialog");
@@ -688,56 +687,66 @@ $("#signOutBtn").addEventListener("click", async () => {
 });
 
 
-try {
-  if (!firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith("PASTE_") ||
-      !firebaseConfig.messagingSenderId || firebaseConfig.messagingSenderId.startsWith("PASTE_") ||
-      !firebaseConfig.appId || firebaseConfig.appId.startsWith("PASTE_")) {
-    throw new Error("Firebase config is incomplete. Paste the values from Firebase Console into firebase-config.js.");
-  }
-  const app = initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
-  window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult };
-  window.drmcqAuth = {
-    getCurrentUser: () => auth?.currentUser || null,
-    isDeviceAuthorized: () => deviceAccessAuthorized,
-    getIdToken: async () => {
-      if (!auth?.currentUser) throw new Error("Sign in first.");
-      requireTrustedDevice();
-      return auth.currentUser.getIdToken();
-    },
-    getDeviceCredential: () => {
-      requireTrustedDevice();
-      if (!currentDeviceCredential) throw new Error("This browser has not been registered.");
-      return currentDeviceCredential;
+
+async function initializeDrMCQAuth() {
+  try {
+    const response = await fetch("/api/firebase-config", { cache: "no-store", credentials: "same-origin" });
+    const firebaseConfig = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(firebaseConfig.message || "Firebase is not configured for this environment. Ask the administrator to configure the Pages environment variables.");
     }
-  };
-  onAuthStateChanged(auth, async user => {
-    const run = ++deviceAccessRun;
-    showUser(user);
-    if (!user) {
+    if (!firebaseConfig.apiKey || !firebaseConfig.authDomain || !firebaseConfig.projectId ||
+        !firebaseConfig.messagingSenderId || !firebaseConfig.appId) {
+      throw new Error("Firebase Web configuration is incomplete for this environment.");
+    }
+    const app = initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
+    window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult };
+    window.drmcqAuth = {
+      getCurrentUser: () => auth?.currentUser || null,
+      isDeviceAuthorized: () => deviceAccessAuthorized,
+      getIdToken: async () => {
+        if (!auth?.currentUser) throw new Error("Sign in first.");
+        requireTrustedDevice();
+        return auth.currentUser.getIdToken();
+      },
+      getDeviceCredential: () => {
+        requireTrustedDevice();
+        if (!currentDeviceCredential) throw new Error("This browser has not been registered.");
+        return currentDeviceCredential;
+      }
+    };
+    onAuthStateChanged(auth, async user => {
+      const run = ++deviceAccessRun;
+      showUser(user);
+      if (!user) {
+        deviceAccessAuthorized = false;
+        currentDeviceCredential = null;
+        registeredDeviceRecords = [];
+        document.documentElement.dataset.drmcqDeviceAccess = "blocked";
+        $("#deviceManagementPanel")?.classList.add("hidden");
+        $("#adminBtn")?.classList.add("hidden");
+        $("#adminBtn")?.setAttribute("aria-hidden", "true");
+        document.documentElement.dataset.drmcqAdmin = "false";
+        setAdminStatus("Sign in to check administrator access.", "checking");
+        setDeviceGate("Sign in to continue", "Sign in with your account to verify whether this browser is one of its two registered devices.");
+        return;
+      }
+      await verifyCurrentDevice(user, run, { allowRegistration: true });
+    }, error => {
       deviceAccessAuthorized = false;
       currentDeviceCredential = null;
-      registeredDeviceRecords = [];
       document.documentElement.dataset.drmcqDeviceAccess = "blocked";
-      $("#deviceManagementPanel")?.classList.add("hidden");
       $("#adminBtn")?.classList.add("hidden");
-      $("#adminBtn")?.setAttribute("aria-hidden", "true");
-      document.documentElement.dataset.drmcqAdmin = "false";
-      setAdminStatus("Sign in to check administrator access.", "checking");
-      setDeviceGate("Sign in to continue", "Sign in with your account to verify whether this browser is one of its two registered devices.");
-      return;
-    }
-    await verifyCurrentDevice(user, run, { allowRegistration: true });
-  }, error => {
-    deviceAccessAuthorized = false;
-    currentDeviceCredential = null;
-    document.documentElement.dataset.drmcqDeviceAccess = "blocked";
-    $("#adminBtn")?.classList.add("hidden");
-    setAdminStatus("Could not load the account session. Refresh and try again.", "inactive");
-    setDeviceGate("We couldn't load your account", explain(error), { retry: true, signOut: true });
-  });
-} catch (error) {
-  $("#authOpenBtn").title = "Firebase setup required";
-  $("#authOpenBtn").addEventListener("click", () => msg(explain(error), true));
+      setAdminStatus("Could not load the account session. Refresh and try again.", "inactive");
+      setDeviceGate("We couldn't load your account", explain(error), { retry: true, signOut: true });
+    });
+  } catch (error) {
+    $("#authOpenBtn").title = "Firebase setup required";
+    $("#authOpenBtn").addEventListener("click", () => msg(explain(error), true));
+    setDeviceGate("Firebase setup required", error?.message || "Firebase is not configured for this environment.");
+  }
 }
+
+initializeDrMCQAuth();
