@@ -43,7 +43,12 @@ function encodeValue(value) {
 }
 
 function encodeFields(fields) {
-  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, encodeValue(value)]));
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [
+    key,
+    (key === "createdAt" || key === "updatedAt") && typeof value === "string"
+      ? { timestampValue: value }
+      : encodeValue(value)
+  ]));
 }
 
 function firestoreDocumentName(env, path) {
