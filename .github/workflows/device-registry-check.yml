@@ -16,6 +16,7 @@ on:
       - "firebase-auth.js"
       - "index.html"
       - "scripts/check-inline-script.mjs"
+      - "scripts/check-two-device-security.mjs"
       - ".github/workflows/device-registry-check.yml"
   pull_request:
     branches:
@@ -32,6 +33,7 @@ on:
       - "firebase-auth.js"
       - "index.html"
       - "scripts/check-inline-script.mjs"
+      - "scripts/check-two-device-security.mjs"
       - ".github/workflows/device-registry-check.yml"
 
 permissions:
@@ -69,6 +71,9 @@ jobs:
 
       - name: Check inline HTML script syntax
         run: node scripts/check-inline-script.mjs
+
+      - name: Check two-device security invariants
+        run: node scripts/check-two-device-security.mjs
 
       - name: Validate preview Worker bundle
         working-directory: device-registry-worker
