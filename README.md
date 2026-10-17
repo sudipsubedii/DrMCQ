@@ -15,8 +15,9 @@ The endpoint is `functions/api/ask-explanation.js`; the browser calls `/api/ask-
 In Cloudflare Dashboard → Workers & Pages → your DrMCQ Pages project → Settings → Variables and Secrets, add:
 
 - **Secret** `OPENAI_API_KEY`: the replacement OpenAI API key, stored server-side.
-- **Variable** `FIREBASE_API_KEY`: the Firebase Web API key from `firebase-config.js`. This is a public Firebase client configuration value, used here to verify Firebase ID tokens through Firebase's account lookup endpoint. Do not put an OpenAI key here.
-- Optional **Variable** `FIREBASE_PROJECT_ID`: `drmcq-fe509` (the code falls back to this project ID if the variable is omitted).
+- **Variable** `FIREBASE_API_KEY`: the Firebase Web API key for the same Firebase project used by that Pages environment. This is a public client configuration value and is also used to verify ID tokens through Firebase's account lookup endpoint. Do not put an OpenAI key here.
+- **Variable** `FIREBASE_PROJECT_ID`: the Firebase project ID used by that Pages environment.
+- **Variable** `FIREBASE_WEB_CONFIG_JSON`: JSON containing that project's public Firebase Web config (`apiKey`, `authDomain`, `projectId`, `messagingSenderId`, `appId`, and optionally `storageBucket`/`measurementId`). This is served by `/api/firebase-config` and can differ between Preview and Production; do not put service-account keys in it.
 
 Create a Workers KV namespace for daily AI usage and bind it in Cloudflare Pages:
 
@@ -29,12 +30,13 @@ The first version limits each authenticated Firebase UID to five AI explanations
 
 ## Two registered devices and server-protected data
 
-The browser still uses Firebase Authentication for sign-in, but question banks, question documents, admin actions, and exam progress are now intended to go through Cloudflare Pages Functions. Each endpoint verifies the Firebase ID token and the browser's registered-device credential before it accesses Firestore through the server-side service account. The browser must not read or write these protected collections directly.
+The browser loads a public Firebase Web config from `/api/firebase-config`, then uses Firebase Authentication for sign-in. Question banks, question documents, admin actions, and exam progress go through Cloudflare Pages Functions. Each endpoint verifies the Firebase ID token and the browser's registered-device credential before it accesses Firestore through the server-side service account. The browser must not read or write these protected collections directly.
 
 Before deploying the preview backend, configure the Pages **Preview** environment:
 
-- Variable `FIREBASE_API_KEY`: the Firebase Web API key already used by the app.
-- Variable `FIREBASE_PROJECT_ID`: `drmcq-fe509`.
+- Variable `FIREBASE_API_KEY`: the web API key for the staging Firebase project.
+- Variable `FIREBASE_PROJECT_ID`: the staging Firebase project's ID.
+- Variable `FIREBASE_WEB_CONFIG_JSON`: the staging project's public Web config JSON; its `apiKey` and `projectId` must match the two variables above.
 - Secret `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete JSON key for a dedicated Google Cloud service account with the Firestore data permissions required by these endpoints. Create it in Google Cloud IAM, grant only the permissions needed for DrMCQ's Firestore records, and store it only as a Cloudflare secret. Never commit the JSON key to GitHub or paste it into chat.
 - Durable Object binding `DRMCQ_DEVICE_REGISTRY`: bind the Preview Pages environment to the `UserDeviceRegistry` namespace of `drmcq-device-registry-preview`. Keep production unbound until separately approved.
 
