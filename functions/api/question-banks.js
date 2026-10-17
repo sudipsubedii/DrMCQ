@@ -103,6 +103,32 @@ async function getBank(env, bankId) {
   }
 }
 
+async function countCollection(env, path) {
+  let pageToken = "";
+  let total = 0;
+  do {
+    const params = new URLSearchParams({ pageSize: "1000" });
+    if (pageToken) params.set("pageToken", pageToken);
+    const page = await firestoreFetch(env, path + "?" + params.toString());
+    total += (page?.documents || []).length;
+    pageToken = page?.nextPageToken || "";
+  } while (pageToken);
+  return total;
+}
+
+async function deleteCollection(env, path) {
+  let total = 0;
+  while (true) {
+    // Always delete the first page so deleting rows cannot invalidate a later cursor.
+    const page = await firestoreFetch(env, path + "?pageSize=400");
+    const documents = page?.documents || [];
+    if (!documents.length) break;
+    await commitWrites(env, documents.map(document => ({ delete: document.name })));
+    total += documents.length;
+  }
+  return total;
+}
+
 async function checkBankReadAccess(env, uid, bankId) {
   if (!MAX_BANK_ID.test(bankId || "")) return { error: json({ error: "INVALID_BANK_ID" }, 400) };
   const bank = await getBank(env, bankId);
@@ -254,12 +280,12 @@ async function handlePost(request, env, user) {
     }
     if (published) {
       try {
-        const docs = await listCollection(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions");
+        const actual = await countCollection(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions");
         const expected = Number(decodeValue(bank.fields?.questionCount)) || 0;
-        if (expected < 1 || docs.length !== expected) {
+        if (expected < 1 || actual !== expected) {
           return json({
             error: "BANK_INCOMPLETE",
-            message: `This bank contains ${docs.length} of ${expected} expected questions. It remains unpublished until the import is complete.`
+            message: `This bank contains ${actual} of ${expected} expected questions. It remains unpublished until the import is complete.`
           }, 409);
         }
       } catch (error) {
@@ -283,13 +309,7 @@ async function handlePost(request, env, user) {
         method: "PATCH",
         body: { fields: encodeFields({ published: false, updatedAt: now }) }
       });
-      const docs = await listCollection(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions");
-      let count = 0;
-      for (let start = 0; start < docs.length; start += 400) {
-        const writes = docs.slice(start, start + 400).map(document => ({ delete: document.name }));
-        await commitWrites(env, writes);
-        count += writes.length;
-      }
+      const count = await deleteCollection(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions");
       await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId), { method: "DELETE" });
       return json({ id: bankId, deletedQuestions: count });
     } catch (error) { return json({ error: "BANK_DELETE_FAILED", message: safeError(error) }, 502); }
