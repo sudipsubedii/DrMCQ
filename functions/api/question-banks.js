@@ -295,6 +295,7 @@ async function handlePost(request, env, user) {
 export async function onRequestGet({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
   try { return await handleGet(request, env, auth.user); }
   catch (error) {
     return json({ error: "QUESTION_SERVICE_UNAVAILABLE", message: safeError(error) }, error.status === 400 ? 400 : 502);
@@ -304,6 +305,7 @@ export async function onRequestGet({ request, env }) {
 export async function onRequestPost({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
   try { return await handlePost(request, env, auth.user); }
   catch (error) {
     return json({ error: "QUESTION_SERVICE_UNAVAILABLE", message: safeError(error) }, error.status === 400 ? 400 : 502);
