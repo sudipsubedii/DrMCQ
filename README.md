@@ -40,7 +40,9 @@ Before deploying the preview backend, configure the Pages **Preview** environmen
 
 The protected API also needs the existing `OPENAI_API_KEY` secret and `DRMCQ_AI_LIMITS` KV binding for the AI explanation feature. Configure these in Preview as well if that feature is included in the preview test.
 
-**Firestore rules are a required security step, not optional documentation.** Review `firestore.rules` and publish it in Firebase Console → Firestore Database → Rules before relying on device enforcement. These rules deny direct client access to `admins`, `questionBanks`, question subcollections, and `users/{uid}/examResults`; the protected Cloudflare API uses the server-side service account instead. A copy of rules in GitHub does not automatically update Firebase. Do not publish them until the Preview API is configured and ready, because direct browser reads/writes will stop working at that point.
+**Firestore rules are a required security step, not optional documentation.** Review `firestore.rules`. These rules deny direct client access to `admins`, `questionBanks`, question subcollections, and `users/{uid}/examResults`; the protected Cloudflare API uses the server-side service account instead. A copy of rules in GitHub does not automatically update Firebase.
+
+**Important: Firestore rules are project-wide.** If the live website and Preview use the same Firebase project, publishing these rules will also block the current live site if it still uses direct Firestore reads/writes. Do not publish these rules to a shared production project during preview testing. Use a separate staging Firebase project for Preview, and publish the protected rules there when it is configured; for Production, switch the live Pages code and rules together during an explicitly approved cutover. No Firebase rules have been published or production settings changed as part of this branch.
 
 Question access is served by `GET /api/question-banks`; admin operations use `POST /api/question-banks`; exam history uses `/api/progress`. All require the Firebase bearer token and `X-DrMCQ-Device-Credential`. If device registry verification, Firestore service-account access, or Firebase token verification fails, the API fails closed instead of returning protected data.
 
@@ -54,8 +56,9 @@ Facebook and Instagram links currently open their general sites because official
 
 ## Before merging to production
 
-- Configure and deploy only the Preview Durable Object Worker and Pages bindings/secrets.
-- Publish the reviewed Firestore rules in Firebase Console only when Preview is ready; confirm direct unauthenticated and signed-in browser queries to protected collections are denied.
+- Prepare a separate staging Firebase project for Preview; do not run destructive admin tests against the live question-bank database.
+- Configure and deploy only the Preview Durable Object Worker and Pages bindings/secrets, and make sure the Preview web app uses the staging project's public Firebase web configuration.
+- Publish the reviewed Firestore rules to the staging project's Firestore database; confirm direct browser queries to protected collections are denied.
 - Test sign-in and device registration on Preview. Register two browsers, confirm a third is blocked, remove a device from a remaining trusted browser, confirm the removed browser is denied, then register its replacement.
 - Test question-bank browsing, AI explanations, exam-history saving/loading/deletion, admin upload/publish/unpublish/deletion, logout, page refresh, and temporary backend outage behavior.
 - Inspect browser network requests and confirm question data is served through `/api/question-banks`, not the Firebase client SDK.
