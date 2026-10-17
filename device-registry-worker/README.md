@@ -45,7 +45,7 @@ The DrMCQ sign-in flow now stores a random 256-bit browser credential in local s
 
 The built-in AI endpoint also checks the device registry; the browser sends the `X-DrMCQ-Device-Credential` header. A revoked or unregistered browser cannot use the built-in AI endpoint.
 
-This is still a preview-stage integration. The existing Firestore client rules allow direct reads of published question-bank data, and a determined user with browser developer-tools may tamper with client-side UI checks. Do not claim the feature is a complete server-side firewall for all direct Firebase requests until question-bank access and any other protected data operations are made to enforce device registration server-side. Validate the intended threat model before production release.
+This remains a preview-stage integration and is not deployed to production. Protected question-bank reads/writes, admin question-bank operations, and exam progress now use Cloudflare Pages Functions that verify both the Firebase ID token and the registered-device credential before server-side Firestore access. The repository's `firestore.rules` denies direct client access to those protected collections. Those rules must be reviewed and published in Firebase Console before the device restriction is effective against direct Firebase requests. Configure the `FIREBASE_SERVICE_ACCOUNT_JSON` Cloudflare secret only in the intended environment; never commit the service-account key to the repository. Test the complete flow on Preview before requesting production approval.
 
 ## API contract (same-origin Pages endpoint)
 
@@ -65,4 +65,4 @@ npm run check
 node --check ../functions/api/devices.js
 ```
 
-This backend work does not alter the visible interface and does not authorize production deployment. The next step is to integrate the frontend sign-in flow and device-management UI, then test registration, rejection of a third device, removal, revocation, and logout behavior on a preview deployment.
+This backend work does not authorize production deployment. The next step is to configure only the Preview Worker and Pages bindings/secrets, publish the reviewed Firestore rules when Preview is ready, and test registration, third-device rejection, replacement, revocation, question loading, admin uploads, exam history, logout, and service-outage behavior. Do not configure Production until those checks pass and production is explicitly approved.
