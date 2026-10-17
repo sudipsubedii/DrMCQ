@@ -107,6 +107,29 @@ async function deviceApiRequest(user, credential, { method = "GET", body = null 
   return data;
 }
 
+
+async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
+  requireTrustedDevice();
+  const user = auth?.currentUser;
+  const credential = currentDeviceCredential;
+  if (!user || !credential) throw new Error("Sign in and verify this registered device before continuing.");
+  const headers = { "Authorization": "Bearer " + await user.getIdToken(), "X-DrMCQ-Device-Credential": credential };
+  if (body !== null) headers["Content-Type"] = "application/json";
+  const response = await fetch(path, {
+    method, headers, body: body === null ? undefined : JSON.stringify(body),
+    cache: "no-store", credentials: "same-origin"
+  });
+  let data = {};
+  try { data = await response.json(); } catch {}
+  if (!response.ok) {
+    const error = new Error(data.message || data.error || "The protected DrMCQ service could not complete this request.");
+    error.code = data.error || "PROTECTED_API_FAILED";
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
 async function establishDeviceAccess(user, { allowRegistration = true } = {}) {
   const stored = getDeviceCredential(user, { create: allowRegistration });
   if (!stored) {
@@ -414,89 +437,64 @@ function showUser(user) {
 }
 
 async function verifyAdminForWrite() {
-  if (!auth?.currentUser || !db) throw new Error("Sign in with the administrator account before publishing questions.");
+  const user = auth?.currentUser;
+  if (!user || !db) throw new Error("Sign in with the administrator account before managing questions.");
   requireTrustedDevice();
-  const user = auth.currentUser;
-  const snapshot = await getDoc(doc(db, "admins", user.uid));
-  const record = snapshot.exists() ? snapshot.data() : null;
-  if (record?.role !== "admin" || record?.active !== true) {
-    throw new Error("This signed-in account is not an active DrMCQ administrator. Check the document admins/" + user.uid + " in Firestore.");
+  const status = await protectedApiRequest("/api/question-banks?action=admin-status");
+  if (status.isAdmin !== true) {
+    throw new Error("This signed-in account is not an active DrMCQ administrator. Check the admins/" + user.uid + " record in Firestore.");
   }
   return user;
 }
-
 async function assertActiveAdmin() {
   return verifyAdminForWrite();
 }
 async function listQuestionBanksForAdmin() {
   await assertActiveAdmin();
-  const snapshot = await getDocs(collection(db, "questionBanks"));
-  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+  const data = await protectedApiRequest("/api/question-banks?action=admin-list");
+  return Array.isArray(data.banks) ? data.banks : [];
 }
 async function setQuestionBankPublished(bankId, published) {
   await assertActiveAdmin();
   if (!bankId) throw new Error("Question bank ID is required.");
-  await updateDoc(doc(db, "questionBanks", bankId), { published: Boolean(published), updatedAt: serverTimestamp() });
-  return { id: bankId, published: Boolean(published) };
+  return protectedApiRequest("/api/question-banks", {
+    method: "POST", body: { action: "set-published", bankId, published: Boolean(published) }
+  });
 }
 async function deleteQuestionBank(bankId) {
   await assertActiveAdmin();
   if (!bankId) throw new Error("Question bank ID is required.");
-  const bankRef = doc(db, "questionBanks", bankId);
-  const bankSnapshot = await getDoc(bankRef);
-  if (!bankSnapshot.exists()) throw new Error("This question bank no longer exists.");
-  // Unpublish first; page through children in bounded batches to avoid loading
-  // a very large bank into browser memory. The parent is removed only afterward.
-  await updateDoc(bankRef, { published: false, updatedAt: serverTimestamp() });
-  let deletedQuestions = 0;
-  const questionsRef = collection(db, "questionBanks", bankId, "questions");
-  while (true) {
-    const page = await getDocs(query(questionsRef, orderBy(documentId()), limit(400)));
-    if (page.empty) break;
-    const batch = writeBatch(db);
-    page.docs.forEach(row => batch.delete(row.ref));
-    await batch.commit();
-    deletedQuestions += page.size;
-  }
-  await deleteDoc(bankRef);
-  return { id: bankId, deletedQuestions };
+  return protectedApiRequest("/api/question-banks", { method: "POST", body: { action: "delete", bankId } });
 }
-
 async function listPublishedBanks() {
-  if (!db) return [];
   requireTrustedDevice();
-  // Query only published docs so Firestore rules can safely authorize the result set.
-  const snapshot = await getDocs(query(collection(db, "questionBanks"), where("published", "==", true)));
-  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+  const data = await protectedApiRequest("/api/question-banks?action=published");
+  return Array.isArray(data.banks) ? data.banks : [];
 }
-
 async function loadBankQuestions(bankId) {
   requireTrustedDevice();
-  if (!db || !bankId) throw new Error("Question bank connection is not ready.");
-  const snapshot = await getDocs(collection(db, "questionBanks", bankId, "questions"));
-  return snapshot.docs.map(item => ({ id: item.id, bankId, ...item.data() }))
-    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
+  if (!bankId) throw new Error("Question bank connection is not ready.");
+  const data = await protectedApiRequest("/api/question-banks?action=questions&bankId=" + encodeURIComponent(bankId));
+  return Array.isArray(data.questions) ? data.questions : [];
 }
 async function loadBankQuestionById(bankId, questionId) {
   requireTrustedDevice();
-  if (!db || !bankId || !questionId) throw new Error("Saved question reference is incomplete.");
-  const snapshot = await getDoc(doc(db, "questionBanks", bankId, "questions", questionId));
-  if (!snapshot.exists()) throw new Error("A question from this old exam is no longer available in its original bank.");
-  return { id: snapshot.id, bankId, ...snapshot.data() };
+  if (!bankId || !questionId) throw new Error("Saved question reference is incomplete.");
+  const data = await protectedApiRequest("/api/question-banks?action=question&bankId=" + encodeURIComponent(bankId) + "&questionId=" + encodeURIComponent(questionId));
+  if (!data.question) throw new Error("A question from this old exam is no longer available in its original bank.");
+  return data.question;
 }
 async function saveExamResult(result) {
   requireTrustedDevice();
-  const user = auth?.currentUser;
-  if (!user || !db) throw new Error("Sign in to save exam progress.");
+  if (!auth?.currentUser) throw new Error("Sign in to save exam progress.");
   if (!result || !Number.isInteger(result.totalQuestions) || result.totalQuestions < 1) throw new Error("Exam result data is invalid.");
-  const answers = Array.isArray(result.answers) ? result.answers.slice(0, 200).map(item => ({
+  const answers = Array.isArray(result.answers) ? result.answers.slice(0, 100).map(item => ({
     bankId: typeof item.bankId === "string" ? item.bankId.slice(0, 160) : "",
     questionId: typeof item.questionId === "string" ? item.questionId.slice(0, 160) : "",
     selectedOption: Number.isInteger(item.selectedOption) ? item.selectedOption : null,
     correct: typeof item.correct === "boolean" ? item.correct : null
   })) : [];
   const record = {
-    uid: user.uid,
     program: String(result.program || "").slice(0, 10),
     year: Number(result.year) || 0,
     subject: String(result.subject || "").slice(0, 120),
@@ -508,78 +506,54 @@ async function saveExamResult(result) {
     percent: Number(result.percent) || 0,
     endReason: String(result.endReason || "submitted").slice(0, 30),
     durationSeconds: Math.max(0, Number(result.durationSeconds) || 0),
-    reviewAvailable: result.reviewAvailable === true && answers.every(item => item.bankId && item.questionId),
-    answers,
-    createdAt: serverTimestamp()
+    reviewAvailable: result.reviewAvailable === true && answers.length === result.totalQuestions,
+    answers
   };
-  const saved = await addDoc(collection(db, "users", user.uid, "examResults"), record);
-  return { id: saved.id, ...record };
+  return protectedApiRequest("/api/progress", { method: "POST", body: { action: "save", result: record } });
 }
 async function listMyExamResults() {
   requireTrustedDevice();
-  const user = auth?.currentUser;
-  if (!user || !db) throw new Error("Sign in to see study progress.");
-  const snapshot = await getDocs(query(collection(db, "users", user.uid, "examResults"), orderBy("createdAt", "desc"), limit(20)));
-  return snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+  if (!auth?.currentUser) throw new Error("Sign in to see study progress.");
+  const data = await protectedApiRequest("/api/progress");
+  return Array.isArray(data.results) ? data.results : [];
 }
 async function deleteMyExamResult(resultId) {
   requireTrustedDevice();
-  const user = auth?.currentUser;
-  if (!user || !db) throw new Error("Sign in to manage study progress.");
-  await deleteDoc(doc(db, "users", user.uid, "examResults", resultId));
+  if (!auth?.currentUser) throw new Error("Sign in to manage study progress.");
+  await protectedApiRequest("/api/progress?resultId=" + encodeURIComponent(resultId), { method: "DELETE" });
   return true;
 }
-
 async function publishQuestionBank({ program, year, subject, topic, filename, questions }) {
-  const user = await verifyAdminForWrite();
+  await verifyAdminForWrite();
   if (!Array.isArray(questions) || questions.length < 1) throw new Error("The JSON file contains no questions to publish.");
-
-  const bankRef = doc(collection(db, "questionBanks"));
-  const bankId = bankRef.id;
-  const baseRecord = {
-    program: String(program),
-    year: Number(year),
-    subject: String(subject),
-    topic: String(topic),
-    filename: String(filename || "question-bank.json"),
-    questionCount: questions.length,
-    published: false,
-    createdBy: user.uid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
-  };
-
-  // Keep the bank hidden until every batch succeeds, so students never read a partial import.
-  await setDoc(bankRef, baseRecord);
+  const created = await protectedApiRequest("/api/question-banks", {
+    method: "POST",
+    body: {
+      action: "create-bank", program: String(program), year: Number(year),
+      subject: String(subject), topic: String(topic), filename: String(filename || "question-bank.json"),
+      questionCount: questions.length
+    }
+  });
   const batchSize = 400;
-  for (let start = 0; start < questions.length; start += batchSize) {
-    const batch = writeBatch(db);
-    const chunk = questions.slice(start, start + batchSize);
-    chunk.forEach((question, offset) => {
-      const order = start + offset;
-      const questionRef = doc(collection(db, "questionBanks", bankId, "questions"));
-      const row = {
-        question: String(question.question || ""),
-        options: Array.isArray(question.options) ? question.options.map(String) : [],
-        correct_option: Number(question.correct_option),
-        explanation: String(question.explanation || ""),
-        difficulty: String(question.difficulty || "Standard"),
-        topic: String(question.topic || topic),
-        order
-      };
-      if (question.source) row.source = String(question.source);
-      batch.set(questionRef, row);
-    });
-    await batch.commit();
+  try {
+    for (let start = 0; start < questions.length; start += batchSize) {
+      const batch = questions.slice(start, start + batchSize).map(question => ({
+        ...question, topic: String(question.topic || topic)
+      }));
+      await protectedApiRequest("/api/question-banks", {
+        method: "POST",
+        body: { action: "upload-questions", bankId: created.id, startOrder: start, questions: batch }
+      });
+    }
+    await protectedApiRequest("/api/question-banks", { method: "POST", body: { action: "publish", bankId: created.id } });
+  } catch (error) {
+    // Leave the draft unpublished. The admin can retry or delete the draft safely.
+    throw new Error((error?.message || "Question import failed.") + " The draft remains unpublished; delete it or retry after fixing the issue.");
   }
-
-  await setDoc(bankRef, { published: true, updatedAt: serverTimestamp() }, { merge: true });
   return {
-    id: bankId,
-    ...baseRecord,
-    createdAt: null,
-    updatedAt: null,
-    published: true
+    id: created.id, program: String(program), year: Number(year), subject: String(subject),
+    topic: String(topic), filename: String(filename || "question-bank.json"),
+    questionCount: questions.length, published: true, createdAt: null, updatedAt: null
   };
 }
 
@@ -588,38 +562,32 @@ async function updateAdminVisibility(user) {
   button.classList.add("hidden");
   button.setAttribute("aria-hidden", "true");
   document.documentElement.dataset.drmcqAdmin = "false";
-
-  if (!user || !db) {
-    setAdminStatus("Sign in to check administrator access.", "checking");
+  if (!user || !db || !deviceAccessAuthorized) {
+    setAdminStatus("Verify a registered device to check administrator access.", "checking");
     window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false } }));
     return;
   }
-
   setAdminStatus("Checking administrator access for this account…", "checking");
   try {
-    const snapshot = await getDoc(doc(db, "admins", user.uid));
-    const record = snapshot.exists() ? snapshot.data() : null;
-    const allowed = record?.role === "admin" && record?.active === true;
-
+    const status = await protectedApiRequest("/api/question-banks?action=admin-status");
+    const allowed = status.isAdmin === true;
     document.documentElement.dataset.drmcqAdmin = allowed ? "true" : "false";
     button.classList.toggle("hidden", !allowed);
     button.setAttribute("aria-hidden", allowed ? "false" : "true");
     button.title = allowed ? "Upload question bank (admin)" : "Admin access is not enabled for this account";
-
     if (allowed) {
       setAdminStatus("Administrator access is active for this account.", "active");
       window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: true } }));
     } else {
-      setAdminStatus("No active admin record matches this signed-in UID. The upload button stays locked. In Firestore, check admins/" + user.uid + " and its role=admin, active=true fields.", "inactive");
+      setAdminStatus("No active admin record matches this signed-in UID. Check role=admin and active=true for admins/" + user.uid + ".", "inactive");
       window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false } }));
     }
   } catch (error) {
     document.documentElement.dataset.drmcqAdmin = "false";
     button.classList.add("hidden");
     button.setAttribute("aria-hidden", "true");
-    setAdminStatus("Could not verify administrator access. Check Firestore rules and network access, then retry.", "inactive");
+    setAdminStatus(error?.message || "Could not verify administrator access. Check the server configuration.", "inactive");
     window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false } }));
-    // Avoid a noisy stack trace for an account-state check; the dialog presents the actionable status.
   }
 }
 
