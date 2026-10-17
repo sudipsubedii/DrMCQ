@@ -54,6 +54,7 @@ async function readJson(request) {
 export async function onRequestGet({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
   try {
     const params = new URLSearchParams({ pageSize: "20", orderBy: "createdAt desc" });
     const result = await firestoreFetch(env, `users/${encodeURIComponent(auth.user.uid)}/examResults?${params.toString()}`);
@@ -66,6 +67,7 @@ export async function onRequestGet({ request, env }) {
 export async function onRequestPost({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
   let body;
   try { body = await readJson(request); }
   catch (error) {
@@ -115,6 +117,7 @@ export async function onRequestPost({ request, env }) {
 export async function onRequestDelete({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
   const resultId = new URL(request.url).searchParams.get("resultId") || "";
   if (!/^[A-Za-z0-9_-]{1,160}$/.test(resultId)) return json({ error: "INVALID_RESULT_ID" }, 400);
   try {
