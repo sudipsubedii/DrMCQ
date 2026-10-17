@@ -17,7 +17,7 @@ export function json(data, status = 200) {
 function base64UrlBytes(bytes) {
   let binary = "";
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 function base64UrlText(value) {
@@ -81,7 +81,7 @@ export async function authorizeRegisteredRequest(request, env) {
   }
 
   const auth = request.headers.get("Authorization") || "";
-  const match = /^Bearer\\s+([A-Za-z0-9._~-]+)$/i.exec(auth);
+  const match = /^Bearer\s+([A-Za-z0-9._~-]+)$/i.exec(auth);
   if (!match) return { response: json({ error: "AUTH_REQUIRED", message: "Sign in to continue." }, 401) };
   if (!env.FIREBASE_API_KEY) {
     return { response: json({ error: "SERVER_CONFIGURATION_ERROR", message: "Firebase sign-in verification is not configured." }, 503) };
@@ -102,12 +102,12 @@ export async function authorizeRegisteredRequest(request, env) {
 }
 
 function firestoreBase64(value) {
-  return btoa(value).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(value).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
 export function firestoreDocumentsUrl(env, path = "") {
   const projectId = env.FIREBASE_PROJECT_ID || "drmcq-fe509";
-  const suffix = path ? "/" + path.replace(/^\\//, "") : "";
+  const suffix = path ? (path.startsWith(":") ? path : "/" + path.replace(/^\//, "")) : "";
   return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents${suffix}`;
 }
 
@@ -137,7 +137,7 @@ async function createServiceToken(env) {
   const unsigned = header + "." + claims;
 
   const pem = String(serviceAccount.private_key).replace(/\\n/g, "\n");
-  const encodedKey = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+  const encodedKey = pem.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
   let keyBytes;
   try {
     const binary = atob(encodedKey);
