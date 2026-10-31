@@ -493,7 +493,7 @@ async function saveExamResult(result) {
     correct: typeof item.correct === "boolean" ? item.correct : null
   })) : [];
   const record = {
-    program: String(result.program || "").slice(0, 10),
+    program: String(result.program || "").slice(0, 20),
     year: Number(result.year) || 0,
     subject: String(result.subject || "").slice(0, 120),
     totalQuestions: result.totalQuestions,
