@@ -82,7 +82,7 @@ export async function onRequestPost({ request, env }) {
   const result = body.result;
   if (!result || typeof result !== "object" || !Number.isInteger(result.totalQuestions) ||
       result.totalQuestions < 1 || result.totalQuestions > 100 ||
-      !["MBBS", "BDS"].includes(result.program) ||
+      !["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"].includes(result.program) ||
       !Array.isArray(result.answers) || result.answers.length > 100) {
     return json({ error: "INVALID_EXAM_RESULT", message: "The exam result data is invalid." }, 400);
   }
