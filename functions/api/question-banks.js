@@ -215,13 +215,13 @@ async function handlePost(request, env, user) {
 
   const now = new Date().toISOString();
   if (action === "create-bank") {
-    const program = String(body.program || "").slice(0, 10);
+    const program = String(body.program || "").slice(0, 20);
     const year = Number(body.year);
     const subject = String(body.subject || "").trim().slice(0, 120);
     const topic = String(body.topic || "").trim().slice(0, 160);
     const filename = String(body.filename || "question-bank.json").slice(0, 200);
     const questionCount = Number(body.questionCount);
-    if (!["MBBS", "BDS"].includes(program) || !Number.isInteger(year) || year < 1 || year > 20 ||
+    if (!["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"].includes(program) || !Number.isInteger(year) || year < 1 || year > 20 ||
       !subject || !topic || !Number.isInteger(questionCount) || questionCount < 1 || questionCount > 100000) {
       return json({ error: "INVALID_BANK_METADATA", message: "Check the programme, year, subject, topic, and question count." }, 400);
     }
