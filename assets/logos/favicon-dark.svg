@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Graduation cap">
+  <g fill="none" stroke="#ffffff" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 28.5 32 13 60 28.5 32 44Z"/>
+    <path d="M9 29 32 16.3 55 29"/>
+    <path d="M17 30.5C18.5 20.5 45.5 20.5 47 30.5L49 44Q32 38 15 44Z"/>
+    <path d="M13.3 24.7 15 35.5C12.7 37.3 11.9 40.5 13.7 43.1 15.5 45.7 18.8 45.9 20.5 43.2 22.2 40.6 20.9 37.4 18.2 35.4L16.4 24"/>
+    <path d="M16.5 44.1Q15 49.5 16.7 57.5L18.5 60 20.2 57.5 22 59 23.1 56.2 25 57.5 23.3 47.1"/>
+  </g>
+</svg>
