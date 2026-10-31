@@ -8,6 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./assets/logos/favicon.svg">
+  <link rel="shortcut icon" href="./assets/logos/favicon.svg">
   <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise AI explanations on DrMCQ.">
   <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MCQ practice for MBBS, BDS, Nursing, Laboratory Medicine, and Physiotherapy."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
   <title>DrMCQ — Learn. Practice. Excel.</title>
@@ -365,6 +367,10 @@ body.dark .study-greeting{background:var(--surface)}
 #startExamBtn:disabled{opacity:.5;cursor:not-allowed;transform:none}
 @media(max-width:480px){#examSetupDialog{max-height:90dvh}.exam-topic-picker{padding:10px}.exam-topic-options{max-height:150px}.exam-topic-option{grid-template-columns:15px minmax(0,1fr) auto;gap:7px;padding:8px 7px}}
 
+
+/* Uploaded programme marks */
+.programme-icon .programme-logo{display:block;width:82%;height:82%;object-fit:contain;flex:0 0 auto}
+.programme-icon{overflow:hidden}
 </style>
 </head>
 <body>
@@ -404,11 +410,11 @@ body.dark .study-greeting{background:var(--surface)}
         <p class="hero-copy">A calmer way to revise health sciences.<br class="desktop-only"> Choose your programme and start practising.</p>
         
         <div class="programme-grid" aria-label="Choose your programme">
-          <button class="programme-card" data-program="MBBS"><span class="programme-icon">✚</span><span class="programme-title">MBBS</span><span class="programme-desc">Medicine &amp; surgery</span><span class="card-arrow">↗</span></button>
-          <button class="programme-card" data-program="BDS"><span class="programme-icon tooth">✧</span><span class="programme-title">BDS</span><span class="programme-desc">Dental sciences</span><span class="card-arrow">↗</span></button>
-          <button class="programme-card" data-program="BSC_NURSING"><span class="programme-icon">✚</span><span class="programme-title">B.Sc. Nursing</span><span class="programme-desc">Nursing &amp; patient care</span><span class="card-arrow">↗</span></button>
-          <button class="programme-card" data-program="BMLT"><span class="programme-icon">⌕</span><span class="programme-title">BMLT</span><span class="programme-desc">Laboratory medicine</span><span class="card-arrow">↗</span></button>
-          <button class="programme-card" data-program="BPT"><span class="programme-icon">⌁</span><span class="programme-title">BPT</span><span class="programme-desc">Physiotherapy &amp; rehabilitation</span><span class="card-arrow">↗</span></button>
+          <button class="programme-card" data-program="MBBS"><span class="programme-icon"><img class="programme-logo" src="./assets/logos/mbbs.svg" alt=""></span><span class="programme-title">MBBS</span><span class="programme-desc">Medicine &amp; surgery</span><span class="card-arrow">↗</span></button>
+          <button class="programme-card" data-program="BDS"><span class="programme-icon"><img class="programme-logo" src="./assets/logos/bds.svg" alt=""></span><span class="programme-title">BDS</span><span class="programme-desc">Dental sciences</span><span class="card-arrow">↗</span></button>
+          <button class="programme-card" data-program="BSC_NURSING"><span class="programme-icon"><img class="programme-logo" src="./assets/logos/nursing.svg" alt=""></span><span class="programme-title">B.Sc. Nursing</span><span class="programme-desc">Nursing &amp; patient care</span><span class="card-arrow">↗</span></button>
+          <button class="programme-card" data-program="BMLT"><span class="programme-icon"><img class="programme-logo" src="./assets/logos/bmlt.svg" alt=""></span><span class="programme-title">BMLT</span><span class="programme-desc">Laboratory medicine</span><span class="card-arrow">↗</span></button>
+          <button class="programme-card" data-program="BPT"><span class="programme-icon"><img class="programme-logo" src="./assets/logos/bpt.svg" alt=""></span><span class="programme-title">BPT</span><span class="programme-desc">Physiotherapy &amp; rehabilitation</span><span class="card-arrow">↗</span></button>
         </div>
         <div class="hero-foot"><span>✦ Built for focused revision</span><span>Responsive on every screen</span></div>
       </section>
