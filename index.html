@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" type="image/svg+xml" href="./assets/logos/favicon.svg">
-  <link rel="shortcut icon" href="./assets/logos/favicon.svg">
+  <link id="themeFavicon" rel="icon" type="image/svg+xml" href="./assets/logos/favicon.svg?v=2">
+  <link id="themeFaviconShortcut" rel="shortcut icon" href="./assets/logos/favicon.svg?v=2">
   <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise AI explanations on DrMCQ.">
   <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MCQ practice for MBBS, BDS, Nursing, Laboratory Medicine, and Physiotherapy."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
   <title>DrMCQ — Learn. Practice. Excel.</title>
@@ -385,6 +385,46 @@ body.dark .programme-icon .programme-logo{filter:brightness(0) invert(1)}
 @media(max-width:760px){.brand-logo{width:48px;height:54px}.footer-brand-logo{width:66px}.site-footer{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}}
 @media(max-width:480px){.brand-logo{width:42px;height:48px}.brand{gap:7px}.brand-tagline{font-size:9px}.footer-brand-logo{width:58px}.site-footer{grid-template-columns:1fr 1fr;gap:20px 14px}.footer-social{grid-column:1/-1}}
 
+
+/* Header and footer brand sizing: keep the lockup equally prominent. */
+.brand-logo,.footer-brand-logo{display:block;width:clamp(58px,6vw,76px);height:auto;object-fit:contain;flex:0 0 auto}
+.brand{flex:0 0 auto;min-width:0;gap:8px}
+.brand-tagline{display:none!important}
+.topbar{height:auto;min-height:94px;padding:5px 0;gap:10px;flex-wrap:nowrap;min-width:0}
+.top-actions{flex:0 0 auto;flex-wrap:nowrap;white-space:nowrap;gap:8px}
+.top-actions .button{white-space:nowrap;flex:0 0 auto}
+.footer-brand-logo{max-width:100%}
+/* One WhatsApp icon opens a compact chooser for both contact numbers. */
+.whatsapp-picker{position:relative;flex:0 0 auto}
+.whatsapp-picker>summary{list-style:none;display:grid;place-items:center;width:37px;height:37px;border:1px solid var(--line);border-radius:12px;color:var(--text);background:var(--surface);cursor:pointer;transition:.16s}
+.whatsapp-picker>summary::-webkit-details-marker{display:none}
+.whatsapp-picker>summary:hover,.whatsapp-picker[open]>summary{border-color:var(--green);color:var(--green-dark)}
+.whatsapp-picker>summary svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.whatsapp-options{position:absolute;right:0;bottom:calc(100% + 9px);z-index:50;display:grid;gap:2px;min-width:190px;padding:7px;background:var(--surface);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow)}
+.whatsapp-options a{display:block;padding:10px 11px;border-radius:8px;color:var(--text);font-size:12px;text-decoration:none;white-space:nowrap}
+.whatsapp-options a:hover{background:var(--green-pale);color:var(--green-dark)}
+@media(max-width:760px){
+ .topbar{min-height:82px;padding:4px 0;gap:8px}
+ .brand-logo,.footer-brand-logo{width:66px}
+ .top-actions{gap:7px}
+}
+@media(max-width:480px){
+ .topbar{min-height:74px;gap:6px}
+ .brand-logo,.footer-brand-logo{width:58px}
+ .top-actions{gap:6px}
+ .icon-btn{width:36px;height:36px;flex:0 0 36px}
+ .top-actions .button{padding:9px 9px;font-size:10px;gap:5px}
+ .top-actions .button .ui-icon{width:15px;height:15px}
+ .whatsapp-picker>summary{width:37px;height:37px}
+}
+@media(max-width:360px){
+ .app-shell{padding-left:10px;padding-right:10px}
+ .brand-logo,.footer-brand-logo{width:52px}
+ .top-actions{gap:5px}
+ .top-actions .button{padding:8px 7px;font-size:9px}
+ #adminBtn span{display:none}
+}
+
 </style>
 </head>
 <body>
@@ -404,7 +444,6 @@ body.dark .programme-icon .programme-logo{filter:brightness(0) invert(1)}
     <header class="topbar">
       <button class="brand" id="homeBtn" aria-label="DrMCQ home">
         <img id="brandLogo" class="brand-logo" src="./assets/logos/drmcq-light.svg" data-dark-src="./assets/logos/drmcq-dark.svg" alt="DrMCQ">
-        <span class="brand-tagline">Learn. Practice. Excel.</span>
       </button>
       <div class="top-actions">
         <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode" title="Toggle appearance"><span id="themeIcon" aria-hidden="true">☾</span></button>
@@ -470,8 +509,16 @@ body.dark .programme-icon .programme-logo{filter:brightness(0) invert(1)}
       <div class="footer-social"><strong>Connect</strong><div class="social-links">
         <a href="https://www.facebook.com/profile.php?id=61596077401330" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8h3V4h-3c-3 0-5 2-5 5v2H6v4h3v5h4v-5h3l1-4h-4V9c0-.7.3-1 1-1Z"/></svg></a>
         <a href="https://www.instagram.com/drmcq.nepal?exln=cDU5NWU5enVmZDBr" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor" stroke="none"/></svg></a>
-        <a href="https://wa.me/9779740261041" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp +977 9740261041" title="WhatsApp +977 9740261041"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-4.6a8.5 8.5 0 1 1 16.3-3.9Z"/><path d="M8.8 8.1c.4-.5.8-.4 1.1-.1l1 1.7c.2.3.1.6-.2.9l-.5.5c.6 1.1 1.4 1.9 2.6 2.5l.5-.6c.2-.3.5-.3.8-.2l1.7.8c.4.2.4.6.2 1-.3.6-.9.9-1.6.9-2.6-.2-5.9-3.1-6.3-5.8-.1-.6.1-1.2.7-1.6Z"/></svg></a>
-        <a href="https://wa.me/9779745997040" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp +977 9745997040" title="WhatsApp +977 9745997040"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-4.6a8.5 8.5 0 1 1 16.3-3.9Z"/><path d="M8.8 8.1c.4-.5.8-.4 1.1-.1l1 1.7c.2.3.1.6-.2.9l-.5.5c.6 1.1 1.4 1.9 2.6 2.5l.5-.6c.2-.3.5-.3.8-.2l1.7.8c.4.2.4.6.2 1-.3.6-.9.9-1.6.9-2.6-.2-5.9-3.1-6.3-5.8-.1-.6.1-1.2.7-1.6Z"/></svg></a>
+        <details class="whatsapp-picker">
+          <summary aria-label="Choose a WhatsApp contact" title="WhatsApp contacts">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.4L3 20l1.2-4.6a8.5 8.5 0 1 1 16.3-3.9Z"/><path d="M8.8 8.1c.4-.5.8-.4 1.1-.1l1 1.7c.2.3.1.6-.2.9l-.5.5c.6 1.1 1.4 1.9 2.6 2.5l.5-.6c.2-.3.5-.3.8-.2l1.7.8c.4.2.4.6.2 1-.3.6-.9.9-1.6.9-2.6-.2-5.9-3.1-6.3-5.8-.1-.6.1-1.2.7-1.6Z"/></svg>
+          </summary>
+          <div class="whatsapp-options" aria-label="WhatsApp phone numbers">
+            <a href="https://wa.me/9779740261041" target="_blank" rel="noopener noreferrer">+977 9740261041</a>
+            <a href="https://wa.me/9779745997040" target="_blank" rel="noopener noreferrer">+977 9745997040</a>
+          </div>
+        </details>
+
       </div></div>
       <div class="footer-bottom"><span>© <span id="yearNow"></span> DrMCQ. All rights reserved.</span><span>For educational use; not a substitute for professional medical advice.</span><button type="button" id="footerShareBtn">Share DrMCQ ↗</button></div>
     </footer>
@@ -2480,6 +2527,8 @@ function updateThemeLogoAndIcon(){
   :'<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13A8.5 8.5 0 0 1 11 3.1 8.5 8.5 0 1 0 20.9 13Z"/></svg>';
  const logo=$("#brandLogo");
  if(logo&&logo.dataset.darkSrc){logo.dataset.lightSrc ||= logo.src;logo.src=dark?logo.dataset.darkSrc:logo.dataset.lightSrc;}
+ const faviconPath=dark?"./assets/logos/favicon-dark.svg?v=2":"./assets/logos/favicon.svg?v=2";
+ ["themeFavicon","themeFaviconShortcut"].forEach(id=>{const link=document.getElementById(id);if(link)link.href=faviconPath;});
 }
 function updateStats(){
  let subjects=0,topics=0;
