@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="./manifest.webmanifest">
-  <meta name="description" content="Practice medical and dental MCQs, prepare with timed exams, and review answers with concise AI explanations on DrMCQ.">
-  <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MBBS and BDS MCQ practice, timed exams, and answer review."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
+  <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise AI explanations on DrMCQ.">
+  <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MCQ practice for MBBS, BDS, Nursing, Laboratory Medicine, and Physiotherapy."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
   <title>DrMCQ — Learn. Practice. Excel.</title>
   <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
@@ -329,6 +329,21 @@ body.dark .study-greeting{background:var(--surface)}
 .device-management-message{font-size:11px;line-height:1.5;color:var(--green-dark);margin:0;overflow-wrap:anywhere}
 .device-management-message.error{color:#b42318}
 @media(max-width:420px){.registered-device-row{grid-template-columns:1fr}.registered-device-row .button{width:100%}.device-management-head{align-items:flex-start}}
+
+/* Five-programme home rail: keep full-size cards and scroll within this column. */
+@media(min-width:1000px){
+ .hero>.programme-grid{grid-template-columns:minmax(0,1fr)!important;max-height:408px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--green) var(--surface-2);padding:3px 9px 3px 3px}
+ .hero>.programme-grid .programme-card{min-height:116px;flex:0 0 auto}
+}
+@media(max-width:999px){
+ .hero>.programme-grid{grid-template-columns:minmax(0,1fr)!important;max-height:322px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--green) var(--surface-2);padding:3px 8px 3px 3px}
+ .hero>.programme-grid .programme-card{min-height:94px;flex:0 0 auto}
+}
+.programme-grid::-webkit-scrollbar{width:7px}
+.programme-grid::-webkit-scrollbar-track{background:var(--surface-2);border-radius:8px}
+.programme-grid::-webkit-scrollbar-thumb{background:var(--green);border-radius:8px}
+@media(max-width:480px){.hero>.programme-grid{grid-template-columns:minmax(0,1fr)!important;max-height:300px}.hero>.programme-grid .programme-card{min-height:88px}}
+
 </style>
 </head>
 <body>
@@ -365,17 +380,14 @@ body.dark .study-greeting{background:var(--surface)}
         
         <div class="eyebrow"><span class="pulse-dot"></span> YOUR STUDY SPACE</div>
         <h1>Welcome to <span class="hero-dr">Dr</span><span class="hero-mcq">MCQ</span></h1>
-        <p class="hero-copy">A calmer way to revise medicine and dentistry.<br class="desktop-only"> Choose your programme and start practising.</p>
+        <p class="hero-copy">A calmer way to revise health sciences.<br class="desktop-only"> Choose your programme and start practising.</p>
         
-        <div class="programme-grid">
-          <button class="programme-card" data-program="MBBS">
-            <span class="programme-icon">✚</span><span class="programme-title">MBBS</span>
-            <span class="programme-desc">Medicine & surgery</span><span class="card-arrow">↗</span>
-          </button>
-          <button class="programme-card" data-program="BDS">
-            <span class="programme-icon tooth">✧</span><span class="programme-title">BDS</span>
-            <span class="programme-desc">Dental sciences</span><span class="card-arrow">↗</span>
-          </button>
+        <div class="programme-grid" aria-label="Choose your programme">
+          <button class="programme-card" data-program="MBBS"><span class="programme-icon">✚</span><span class="programme-title">MBBS</span><span class="programme-desc">Medicine &amp; surgery</span><span class="card-arrow">↗</span></button>
+          <button class="programme-card" data-program="BDS"><span class="programme-icon tooth">✧</span><span class="programme-title">BDS</span><span class="programme-desc">Dental sciences</span><span class="card-arrow">↗</span></button>
+          <button class="programme-card" data-program="BSC_NURSING"><span class="programme-icon">✚</span><span class="programme-title">B.Sc. Nursing</span><span class="programme-desc">Nursing &amp; patient care</span><span class="card-arrow">↗</span></button>
+          <button class="programme-card" data-program="BMLT"><span class="programme-icon">⌕</span><span class="programme-title">BMLT</span><span class="programme-desc">Laboratory medicine</span><span class="card-arrow">↗</span></button>
+          <button class="programme-card" data-program="BPT"><span class="programme-icon">⌁</span><span class="programme-title">BPT</span><span class="programme-desc">Physiotherapy &amp; rehabilitation</span><span class="card-arrow">↗</span></button>
         </div>
         <div class="hero-foot"><span>✦ Built for focused revision</span><span>Responsive on every screen</span></div>
       </section>
@@ -411,7 +423,7 @@ body.dark .study-greeting{background:var(--surface)}
       </section>
     </main>
     <footer class="site-footer">
-      <div class="footer-brand"><strong>Dr<span>MCQ</span></strong><small>Learn. Practice. Excel.</small><p>Focused MCQ practice for medical and dental students.</p></div>
+      <div class="footer-brand"><strong>Dr<span>MCQ</span></strong><small>Learn. Practice. Excel.</small><p>Focused MCQ practice for health-science students.</p></div>
       <div class="footer-links"><strong>Explore</strong><a href="#hero" id="footerHomeLink">Home</a><button type="button" id="curriculumNoteBtn">Curriculum notes</button></div>
       <div class="footer-links"><strong>Information</strong><a href="#hero" id="footerAboutLink">About DrMCQ</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a></div>
       <div class="footer-social"><strong>Connect</strong><div class="social-links">
@@ -428,7 +440,7 @@ body.dark .study-greeting{background:var(--surface)}
     <div class="modal-body">
       <div class="notice"><strong>Firebase question-bank publishing</strong><p>Published JSON questions are saved to Firestore and can appear for other signed-in students. Each file is checked first; it only appears after every question uploads successfully.</p></div>
       <div class="form-grid">
-        <label>Programme<select id="uploadProgram"><option>MBBS</option><option>BDS</option></select></label>
+        <label>Programme<select id="uploadProgram"><option value="MBBS">MBBS</option><option value="BDS">BDS</option><option value="BSC_NURSING">B.Sc. Nursing</option><option value="BMLT">BMLT / B.Sc. Laboratory Medicine</option><option value="BPT">BPT</option></select></label>
         <label>Year<select id="uploadYear"><option value="1">Year 1</option><option value="2">Year 2</option><option value="3">Year 3</option><option value="4">Year 4</option><option value="5">Year 5</option></select></label>
         <label class="full">Subject<select id="uploadSubject"></select></label>
         <label class="full">Topic<input id="uploadTopic" placeholder="e.g. Cardiovascular Physiology" required></label>
@@ -1369,6 +1381,694 @@ body.dark .study-greeting{background:var(--surface)}
         "School Dental Health"
       ]
     }
+  },
+  "BSC_NURSING": {
+    "1": {
+      "Integrated Health Science": [
+        "Human cells and tissues",
+        "Basic anatomy and organ systems",
+        "Basic human physiology",
+        "Biochemistry and metabolism",
+        "Introduction to microbiology",
+        "Introduction to pathology and pharmacology"
+      ],
+      "Fundamentals of Nursing": [
+        "Nursing as a profession",
+        "Nursing process and patient assessment",
+        "Vital signs and documentation",
+        "Infection prevention and aseptic techniques",
+        "Personal hygiene and comfort",
+        "Medication administration",
+        "Basic nursing procedures and safety"
+      ],
+      "Community Health Nursing I": [
+        "Concepts of health and disease",
+        "Primary health care",
+        "Community assessment",
+        "Epidemiology basics",
+        "Health promotion and education",
+        "Environmental sanitation",
+        "Maternal and child health services"
+      ],
+      "Nutrition": [
+        "Nutrients and their functions",
+        "Balanced diet and dietary guidelines",
+        "Nutritional assessment",
+        "Nutrition through the life cycle",
+        "Malnutrition and deficiency disorders",
+        "Therapeutic diets"
+      ],
+      "Applied Computer Technology": [
+        "Computer fundamentals",
+        "Word processing and spreadsheets",
+        "Presentation software",
+        "Internet and information searching",
+        "Electronic health records",
+        "Digital privacy and data security"
+      ]
+    },
+    "2": {
+      "Prenatal Care": [
+        "Maternal adaptations to pregnancy",
+        "Antenatal history and examination",
+        "Antenatal visits and screening",
+        "Fetal growth and wellbeing",
+        "High-risk pregnancy identification",
+        "Antenatal counselling and birth preparedness"
+      ],
+      "Natal Care": [
+        "Onset and stages of labour",
+        "Assessment of labour progress",
+        "Maternal and fetal monitoring",
+        "Normal vaginal birth",
+        "Pain relief during labour",
+        "Obstetric emergencies and referral"
+      ],
+      "Postnatal Care": [
+        "Physiological changes after birth",
+        "Postpartum maternal assessment",
+        "Newborn assessment and immediate care",
+        "Breastfeeding and lactation support",
+        "Postpartum complications",
+        "Postnatal counselling and family planning"
+      ],
+      "Community Health Nursing II": [
+        "Community diagnosis and planning",
+        "Family health nursing",
+        "School health services",
+        "Occupational health",
+        "Communicable disease prevention and control",
+        "Disaster preparedness and community response"
+      ],
+      "Child Health Nursing": [
+        "Growth and development",
+        "Paediatric history and assessment",
+        "Newborn and neonatal care",
+        "Childhood nutrition and immunisation",
+        "Common childhood illnesses",
+        "Paediatric emergencies and family-centred care"
+      ],
+      "Professional Trends and Issues": [
+        "Professional roles and scope of practice",
+        "Nursing ethics and legal responsibilities",
+        "Professional regulation and standards",
+        "Evidence-based nursing practice",
+        "Professional development and accountability"
+      ],
+      "Behavioural Science": [
+        "Human growth and development",
+        "Learning, motivation and personality",
+        "Psychological responses to illness",
+        "Communication and interpersonal relationships",
+        "Family, culture and society",
+        "Stress, coping and adaptation"
+      ]
+    },
+    "3": {
+      "Medical/Surgical Nursing I": [
+        "Preoperative and postoperative nursing",
+        "Fluid, electrolyte and acid–base balance",
+        "Cardiovascular disorders",
+        "Respiratory disorders",
+        "Gastrointestinal and hepatobiliary disorders",
+        "Renal and urinary disorders",
+        "Endocrine disorders"
+      ],
+      "Medical/Surgical Nursing II": [
+        "Neurological disorders",
+        "Musculoskeletal disorders",
+        "Haematological disorders",
+        "Cancer and oncology nursing",
+        "Infectious diseases",
+        "Burns and wound management",
+        "Emergency and critical care nursing"
+      ],
+      "Educational Science": [
+        "Principles and theories of learning",
+        "Curriculum development",
+        "Lesson planning and learning objectives",
+        "Teaching methods and instructional media",
+        "Assessment and evaluation",
+        "Clinical teaching and supervision"
+      ],
+      "Mental Health": [
+        "Mental health assessment",
+        "Common psychiatric disorders",
+        "Therapeutic communication",
+        "Psychopharmacology basics",
+        "Psychiatric nursing interventions",
+        "Crisis intervention and community mental health"
+      ],
+      "Nursing Concepts and Theories": [
+        "Nursing metaparadigm",
+        "Conceptual frameworks in nursing",
+        "Major nursing theories",
+        "Nursing process and clinical reasoning",
+        "Application of nursing theories to practice"
+      ]
+    },
+    "4": {
+      "Leadership and Management": [
+        "Leadership theories and styles",
+        "Management principles and planning",
+        "Staffing, delegation and supervision",
+        "Ward and health-service management",
+        "Quality assurance and patient safety",
+        "Conflict management and team communication"
+      ],
+      "Nursing Research and Statistics": [
+        "Research problem and literature review",
+        "Quantitative and qualitative designs",
+        "Sampling and data collection",
+        "Descriptive and inferential statistics",
+        "Research ethics",
+        "Data interpretation and evidence-based practice"
+      ],
+      "Health Economics": [
+        "Health systems and financing",
+        "Health-care costs and budgeting",
+        "Health insurance",
+        "Economic evaluation in health care",
+        "Resource allocation and priority setting"
+      ],
+      "Specialty Course": [
+        "Critical care nursing",
+        "Oncology nursing",
+        "Specialty assessment and monitoring",
+        "Management of complex patient needs",
+        "Patient safety and interprofessional care"
+      ]
+    }
+  },
+  "BMLT": {
+    "1": {
+      "Anatomy": [
+        "Introduction to human anatomy",
+        "Cells and basic tissues",
+        "Musculoskeletal system",
+        "Thorax and cardiovascular organs",
+        "Abdomen and digestive organs",
+        "Head, neck and nervous system"
+      ],
+      "Biochemistry": [
+        "Biomolecules and cellular chemistry",
+        "Enzymes and coenzymes",
+        "Carbohydrate metabolism",
+        "Lipid metabolism",
+        "Protein and amino-acid metabolism",
+        "Vitamins, minerals and nutrition"
+      ],
+      "Microbiology": [
+        "Introduction to microbiology",
+        "Microbial structure and classification",
+        "Bacterial morphology and growth",
+        "Sterilisation and disinfection",
+        "Introduction to virology, mycology and parasitology",
+        "Basic immunology"
+      ],
+      "Pathology": [
+        "Cell injury and adaptation",
+        "Inflammation and repair",
+        "Haemodynamic disorders",
+        "Immunopathology",
+        "Neoplasia",
+        "Basic systemic pathology"
+      ],
+      "Pharmacology": [
+        "General principles of pharmacology",
+        "Drug absorption and distribution",
+        "Drug metabolism and excretion",
+        "Autonomic nervous system drugs",
+        "Antimicrobial agents",
+        "Adverse drug reactions"
+      ],
+      "Physiology": [
+        "Cell physiology and homeostasis",
+        "Blood and body fluids",
+        "Nerve and muscle physiology",
+        "Cardiovascular physiology",
+        "Respiratory physiology",
+        "Renal and gastrointestinal physiology"
+      ],
+      "Laboratory Practical": [
+        "Laboratory safety and good laboratory practice",
+        "Microscope handling",
+        "Glassware and laboratory equipment",
+        "Specimen collection and labelling",
+        "Basic measurements and solution preparation",
+        "Record keeping and quality practices"
+      ]
+    },
+    "2": {
+      "Anatomy II": [
+        "Regional anatomy and organ systems",
+        "Endocrine and reproductive organs",
+        "Urinary system",
+        "Lymphatic and immune organs",
+        "Nervous system organisation",
+        "Applied anatomy for laboratory medicine"
+      ],
+      "Biochemistry II": [
+        "Clinical enzymology",
+        "Liver function and renal function tests",
+        "Carbohydrate and lipid disorders",
+        "Protein studies",
+        "Electrolytes and acid–base balance",
+        "Quality control in clinical biochemistry"
+      ],
+      "Microbiology II": [
+        "Diagnostic bacteriology principles",
+        "Culture media and inoculation",
+        "Bacterial identification",
+        "Antimicrobial susceptibility testing",
+        "Medical mycology",
+        "Medical parasitology and virology"
+      ],
+      "Pathology II": [
+        "Red-cell and white-cell disorders",
+        "Haemostasis and thrombosis",
+        "Systemic pathology",
+        "Neoplasia and tumour pathology",
+        "Infectious and immune-mediated pathology",
+        "Diagnostic specimen interpretation"
+      ],
+      "Pharmacology II": [
+        "Antibiotics and antimicrobial drugs",
+        "Antiviral and antifungal drugs",
+        "Antiparasitic drugs",
+        "Chemotherapy principles",
+        "Drugs affecting blood and coagulation",
+        "Toxicology and drug monitoring"
+      ],
+      "Physiology II": [
+        "Endocrine and reproductive physiology",
+        "Advanced renal physiology",
+        "Gastrointestinal and hepatobiliary physiology",
+        "Central nervous system physiology",
+        "Special senses",
+        "Clinical physiology and interpretation"
+      ],
+      "Introduction to Laboratory Medicine": [
+        "Role and scope of laboratory medicine",
+        "Laboratory organisation and workflow",
+        "Pre-analytical, analytical and post-analytical phases",
+        "Specimen types and rejection criteria",
+        "Laboratory ethics and professional conduct",
+        "Basic laboratory quality assurance"
+      ],
+      "Laboratory Practical II": [
+        "Haematology and basic cell counts",
+        "Routine clinical biochemistry procedures",
+        "Basic bacteriological methods",
+        "Histology and cytology techniques",
+        "Urine and body-fluid examination",
+        "Internal quality control"
+      ]
+    },
+    "3": {
+      "Clinical Biochemistry I": [
+        "Specimen handling and pre-analytical variables",
+        "Glucose and diabetes investigations",
+        "Renal function tests",
+        "Liver function tests",
+        "Lipid profile and cardiovascular risk",
+        "Clinical enzymes and cardiac markers",
+        "Electrolytes and acid–base disorders"
+      ],
+      "Clinical Microbiology I (Bacteriology)": [
+        "Clinical specimen processing",
+        "Culture and bacterial isolation",
+        "Identification of clinically important bacteria",
+        "Antimicrobial susceptibility testing",
+        "Bacterial infections by body system",
+        "Laboratory diagnosis and reporting"
+      ],
+      "Hematology I": [
+        "Haemoglobin and red-cell indices",
+        "Anaemia classification and investigation",
+        "White-cell disorders",
+        "Platelet count and morphology",
+        "Peripheral blood film examination",
+        "Basic coagulation testing"
+      ],
+      "Histology and Cytology I": [
+        "Tissue fixation and processing",
+        "Embedding and microtomy",
+        "Routine and special staining",
+        "Histopathology slide preparation",
+        "Cytology specimen preparation",
+        "Microscopic identification of normal tissues"
+      ],
+      "Preventive Medicine and First Aid": [
+        "Levels of disease prevention",
+        "Epidemiology and screening",
+        "Community health and sanitation",
+        "Occupational and environmental health",
+        "First aid and basic life support",
+        "Infection prevention in health facilities"
+      ],
+      "Human Genetics and Molecular Biology": [
+        "Human chromosomes and karyotype",
+        "Mendelian and non-Mendelian inheritance",
+        "DNA and RNA structure",
+        "Gene expression and regulation",
+        "PCR and molecular diagnostic principles",
+        "Genetic disorders and counselling basics"
+      ],
+      "Forensic Medicine and Toxicology": [
+        "Medical jurisprudence and ethics",
+        "Identification and preservation of forensic specimens",
+        "Common poisons and toxic agents",
+        "Principles of toxicological analysis",
+        "Medico-legal documentation",
+        "Chain of custody"
+      ],
+      "Clinical Laboratory Practicum I": [
+        "Routine clinical laboratory workflow",
+        "Specimen reception and processing",
+        "Quality control and documentation",
+        "Result validation and reporting",
+        "Laboratory safety and waste management"
+      ]
+    },
+    "4": {
+      "Analytical Techniques and Automation": [
+        "Spectrophotometry and photometry",
+        "Chromatography and electrophoresis",
+        "Immunoassay techniques",
+        "Molecular diagnostic platforms",
+        "Automated analysers and instrumentation",
+        "Calibration, maintenance and troubleshooting"
+      ],
+      "Clinical Microbiology III (Immunology)": [
+        "Innate and adaptive immunity",
+        "Antigen–antibody reactions",
+        "Serological diagnostic methods",
+        "Autoimmune and immunodeficiency disorders",
+        "Hypersensitivity and allergy testing",
+        "Immunological quality control"
+      ],
+      "Laboratory Medicine and Clinical Interpretation": [
+        "Interpretation of laboratory profiles",
+        "Correlation of results with clinical conditions",
+        "Reference intervals and biological variation",
+        "Critical values and reporting",
+        "Diagnostic algorithms and case interpretation"
+      ],
+      "Total Laboratory Management": [
+        "Laboratory organisation and staffing",
+        "Quality management systems",
+        "Internal and external quality assessment",
+        "Laboratory accreditation and standards",
+        "Biosafety and risk management",
+        "Inventory, budgeting and information systems"
+      ],
+      "Transfusion Medicine and Blood Banking": [
+        "ABO and Rh blood groups",
+        "Blood grouping and compatibility testing",
+        "Crossmatching and antibody screening",
+        "Blood component preparation and storage",
+        "Transfusion-transmitted infections",
+        "Transfusion reactions and haemovigilance"
+      ],
+      "Biostatistics and Research Methodology": [
+        "Research questions and protocol development",
+        "Study designs and sampling",
+        "Descriptive statistics",
+        "Inferential tests and confidence intervals",
+        "Data management and interpretation",
+        "Research ethics and scientific writing"
+      ],
+      "Clinical Laboratory Practicum II": [
+        "Advanced rotation in clinical biochemistry",
+        "Advanced rotation in haematology",
+        "Microbiology and immunology rotation",
+        "Histopathology and cytology rotation",
+        "Blood bank rotation",
+        "Quality assurance and result authorisation"
+      ],
+      "Research Project Work": [
+        "Literature review and proposal",
+        "Research design and data collection",
+        "Data analysis and interpretation",
+        "Dissertation or project writing",
+        "Scientific presentation and defence"
+      ],
+      "Internship": [
+        "Supervised clinical laboratory rotations",
+        "Independent routine testing under supervision",
+        "Quality assurance and safety practice",
+        "Laboratory documentation and reporting",
+        "Professional conduct and competency assessment"
+      ]
+    }
+  },
+  "BPT": {
+    "1": {
+      "Paper I: Basic Concepts, Genetics, Integumentary and Autonomic Nervous System": [
+        "Cell structure and basic tissues",
+        "Genetics and inheritance",
+        "Skin and its appendages",
+        "Autonomic nervous system anatomy",
+        "Autonomic physiology and pharmacological principles",
+        "Basic medical terminology"
+      ],
+      "Paper II: Musculoskeletal System (Upper and Lower Limb)": [
+        "Bones, joints and applied anatomy",
+        "Muscles and actions of upper limb",
+        "Muscles and actions of lower limb",
+        "Peripheral nerves and dermatomes",
+        "Biomechanics of upper and lower limbs",
+        "Common musculoskeletal conditions"
+      ],
+      "Professional Physiotherapy Practice": [
+        "Role and scope of physiotherapy",
+        "Professional ethics and conduct",
+        "Patient communication and consent",
+        "Clinical history and examination",
+        "Documentation and clinical reasoning",
+        "Patient safety and infection control"
+      ],
+      "Behavioural and Social Sciences": [
+        "Principles of psychology",
+        "Human behaviour and development",
+        "Sociology and social determinants of health",
+        "Communication and counselling",
+        "Disability, culture and society",
+        "Stress and coping"
+      ],
+      "Paper III: Haemopoietic, Cardiovascular and Respiratory Systems": [
+        "Blood and lymphatic system",
+        "Cardiac anatomy and physiology",
+        "Haemodynamics and circulation",
+        "Respiratory anatomy and mechanics",
+        "Gas exchange and transport",
+        "Common cardiovascular and respiratory disorders"
+      ],
+      "Physiotherapy Theory and Practice I – Upper Limb": [
+        "Upper-limb assessment",
+        "Range of motion and muscle testing",
+        "Common upper-limb injuries",
+        "Therapeutic exercise principles",
+        "Functional rehabilitation of upper limb",
+        "Basic electrotherapy applications"
+      ]
+    },
+    "2": {
+      "Evidence-Based Physiotherapy Practice": [
+        "Clinical questions and PICO",
+        "Finding and appraising research evidence",
+        "Study designs and levels of evidence",
+        "Outcome measures and clinical guidelines",
+        "Applying evidence to patient care"
+      ],
+      "Paper IV: CNS, Head and Neck, Trunk and Spine, Special Senses": [
+        "Central nervous system anatomy",
+        "Brain and spinal cord pathways",
+        "Head and neck anatomy",
+        "Vertebral column and trunk",
+        "Special senses",
+        "Neurological examination foundations"
+      ],
+      "Paper V: Gastrointestinal, Hepatobiliary, Renal, Reproductive and Endocrine-Metabolism Systems": [
+        "Gastrointestinal and hepatobiliary systems",
+        "Renal and urinary physiology",
+        "Reproductive system",
+        "Endocrine glands and hormones",
+        "Metabolism and fluid-electrolyte balance",
+        "Relevant systemic disorders"
+      ],
+      "Physiotherapy Theory and Practice II – Lower Limb": [
+        "Lower-limb assessment",
+        "Gait analysis",
+        "Common lower-limb musculoskeletal conditions",
+        "Therapeutic exercise and strengthening",
+        "Balance and functional training",
+        "Lower-limb rehabilitation"
+      ],
+      "Physiotherapy Theory and Practice III – Spine and Temporomandibular Joints": [
+        "Spinal assessment and posture",
+        "Cervical, thoracic and lumbar disorders",
+        "Spinal movement and biomechanics",
+        "Temporomandibular joint assessment",
+        "Manual therapy principles",
+        "Spinal stabilisation and rehabilitation"
+      ],
+      "Exercise Physiology and Sports": [
+        "Energy systems and exercise",
+        "Cardiorespiratory responses to exercise",
+        "Muscle adaptation and conditioning",
+        "Fitness assessment",
+        "Training principles and periodisation",
+        "Sports injuries and prevention"
+      ],
+      "Pain Management": [
+        "Pain pathways and mechanisms",
+        "Acute and chronic pain",
+        "Pain assessment tools",
+        "Physical modalities for pain",
+        "Exercise and behavioural approaches",
+        "Multidisciplinary pain management"
+      ]
+    },
+    "3": {
+      "Musculoskeletal Physiotherapy I": [
+        "Orthopaedic assessment and diagnosis",
+        "Shoulder and elbow conditions",
+        "Wrist and hand conditions",
+        "Hip and knee conditions",
+        "Ankle and foot conditions",
+        "Fracture rehabilitation and post-operative care"
+      ],
+      "Neurological Physiotherapy I": [
+        "Neurological assessment and outcome measures",
+        "Stroke and cerebrovascular disorders",
+        "Spinal cord injury",
+        "Traumatic brain injury",
+        "Movement disorders",
+        "Motor control and neurorehabilitation approaches"
+      ],
+      "Cardiorespiratory Physiotherapy I": [
+        "Cardiorespiratory assessment",
+        "Airway clearance techniques",
+        "Breathing exercises and lung expansion",
+        "Pulmonary rehabilitation",
+        "Cardiac rehabilitation",
+        "Physiotherapy in common respiratory conditions"
+      ],
+      "Musculoskeletal Physiotherapy II": [
+        "Advanced orthopaedic assessment",
+        "Spinal and pelvic disorders",
+        "Sports and overuse injuries",
+        "Rheumatological conditions",
+        "Manual therapy and exercise prescription",
+        "Evidence-based musculoskeletal rehabilitation"
+      ],
+      "Women's Health": [
+        "Female reproductive anatomy and physiology",
+        "Pregnancy-related musculoskeletal changes",
+        "Antenatal and postnatal exercise",
+        "Pelvic floor dysfunction",
+        "Women's health rehabilitation",
+        "Post-operative and gynaecological conditions"
+      ],
+      "Gerontology and Geriatric Physiotherapy": [
+        "Age-related physiological changes",
+        "Geriatric assessment",
+        "Falls and balance disorders",
+        "Osteoarthritis and osteoporosis",
+        "Frailty and functional decline",
+        "Exercise prescription for older adults"
+      ],
+      "Chronic Disease Management and Mental Health": [
+        "Chronic disease self-management",
+        "Diabetes and cardiovascular risk",
+        "Obesity and metabolic conditions",
+        "Exercise in chronic illness",
+        "Mental health and physical activity",
+        "Behaviour change and adherence"
+      ],
+      "Clinical Practice": [
+        "Supervised musculoskeletal assessment",
+        "Supervised neurological rehabilitation",
+        "Cardiorespiratory patient management",
+        "Treatment planning and documentation",
+        "Professional communication and clinical safety"
+      ]
+    },
+    "4": {
+      "Community Physiotherapy and Disability Management": [
+        "Community-based rehabilitation",
+        "Disability assessment and participation",
+        "Assistive devices and mobility aids",
+        "Inclusive health and accessibility",
+        "Home and community-based interventions",
+        "Rehabilitation programme planning"
+      ],
+      "Biostatistics": [
+        "Descriptive statistics",
+        "Probability and distributions",
+        "Sampling and estimation",
+        "Hypothesis testing",
+        "Correlation and regression",
+        "Interpreting research results"
+      ],
+      "Research Methodology": [
+        "Research questions and objectives",
+        "Literature review",
+        "Quantitative and qualitative designs",
+        "Sampling and data collection",
+        "Research ethics",
+        "Proposal and report writing"
+      ],
+      "Health Promotion": [
+        "Health promotion principles",
+        "Lifestyle and physical activity",
+        "Prevention of non-communicable diseases",
+        "Patient and community education",
+        "Behaviour change strategies",
+        "Planning and evaluating health programmes"
+      ],
+      "Cardiorespiratory Physiotherapy II": [
+        "Advanced cardiopulmonary assessment",
+        "Critical care and intensive care physiotherapy",
+        "Mechanical ventilation basics",
+        "Post-operative thoracic and cardiac care",
+        "Advanced pulmonary rehabilitation",
+        "Cardiac and vascular rehabilitation"
+      ],
+      "Neurological Physiotherapy II": [
+        "Advanced stroke rehabilitation",
+        "Parkinsonism and movement disorders",
+        "Multiple sclerosis and other neurological conditions",
+        "Paediatric and developmental neurological disorders",
+        "Balance, coordination and gait retraining",
+        "Functional and task-specific neurorehabilitation"
+      ],
+      "Pediatric Physiotherapy": [
+        "Growth and motor development",
+        "Developmental assessment",
+        "Cerebral palsy",
+        "Developmental delay and neuromuscular disorders",
+        "Paediatric respiratory conditions",
+        "Family-centred paediatric rehabilitation"
+      ],
+      "Clinical Practice": [
+        "Advanced clinical assessment and management",
+        "Integrated case-based rehabilitation",
+        "Interprofessional team practice",
+        "Clinical reasoning and outcome evaluation",
+        "Professional documentation and patient safety"
+      ],
+      "Research Project": [
+        "Research protocol and ethics",
+        "Data collection",
+        "Statistical analysis",
+        "Interpretation and discussion",
+        "Dissertation writing",
+        "Research presentation and defence"
+      ]
+    }
   }
 }
 </script>
@@ -1630,7 +2330,7 @@ function updateStats(){
 }
 function crumb(label,callback){const b=document.createElement("button");b.className="crumb";b.textContent=label;b.onclick=callback;return b}
 function makeBreadcrumbs(target,parts){target.replaceChildren();parts.forEach((part,i)=>{if(i){const sep=document.createElement("span");sep.textContent="›";target.append(sep)}target.append(crumb(part.label,part.action))})}
-function renderYears(program){path={program,year:null,subject:null,topic:null};setActive("browse");makeBreadcrumbs($("#breadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)}]);$("#browseEyebrow").textContent=program+" CURRICULUM";$("#browseTitle").textContent="Choose a year";$("#browseSubtitle").textContent="Select a year to explore subjects and topics.";$("#backBtn").textContent="← Home";$("#backBtn").onclick=goHome;const grid=document.createElement("div");grid.className="year-grid";for(let y=1;y<=5;y++){const subjects=curriculum[program][String(y)]||{};const b=document.createElement("button");b.className="year-card";b.innerHTML=`<span class="year-number">0${y}</span><span class="year-label">Year ${y}</span><span class="year-sub">${Object.keys(subjects).length} subjects · ${Object.values(subjects).reduce((n,a)=>n+a.length,0)} topics</span>`;b.onclick=()=>renderSubjects(program,String(y));grid.append(b)}$("#browseContent").replaceChildren(grid);updateStats()}
+function renderYears(program){path={program,year:null,subject:null,topic:null};setActive("browse");makeBreadcrumbs($("#breadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)}]);$("#browseEyebrow").textContent=program+" CURRICULUM";$("#browseTitle").textContent="Choose a year";$("#browseSubtitle").textContent="Select a year to explore subjects and topics." ;$("#backBtn").textContent="← Home";$("#backBtn").onclick=goHome;const grid=document.createElement("div");grid.className="year-grid";const years=Object.keys(curriculum[program]||{}).sort((a,b)=>Number(a)-Number(b));years.forEach(y=>{const subjects=curriculum[program][y]||{};const b=document.createElement("button");b.className="year-card";b.innerHTML=`<span class="year-number">0${y}</span><span class="year-label">Year ${y}</span><span class="year-sub">${Object.keys(subjects).length} subjects · ${Object.values(subjects).reduce((n,a)=>n+a.length,0)} topics</span>`;b.onclick=()=>renderSubjects(program,String(y));grid.append(b)});$("#browseContent").replaceChildren(grid);updateStats()}
 function renderSubjects(program,year){path={program,year,subject:null,topic:null};setActive("browse");makeBreadcrumbs($("#breadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,year)}]);$("#browseEyebrow").textContent=program+" · YEAR "+year;$("#browseTitle").textContent="Explore subjects";$("#browseSubtitle").textContent="Choose a subject to see its study topics.";$("#backBtn").textContent="← Years";$("#backBtn").onclick=()=>renderYears(program);const grid=document.createElement("div");grid.className="subject-grid";const subjects=curriculum[program][year]||{};Object.entries(subjects).forEach(([subject,topics],i)=>{const b=document.createElement("button");b.className="subject-card";b.innerHTML=`<span class="subject-icon">${["✚","◉","⌁","✳","＋","◇"][i%6]}</span><strong>${escapeHTML(subject)}</strong><small>${topics.length} topics · ${topics.reduce((n,t)=>n+topicQuestionCount(program,year,subject,t),0)} questions</small>`;b.onclick=()=>renderTopics(program,year,subject);grid.append(b)});$("#browseContent").replaceChildren(grid);updateStats()}
 function renderTopics(program,year,subject){
  path={program,year,subject,topic:null};setActive("browse");
@@ -1758,7 +2458,7 @@ function updateQuizStats(){
  }
 }
 function openAdmin(){refreshUploadSubjects();$("#adminDialog").showModal()}
-function refreshUploadSubjects(){const p=$("#uploadProgram").value,y=$("#uploadYear").value;const select=$("#uploadSubject");select.replaceChildren();Object.keys(curriculum[p]?.[y]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;select.append(o)});if(path.program===p&&path.year===y&&path.subject&&[...select.options].some(o=>o.value===path.subject))select.value=path.subject;$("#uploadTopic").value=path.program===p&&path.year===y&&path.subject?path.topic||"":""}
+function refreshUploadSubjects(){const p=$("#uploadProgram").value,yearSelect=$("#uploadYear"),yearMap=curriculum[p]||{},availableYears=Object.keys(yearMap).sort((a,b)=>Number(a)-Number(b)),previousYear=yearSelect.value;yearSelect.replaceChildren();availableYears.forEach(y=>{const option=document.createElement("option");option.value=y;option.textContent="Year "+y;yearSelect.append(option)});yearSelect.value=availableYears.includes(previousYear)?previousYear:(availableYears[0]||"");const y=yearSelect.value,select=$("#uploadSubject");select.replaceChildren();Object.keys(yearMap[y]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;select.append(o)});if(path.program===p&&String(path.year)===y&&path.subject&&[...select.options].some(o=>o.value===path.subject))select.value=path.subject;$("#uploadTopic").value=path.program===p&&String(path.year)===y&&path.subject?path.topic||"":""}
 function showToast(msg){const t=$("#toast");t.textContent=msg;t.classList.remove("hidden");clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.add("hidden"),2600)}
 function parseImport(raw){let data=JSON.parse(raw);let meta={};let qs;if(Array.isArray(data))qs=data;else if(data&&typeof data==="object"){meta={program:data.program,year:data.year,subject:data.subject,topic:data.topic};qs=data.questions||data.mcqs||data.items}if(!Array.isArray(qs))throw new Error("JSON must be an array or an object containing a questions array.");return {meta,qs}}
 async function previewSelectedFile(){
@@ -1772,8 +2472,8 @@ async function previewSelectedFile(){
   const subject=String(meta.subject||$("#uploadSubject").value);
   const topic=String(meta.topic||$("#uploadTopic").value||file.name.replace(/\.json$/i,"")).trim();
   const warnings=[];
-  const filenameProgram=file.name.match(/(^|[^A-Z])(MBBS|BDS)(?=[^A-Z]|$)/i);
-  if(filenameProgram&&filenameProgram[2].toUpperCase()!==program)warnings.push(`filename says ${filenameProgram[2].toUpperCase()}, JSON metadata says ${program}`);
+  const filenameProgram=file.name.match(/(^|[^A-Z])(MBBS|BDS|BSC[_-]?NURSING|BMLT|BPT)(?=[^A-Z]|$)/i);
+  if(filenameProgram){const detectedProgram=filenameProgram[2].toUpperCase().replace(/-/g,"_").replace(/^BSCNURSING$/,"BSC_NURSING");if(detectedProgram!==program)warnings.push(`filename says ${detectedProgram}, JSON metadata says ${program}`);}
   let filenameTopic=slug(file.name.replace(/\.json$/i,""));
   filenameTopic=filenameTopic.replace(/^(mbbs|bds)-year-?\d+-/,"");
   filenameTopic=filenameTopic.replace(new RegExp("^"+slug(subject)+"-"),"");
@@ -1794,8 +2494,8 @@ async function importFile(){
   const year=String(meta.year||$("#uploadYear").value).replace(/\D/g,"");
   const subject=String(meta.subject||$("#uploadSubject").value);
   const topic=String(meta.topic||$("#uploadTopic").value||file.name.replace(/\.json$/i,"")).trim();
-  if(!curriculum[program])throw new Error("Programme must be MBBS or BDS.");
-  if(!curriculum[program][year])throw new Error("Year must be between 1 and 5.");
+  if(!curriculum[program])throw new Error("Select a valid DrMCQ programme.");
+  if(!curriculum[program][year])throw new Error(`Year ${year} is not available for ${program}.`);
   if(!curriculum[program][year][subject])throw new Error(`Subject "${subject}" is not in the ${program} Year ${year} curriculum.`);
   if(!topic)throw new Error("Enter a topic name.");
   if(!Array.isArray(qs)||!qs.length)throw new Error("The JSON file must contain at least one question.");
