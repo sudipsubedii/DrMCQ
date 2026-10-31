@@ -344,6 +344,27 @@ body.dark .study-greeting{background:var(--surface)}
 .programme-grid::-webkit-scrollbar-thumb{background:var(--green);border-radius:8px}
 @media(max-width:480px){.hero>.programme-grid{grid-template-columns:minmax(0,1fr)!important;max-height:300px}.hero>.programme-grid .programme-card{min-height:88px}}
 
+
+/* Exam Mode topic scope selector */
+#examSetupDialog{width:min(560px,calc(100% - 26px))}
+.exam-topic-picker{border:1px solid var(--line);border-radius:14px;padding:13px;margin:12px 0 16px;background:var(--surface)}
+.exam-topic-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px}
+.exam-topic-heading strong,.exam-topic-heading small{display:block}
+.exam-topic-heading strong{font-size:12px}
+.exam-topic-heading small{font-size:10px;color:var(--muted);margin-top:4px}
+.exam-select-all{display:flex;align-items:center;gap:6px;white-space:nowrap;font-size:10px;font-weight:750;color:var(--green-dark)}
+.exam-select-all input,.exam-topic-option input{accent-color:var(--green);width:15px;height:15px;flex:0 0 auto}
+.exam-topic-options{display:grid;grid-template-columns:1fr;gap:5px;max-height:176px;overflow-y:auto;overscroll-behavior:contain;padding-right:5px;scrollbar-width:thin;scrollbar-color:var(--green) var(--surface-2)}
+.exam-topic-option{display:grid;grid-template-columns:15px minmax(0,1fr) auto;align-items:center;gap:9px;padding:8px 9px;border-radius:9px;background:var(--surface-2);cursor:pointer;min-width:0}
+.exam-topic-option:hover{background:var(--green-pale)}
+.exam-topic-name{font-size:11px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.exam-topic-option small{font-size:9px;color:var(--muted);white-space:nowrap}
+.exam-topic-options::-webkit-scrollbar{width:6px}
+.exam-topic-options::-webkit-scrollbar-track{background:var(--surface-2);border-radius:6px}
+.exam-topic-options::-webkit-scrollbar-thumb{background:var(--green);border-radius:6px}
+#startExamBtn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+@media(max-width:480px){#examSetupDialog{max-height:90dvh}.exam-topic-picker{padding:10px}.exam-topic-options{max-height:150px}.exam-topic-option{grid-template-columns:15px minmax(0,1fr) auto;gap:7px;padding:8px 7px}}
+
 </style>
 </head>
 <body>
@@ -463,7 +484,14 @@ body.dark .study-greeting{background:var(--surface)}
       <button class="icon-btn" aria-label="Close">×</button>
     </form>
     <div class="modal-body">
-      <p id="examSetupDescription" class="exam-setup-description">Questions are randomly selected across all topics in the chosen subject and year.</p>
+      <p id="examSetupDescription" class="exam-setup-description">All topics are selected by default. Choose the topics to include in this exam.</p>
+      <section class="exam-topic-picker" aria-labelledby="examTopicHeading">
+        <div class="exam-topic-heading">
+          <div><strong id="examTopicHeading">Topics included</strong><small>Select one, multiple, or all topics.</small></div>
+          <label class="exam-select-all"><input id="examSelectAllTopics" type="checkbox" checked> Select all</label>
+        </div>
+        <div id="examTopicSelection" class="exam-topic-options" aria-label="Select topics for this exam"></div>
+      </section>
       <div class="form-grid">
         <label>Number of questions<input id="examQuestionCount" type="number" min="1" max="100" value="30" inputmode="numeric"></label>
         <label>Time limit (minutes)<input id="examDurationMinutes" type="number" min="1" max="240" value="30" inputmode="numeric"></label>
@@ -2147,7 +2175,8 @@ let examAnswers = {};
 let examDeadline = null;
 let examTimerInterval = null;
 let examEndReason = "submitted";
-let examSelected = {program:null,year:null,subject:null};
+let examSelected = {program:null,year:null,subject:null,topics:[]};
+let examSetupLoading = false;
 
 function readBank(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"{}")}catch{return {}}}
 const FILES_KEY = "drmcq.uploaded-json-files.v1";
@@ -2234,28 +2263,97 @@ function getSubjectQuestionPool(p,y,s){
  topics.forEach(topic=>getQuestions(p,String(y),s,topic).forEach(q=>pool.push({...q,topic:q.topic||topic})));
  return pool;
 }
+function getSelectedExamTopics(){
+ return $$("#examTopicSelection [data-exam-topic]:checked").map(input=>input.value);
+}
+function getSelectedExamPool(){
+ const {program,year,subject}=examSelected;
+ const selected=new Set(getSelectedExamTopics());
+ return getSubjectQuestionPool(program,year,subject).filter(question=>selected.has(question.topic));
+}
+function refreshExamTopicSelection(){
+ const {program,year,subject}=examSelected;
+ const allTopics=curriculum[program]?.[String(year)]?.[subject]||[];
+ const selected=getSelectedExamTopics();
+ examSelected.topics=selected;
+ const selectAll=$("#examSelectAllTopics");
+ if(selectAll){
+  selectAll.checked=allTopics.length>0&&selected.length===allTopics.length;
+  selectAll.indeterminate=selected.length>0&&selected.length<allTopics.length;
+  selectAll.disabled=allTopics.length===0;
+ }
+ $$("#examTopicSelection [data-exam-topic]").forEach(input=>{
+  const count=topicQuestionCount(program,year,subject,input.value);
+  const countLabel=input.closest(".exam-topic-option")?.querySelector("small");
+  if(countLabel)countLabel.textContent=`${count} ${count===1?"question":"questions"}`;
+ });
+ const pool=getSelectedExamPool();
+ const countInput=$("#examQuestionCount");
+ countInput.max=String(Math.max(1,pool.length));
+ const current=Number(countInput.value)||30;
+ if(pool.length&&current>pool.length)countInput.value=String(pool.length);
+ else if(!Number.isFinite(current)||current<1)countInput.value="1";
+ const startButton=$("#startExamBtn");
+ startButton.disabled=examSetupLoading||selected.length===0||pool.length===0;
+ if(!selected.length){
+  $("#examAvailable").textContent="No topics selected. Select at least one topic to continue.";
+  $("#examSetupMessage").textContent="Select one or more topics for this exam.";
+ }else if(!pool.length){
+  $("#examAvailable").textContent=`No questions are currently available across the ${selected.length} selected ${selected.length===1?"topic":"topics"}.`;
+  $("#examSetupMessage").textContent="Upload question banks for at least one selected topic before starting this exam.";
+ }else{
+  $("#examAvailable").textContent=`${pool.length} question${pool.length===1?"":"s"} available across ${selected.length} of ${allTopics.length} selected topics.`;
+  if(!examSetupLoading)$("#examSetupMessage").textContent="";
+ }
+}
 async function openExamSetup(program,year,subject){
- examSelected={program,year:String(year),subject};
- $("#examSetupDescription").textContent=`${program} · Year ${year} · ${subject}. Questions will be picked randomly across all ${subject} topics for this year.`;
+ const topics=curriculum[program]?.[String(year)]?.[subject]||[];
+ examSelected={program,year:String(year),subject,topics:[...topics]};
+ $("#examSetupDescription").textContent=`${program} · Year ${year} · ${subject}. All topics are included by default. Choose one, several, or keep the whole subject.`;
  $("#examAvailable").textContent="Loading published questions…";
  $("#examQuestionCount").value="30";$("#examDurationMinutes").value="30";$("#examSetupMessage").textContent="";
+ const topicHost=$("#examTopicSelection");topicHost.replaceChildren();
+ topics.forEach(topic=>{
+  const label=document.createElement("label");label.className="exam-topic-option";
+  const input=document.createElement("input");input.type="checkbox";input.checked=true;input.value=topic;input.dataset.examTopic="true";
+  const name=document.createElement("span");name.className="exam-topic-name";name.textContent=topic;
+  const count=document.createElement("small");const total=topicQuestionCount(program,String(year),subject,topic);count.textContent=`${total} ${total===1?"question":"questions"}`;
+  label.append(input,name,count);topicHost.append(label);
+ });
+ $("#examSelectAllTopics").checked=true;$("#examSelectAllTopics").indeterminate=false;
+ examSetupLoading=true;refreshExamTopicSelection();
  $("#examSetupDialog").showModal();
- try{await loadCloudForSubject(program,String(year),subject)}catch(error){console.error("DrMCQ exam question loading failed:",error);$("#examSetupMessage").textContent="Could not load published question banks. Refresh and try again.";}
- const pool=getSubjectQuestionPool(program,String(year),subject);
- $("#examAvailable").textContent=`${pool.length} question${pool.length===1?"":"s"} available across ${curriculum[program][String(year)]?.[subject]?.length||0} topics.`;
- const countInput=$("#examQuestionCount");countInput.max=Math.max(1,pool.length);countInput.value=String(pool.length?Math.min(30,pool.length):30);
+ try{
+  await loadCloudForSubject(program,String(year),subject);
+ }catch(error){
+  console.error("DrMCQ exam question loading failed:",error);
+  $("#examSetupMessage").textContent="Some published questions could not be loaded. Check your connection and retry.";
+ }finally{
+  examSetupLoading=false;
+  refreshExamTopicSelection();
+ }
 }
 async function beginExam(){
  const {program,year,subject}=examSelected;
  const startButton=$("#startExamBtn");startButton.disabled=true;startButton.textContent="Loading questions…";
- try{await loadCloudForSubject(program,String(year),subject)}catch(error){console.error("DrMCQ exam question loading failed:",error);$("#examSetupMessage").textContent="Could not load questions from Firebase. Check Firestore rules and retry.";startButton.disabled=false;startButton.textContent="Start exam →";return;}
+ try{
+  await loadCloudForSubject(program,String(year),subject);
+ }catch(error){
+  console.error("DrMCQ exam question loading failed:",error);
+  $("#examSetupMessage").textContent="Could not load questions from Firebase. Check Firestore rules and retry.";
+  startButton.disabled=false;startButton.textContent="Start exam →";return;
+ }
+ const selectedTopics=getSelectedExamTopics();
+ const selectedSet=new Set(selectedTopics);
+ const pool=getSubjectQuestionPool(program,year,subject).filter(question=>selectedSet.has(question.topic));
  startButton.disabled=false;startButton.textContent="Start exam →";
- const pool=getSubjectQuestionPool(program,year,subject);
  const count=Number($("#examQuestionCount").value);
  const minutes=Number($("#examDurationMinutes").value);
- if(!pool.length){$("#examSetupMessage").textContent="No questions have been uploaded for this subject yet. Upload JSON question banks under its topics first.";return}
- if(!Number.isInteger(count)||count<1||count>pool.length){$("#examSetupMessage").textContent=`Enter a question count from 1 to ${pool.length}, the number currently available.`;return}
+ if(!selectedTopics.length){$("#examSetupMessage").textContent="Select at least one topic for this exam.";return}
+ if(!pool.length){$("#examSetupMessage").textContent="No questions are available in the selected topics. Choose other topics or upload question banks first.";return}
+ if(!Number.isInteger(count)||count<1||count>pool.length){$("#examSetupMessage").textContent=`Enter a question count from 1 to ${pool.length}, the number currently available in the selected topics.`;return}
  if(!Number.isFinite(minutes)||!Number.isInteger(minutes)||minutes<1||minutes>240){$("#examSetupMessage").textContent="Enter a whole-number time limit from 1 to 240 minutes.";return}
+ examSelected.topics=selectedTopics;
  $("#examSetupDialog").close();
  path={program,year:String(year),subject,topic:null};
  activeQuestions=randomSample(pool,count);questionIndex=0;chosenIndex=null;answered=false;score=0;
@@ -2263,7 +2361,9 @@ async function beginExam(){
  setActive("quizSection");$(".persistent-search").classList.add("hidden");$("#quizSection").classList.add("exam-running");
  makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,String(year))},{label:subject,action:()=>renderTopics(program,String(year),subject)},{label:"Exam Mode",action:()=>{}}]);
  $("#quizTitle").textContent=`${subject} Exam`;
- $("#quizMeta").textContent=`${program} · Year ${year} · ${count} random questions · ${minutes} minutes`;
+ const allTopics=curriculum[program]?.[String(year)]?.[subject]||[];
+ const topicScope=selectedTopics.length===allTopics.length?"All topics":selectedTopics.length===1?selectedTopics[0]:selectedTopics.length+" selected topics";
+ $("#quizMeta").textContent=`${program} · Year ${year} · ${topicScope} · ${count} random questions · ${minutes} minutes`;
  $("#showAnswer").classList.add("hidden");$(".auto-next-label").classList.add("hidden");
  $("#examTimerPill").classList.remove("hidden");
  $("#scoreText").nextElementSibling.textContent="Answered questions";
@@ -2642,7 +2742,7 @@ function doSearch(query){
  if(!allMatches.length)grid.innerHTML='<div class="empty-state">No matching subjects, topics, or question text. Try a broader search.</div>';
  $("#browseContent").replaceChildren(grid);
 }
-async function init(){try{curriculum=JSON.parse(document.getElementById("curriculum-data").textContent)}catch(e){curriculum={}}try{JSON.parse(localStorage.getItem(CUSTOM_TOPICS_KEY)||"[]").forEach(x=>{if(curriculum[x.program]?.[x.year]?.[x.subject]&&!curriculum[x.program][x.year][x.subject].some(t=>t.toLowerCase()===x.topic.toLowerCase()))curriculum[x.program][x.year][x.subject].push(x.topic)})}catch(e){}const savedTheme=localStorage.getItem(THEME_KEY);if(savedTheme==="dark")document.body.classList.add("dark");updateThemeLogoAndIcon();$("#yearNow").textContent=new Date().getFullYear();$$("[data-program]").forEach(b=>b.addEventListener("click",()=>renderYears(b.dataset.program)));$("#homeBtn").onclick=goHome;$("#themeBtn").onclick=()=>{document.body.classList.toggle("dark");localStorage.setItem(THEME_KEY,document.body.classList.contains("dark")?"dark":"light");updateThemeLogoAndIcon()};$("#adminBtn").onclick=openAdmin;$("#uploadProgram").onchange=refreshUploadSubjects;$("#uploadYear").onchange=refreshUploadSubjects;$("#jsonFile").onchange=previewSelectedFile;$("#uploadNow").onclick=importFile;$("#downloadTemplate").onclick=downloadSample;$("#refreshUploads").onclick=renderUploadedFiles;renderUploadedFiles();$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback(true)};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");clearTimeout(doSearch.timer);const value=e.target.value;doSearch.timer=setTimeout(()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
+async function init(){try{curriculum=JSON.parse(document.getElementById("curriculum-data").textContent)}catch(e){curriculum={}}try{JSON.parse(localStorage.getItem(CUSTOM_TOPICS_KEY)||"[]").forEach(x=>{if(curriculum[x.program]?.[x.year]?.[x.subject]&&!curriculum[x.program][x.year][x.subject].some(t=>t.toLowerCase()===x.topic.toLowerCase()))curriculum[x.program][x.year][x.subject].push(x.topic)})}catch(e){}const savedTheme=localStorage.getItem(THEME_KEY);if(savedTheme==="dark")document.body.classList.add("dark");updateThemeLogoAndIcon();$("#yearNow").textContent=new Date().getFullYear();$$("[data-program]").forEach(b=>b.addEventListener("click",()=>renderYears(b.dataset.program)));$("#homeBtn").onclick=goHome;$("#themeBtn").onclick=()=>{document.body.classList.toggle("dark");localStorage.setItem(THEME_KEY,document.body.classList.contains("dark")?"dark":"light");updateThemeLogoAndIcon()};$("#adminBtn").onclick=openAdmin;$("#uploadProgram").onchange=refreshUploadSubjects;$("#uploadYear").onchange=refreshUploadSubjects;$("#jsonFile").onchange=previewSelectedFile;$("#uploadNow").onclick=importFile;$("#downloadTemplate").onclick=downloadSample;$("#refreshUploads").onclick=renderUploadedFiles;renderUploadedFiles();$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback(true)};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");clearTimeout(doSearch.timer);const value=e.target.value;doSearch.timer=setTimeout(()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rerender:true}));
 init();
