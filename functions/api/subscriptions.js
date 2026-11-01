@@ -107,7 +107,7 @@ async function createOrder(env, uid, gateway, plan, orderId) {
     amount: plan.amount, currency: "NPR", status: "pending",
     createdAt: isoNow(), expiresAt: new Date(Date.now()+30*60*1000).toISOString()
   };
-  await createDoc(env, "paymentOrders", order);
+  await firestoreFetch(env, "paymentOrders?documentId=" + encodeURIComponent(orderId), { method: "POST", body: { fields: encodeFields(order) } });
   return order;
 }
 async function initiateEsewa(request, env, order) {
@@ -189,7 +189,7 @@ async function verifyKhalti(order, env) {
   });
   const data = await response.json().catch(()=>({}));
   return response.ok && data.status === "Completed" && data.pidx === order.pidx &&
-    Number(data.total_amount) === order.amount * 100 && data.refunded !== true && Boolean(data.transaction_id);
+    Number(data.total_amount) === order.amount * 100 && data.refunded === false && Boolean(data.transaction_id);
 }
 async function activateSubscription(env, order) {
   const currentDoc = await getDoc(env,"subscriptions/" + encodeURIComponent(order.uid));
@@ -202,8 +202,7 @@ async function activateSubscription(env, order) {
     amount:order.amount, currency:"NPR", gateway:order.gateway,
     paymentOrderId:order.orderId, activatedAt:isoNow(), expiresAt, updatedAt:isoNow()
   };
-  if (currentDoc) await patchDoc(env,"subscriptions/" + encodeURIComponent(order.uid),fields);
-  else await createDoc(env,"subscriptions",fields);
+  await patchDoc(env,"subscriptions/" + encodeURIComponent(order.uid),fields);
   await patchDoc(env,"paymentOrders/" + order.orderId,{status:"completed",verifiedAt:isoNow(),updatedAt:isoNow()});
   return fields;
 }
