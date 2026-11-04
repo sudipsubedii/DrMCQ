@@ -2630,6 +2630,10 @@ function refreshExamTopicSelection(){
  }
 }
 async function openExamSetup(program,year,subject){
+ if(window.drmcqPayments?.hasAccess && !window.drmcqPayments.hasAccess(program,String(year))){
+  window.drmcqPayments.openSubscription({program,year:String(year)});
+  return;
+ }
  const topics=curriculum[program]?.[String(year)]?.[subject]||[];
  examSelected={program,year:String(year),subject,topics:[...topics]};
  $("#examSetupDescription").textContent=`${program} · Year ${year} · ${subject}. All topics are included by default. Choose one, several, or keep the whole subject.`;
@@ -2658,6 +2662,11 @@ async function openExamSetup(program,year,subject){
 }
 async function beginExam(){
  const {program,year,subject}=examSelected;
+ if(window.drmcqPayments?.hasAccess && !window.drmcqPayments.hasAccess(program,String(year))){
+  $("#examSetupDialog").close();
+  window.drmcqPayments.openSubscription({program,year:String(year)});
+  return;
+ }
  const startButton=$("#startExamBtn");startButton.disabled=true;startButton.textContent="Loading questions…";
  try{
   await loadCloudForSubject(program,String(year),subject);
