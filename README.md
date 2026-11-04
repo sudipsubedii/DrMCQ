@@ -66,3 +66,30 @@ Facebook and Instagram links currently open their general sites because official
 - Inspect browser network requests and confirm question data is served through `/api/question-banks`, not the Firebase client SDK.
 - Only after the Preview tests pass, request explicit approval before any Production binding or deployment changes.
 - Confirm privacy/terms content and social profile URLs are accurate.
+
+
+## Personal QR payments (manual admin approval)
+
+The feature branch `feature/personal-qr-payments` adds an authenticated payment-claim flow using the personal eSewa and Khalti QR codes in `assets/payments/`. Students submit a wallet transaction reference; the protected Pages API stores the request in Firestore. An allowlisted administrator reviews it in the DrMCQ payment queue. Approval writes an active subscription record to `users/{uid}.subscription` with a start and expiry timestamp.
+
+### Required Cloudflare Pages variables
+
+Configure these in the Preview environment first, then in Production only when you intentionally deploy the feature:
+
+- `DRMCQ_ADMIN_EMAILS`: comma-separated list of verified administrator email addresses. For this setup: `sudipsubedi1024@gmail.com`.
+- `DRMCQ_PREMIUM_PRICE_NPR`: the actual price in NPR. This must be set before students can submit requests.
+- `DRMCQ_PREMIUM_DURATION_DAYS`: subscription length in days (defaults to 30 if omitted).
+- `DRMCQ_PREMIUM_PLAN_NAME`: optional display name (defaults to DrMCQ Premium).
+
+The payment API also depends on the existing protected-API bindings/secrets: `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_JSON`, and `DRMCQ_DEVICE_REGISTRY`. The service account remains in Cloudflare Secrets only; never commit it to GitHub.
+
+### What the current QR flow does and does not do
+
+- It records user-submitted payment details and prevents a transaction reference already used by a pending/approved request from being reused.
+- An administrator must verify receipt in the personal wallet before approving. Approval sets the student's subscription expiry from the approval timestamp.
+- WhatsApp links are click-to-chat links to `+977 9740261041` and `+977 9745997040`. They open a prefilled message; the student must press Send. Automatic WhatsApp delivery requires WhatsApp Business Cloud API credentials and approved messaging setup, which are not included.
+- Receipt-image upload is not included in this first version because the current project has no configured private file-storage binding. The transaction reference is stored instead.
+- Subscription status is recorded, but the existing question-bank API has not yet been changed to block free accounts. Decide which content/features are Premium before enabling a paywall.
+- Firestore records are accessed only by the protected Cloudflare API. No client-side service-account credential or wallet secret is used.
+
+Test this on a separate Preview Firebase project and Preview device-registry binding before production. This project already documents that Firestore rules and backend bindings can affect the live site; do not change Production bindings or publish rules as part of this feature test.

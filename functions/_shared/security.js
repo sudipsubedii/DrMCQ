@@ -37,7 +37,7 @@ export async function verifyFirebaseUser(idToken, apiKey) {
   if (!response.ok) return null;
   const result = await response.json();
   const user = result?.users?.[0];
-  return user?.localId ? { uid: user.localId, email: user.email || null } : null;
+  return user?.localId ? { uid: user.localId, email: user.email || null, emailVerified: user.emailVerified === true } : null;
 }
 
 export async function verifyRegisteredDevice(env, uid, credential) {
