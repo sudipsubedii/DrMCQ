@@ -68,28 +68,55 @@ Facebook and Instagram links currently open their general sites because official
 - Confirm privacy/terms content and social profile URLs are accurate.
 
 
-## Personal QR payments (manual admin approval)
+## Premium subscriptions, personal QR payments and coupon cards
 
-The feature branch `feature/personal-qr-payments` adds an authenticated payment-claim flow using the personal eSewa and Khalti QR codes in `assets/payments/`. Students submit a wallet transaction reference; the protected Pages API stores the request in Firestore. An allowlisted administrator reviews it in the DrMCQ payment queue. Approval writes an active subscription record to `users/{uid}.subscription` with a start and expiry timestamp.
+The feature branch `feature/personal-qr-payments` contains a student checkout and protected Cloudflare Pages API for the personal eSewa and Khalti QR codes. The QR patterns are embedded in `payments.js` from the wallet data decoded from the uploaded QR images:
+- eSewa / Khalti wallet ID: `9745997040`
+- Account holder displayed to students: `Sandeep Subedi`
 
-### Required Cloudflare Pages variables
+### Default test plan
 
-Configure these in the Preview environment first, then in Production only when you intentionally deploy the feature:
+- Initial price: **NPR 1**.
+- Initial validity: **30 days**.
+- The administrator can change the plan name, price and duration from the Payment requests → Plan settings section.
+- Premium content enforcement is **off by default** to avoid unexpectedly blocking existing students. Turn on “Require Premium for published question banks” only when the intended paywall behavior is ready. When enabled, the server checks `users/{uid}.subscription` on both published-bank listing and question access. Admin accounts retain access through their `admins/{uid}` record.
 
-- `DRMCQ_ADMIN_EMAILS`: comma-separated list of verified administrator email addresses. For this setup: `sudipsubedi1024@gmail.com`.
-- `DRMCQ_PREMIUM_PRICE_NPR`: the actual price in NPR. This must be set before students can submit requests.
-- `DRMCQ_PREMIUM_DURATION_DAYS`: subscription length in days (defaults to 30 if omitted).
-- `DRMCQ_PREMIUM_PLAN_NAME`: optional display name (defaults to DrMCQ Premium).
+### Admin access and Cloudflare setup
 
-The payment API also depends on the existing protected-API bindings/secrets: `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_JSON`, and `DRMCQ_DEVICE_REGISTRY`. The service account remains in Cloudflare Secrets only; never commit it to GitHub.
+In Cloudflare Pages → Settings → Variables and Secrets, configure this in the **Preview** environment first:
+- Variable `DRMCQ_ADMIN_EMAILS` = `sudipsubedi1024@gmail.com` (comma-separated list if additional verified admin emails are added).
+- The allowlisted email must be verified in Firebase Authentication.
+- Existing protected-API variables/secrets/bindings are also required: `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_JSON`, and `DRMCQ_DEVICE_REGISTRY`.
 
-### What the current QR flow does and does not do
+The price is initialized from a server-side default of NPR 1 and is persisted in Firestore under `paymentSettings/default` after the administrator saves settings. There is no need to set `DRMCQ_PREMIUM_PRICE_NPR` for this version. Admin settings and coupon creation are performed only through the authenticated protected API.
 
-- It records user-submitted payment details and prevents a transaction reference already used by a pending/approved request from being reused.
-- An administrator must verify receipt in the personal wallet before approving. Approval sets the student's subscription expiry from the approval timestamp.
-- WhatsApp links are click-to-chat links to `+977 9740261041` and `+977 9745997040`. They open a prefilled message; the student must press Send. Automatic WhatsApp delivery requires WhatsApp Business Cloud API credentials and approved messaging setup, which are not included.
-- Receipt-image upload is not included in this first version because the current project has no configured private file-storage binding. The transaction reference is stored instead.
-- Subscription status is recorded, but the existing question-bank API has not yet been changed to block free accounts. Decide which content/features are Premium before enabling a paywall.
-- Firestore records are accessed only by the protected Cloudflare API. No client-side service-account credential or wallet secret is used.
+### Coupon cards
 
-Test this on a separate Preview Firebase project and Preview device-registry binding before production. This project already documents that Firestore rules and backend bindings can affect the live site; do not change Production bindings or publish rules as part of this feature test.
+Admins can create:
+- Percentage coupons (for example, 20% off).
+- Fixed NPR discounts.
+- 100% / free subscription coupons.
+
+Each coupon has a title, unique code, optional expiry date, maximum redemption count (0 = unlimited), and active/disabled state. A coupon that reduces the payable amount to zero activates the subscription immediately; partial discounts still require a wallet payment and admin approval. Coupon usage is reserved when a payment claim is submitted and is released if that claim is rejected. Coupon validation and redemption are performed server-side.
+
+### Payment flow and limitations
+
+- Students sign in, choose eSewa or Khalti, scan the personal QR, pay the displayed amount, then submit the wallet transaction reference.
+- An admin checks the actual wallet transaction before approving. A payment reference or WhatsApp claim is not proof by itself.
+- Approval writes or renews `users/{uid}.subscription` with an expiry timestamp.
+- A transaction reference is locked against duplicate use while a claim is pending or approved; rejecting the request releases the reference lock.
+- WhatsApp links prefill a message to `+977 9740261041` or `+977 9745997040`. They are click-to-chat links: the user must press Send. Automatic WhatsApp delivery needs WhatsApp Business Cloud API configuration and is not included.
+- Receipt screenshot upload is not included because no private object-storage binding has been configured.
+- The paywall toggle currently protects all published question banks as a single group; there are no per-bank free/premium categories yet.
+
+### Preview testing checklist
+
+1. Configure Preview secrets/bindings above and deploy the feature branch to a Cloudflare Pages Preview environment linked to a separate staging Firebase project and device-registry namespace.
+2. Sign in with the allowlisted verified admin email and confirm the Payment requests button appears.
+3. Confirm the default NPR 1 / 30-day plan; change price and duration and refresh to confirm settings persist.
+4. Create a percentage coupon, a fixed NPR coupon, and a free coupon. Test expiry, redemption limits, disable/enable, partial discount and 100% redemption.
+5. Test a student payment claim, duplicate reference rejection, admin approval, expiry date and rejection.
+6. Toggle the paywall on and confirm a non-subscribed test account receives a Premium-required response while an active subscription and admin account can access the published question banks.
+7. Keep the paywall off until the premium/free content policy is agreed and the test is complete.
+
+Do not merge or deploy to Production until Preview testing passes. No production Cloudflare settings, Firebase rules or live deployment have been changed by this feature branch.
