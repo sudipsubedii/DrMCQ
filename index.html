@@ -535,7 +535,7 @@ body.dark .footer-brand-logo-dark{display:block!important}
         <span id="authUserChip" class="auth-user-chip hidden" aria-live="polite"></span>
         <button class="button button-outline auth-action" id="authOpenBtn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg><span id="authOpenLabel">Sign in</span></button>
         <button class="button button-soft hidden" id="adminBtn" type="button" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5"/><path d="M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg><span>Admin upload</span></button>
-        <button class="button button-outline" id="paymentOpenBtn" type="button">Premium</button>
+        <button class="button premium-glass-button" id="paymentOpenBtn" type="button"><span class="premium-spark" aria-hidden="true">✦</span><span>Go Premium</span></button>
         <button class="button button-soft hidden" id="paymentAdminBtn" type="button" aria-hidden="true">Payment requests</button>
       </div>
     </header>
@@ -674,14 +674,26 @@ body.dark .footer-brand-logo-dark{display:block!important}
       <p id="paymentSubscriptionStatus" class="payment-subscription-status is-inactive">Checking your subscription…</p>
       <div class="payment-summary">
         <div><strong id="paymentPlanName">DrMCQ Premium</strong><small id="paymentPlanDuration">30 days of access</small></div>
-        <div class="payment-price" id="paymentPlanPrice">Price not configured</div>
+        <div class="payment-price" id="paymentPlanPrice">NPR 1</div>
+        <div class="payment-summary-breakdown">
+          <div><span>Regular price</span><strong id="paymentBasePrice">NPR 1</strong></div>
+          <div id="paymentDiscountRow" class="hidden"><span>Coupon discount</span><strong id="paymentDiscount">NPR 0</strong></div>
+        </div>
+      </div>
+      <div class="coupon-apply-box">
+        <label for="paymentCouponCode">Have a coupon card?</label>
+        <div class="coupon-apply-row">
+          <input id="paymentCouponCode" type="text" maxlength="24" autocomplete="off" placeholder="Enter coupon code">
+          <button class="button button-outline" id="applyCouponBtn" type="button">Apply</button>
+        </div>
+        <p class="payment-form-message" id="paymentCouponMessage" role="status" aria-live="polite"></p>
       </div>
       <div class="notice"><strong>Pay by personal wallet QR</strong><p>Scan the selected QR with your eSewa or Khalti app. Pay the exact amount shown above, then enter the transaction reference below. Your access is activated only after the administrator checks the wallet and approves the request.</p></div>
       <div class="payment-method-buttons" id="paymentMethodButtons">
         <button type="button" class="payment-method-button is-selected" data-payment-method="esewa" aria-pressed="true">eSewa</button>
         <button type="button" class="payment-method-button" data-payment-method="khalti" aria-pressed="false">Khalti</button>
       </div>
-      <div class="payment-qr-card">
+      <div class="payment-qr-card" id="paymentQrCard">
         <img id="paymentQr" src="./assets/payments/esewa-personal-qr.png" alt="eSewa personal payment QR code">
         <div class="payment-qr-meta">
           <strong id="paymentMethodName">eSewa</strong>
@@ -692,8 +704,8 @@ body.dark .footer-brand-logo-dark{display:block!important}
       </div>
       <div class="payment-fields">
         <label>Payer name<input id="paymentPayerName" maxlength="100" autocomplete="name" placeholder="Name shown in the payment app" required></label>
-        <label>Payer phone (optional)<input id="paymentPayerPhone" maxlength="24" inputmode="tel" placeholder="+977…"></label>
-        <label class="full">Transaction reference / ID<input id="paymentReference" maxlength="120" autocomplete="off" placeholder="Enter the transaction reference from your wallet" required></label>
+        <label id="paymentPayerPhoneField">Payer phone (optional)<input id="paymentPayerPhone" maxlength="24" inputmode="tel" placeholder="+977…"></label>
+        <label class="full" id="paymentReferenceField">Transaction reference / ID<input id="paymentReference" maxlength="120" autocomplete="off" placeholder="Enter the transaction reference from your wallet" required></label>
       </div>
       <p class="payment-plan-notice" id="paymentPlanNotice">Loading payment plan…</p>
       <button class="button button-primary" id="paymentSubmitBtn" type="button" disabled>Submit for admin approval</button>
@@ -718,9 +730,40 @@ body.dark .footer-brand-logo-dark{display:block!important}
     </form>
     <div class="modal-body">
       <div class="notice"><strong>Verify before approving</strong><p>Check the transaction reference and confirm the money has arrived in your own eSewa or Khalti wallet. A submitted claim or WhatsApp message is not proof of payment.</p></div>
-      <button class="button button-outline" id="refreshPaymentQueueBtn" type="button">Refresh queue</button>
+      <button class="button button-outline" id="refreshPaymentQueueBtn" type="button">Refresh all payment data</button>
       <p class="payment-form-message" id="paymentAdminMessage" role="status" aria-live="polite"></p>
-      <div id="paymentAdminList"><p class="payment-empty">No payment requests yet.</p></div>
+
+      <section class="payment-admin-section">
+        <div class="payment-admin-section-heading"><span class="eyebrow">SUBSCRIPTION CONTROL</span><h3>Plan settings</h3></div>
+        <div class="payment-admin-settings-grid">
+          <label>Plan display name<input id="adminPlanName" type="text" maxlength="80" value="DrMCQ Premium"></label>
+          <label>Price (NPR)<input id="adminPremiumPrice" type="number" min="1" max="1000000" step="1" value="1"></label>
+          <label>Validity (days)<input id="adminPlanDuration" type="number" min="1" max="3650" step="1" value="30"></label>
+        </div>
+        <label class="payment-switch-row"><input id="adminPremiumRequired" type="checkbox"><span><strong>Require Premium for published question banks</strong><small>Off by default. When enabled, users without an active subscription cannot load published question banks. Admins keep access.</small></span></label>
+        <button class="button button-primary" id="savePaymentSettingsBtn" type="button">Save subscription settings</button>
+        <p class="payment-form-message" id="paymentSettingsMessage" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="payment-admin-section">
+        <div class="payment-admin-section-heading"><span class="eyebrow">PROMOTIONS</span><h3>Create coupon cards</h3><p>Create reusable codes for free access, percentage discounts or fixed NPR discounts.</p></div>
+        <div class="payment-admin-settings-grid">
+          <label>Coupon title<input id="couponTitle" type="text" maxlength="80" placeholder="e.g. Launch offer"></label>
+          <label>Coupon code (optional)<input id="couponCode" type="text" maxlength="24" placeholder="Auto-generate if empty"></label>
+          <label>Discount type<select id="couponDiscountType"><option value="percent">Percentage</option><option value="fixed">Fixed NPR amount</option><option value="free">Free subscription</option></select></label>
+          <label>Discount value<input id="couponDiscountValue" type="number" min="1" max="1000000" step="1" value="10"></label>
+          <label>Maximum redemptions<input id="couponMaxUses" type="number" min="0" max="1000000" step="1" placeholder="0 = unlimited"></label>
+          <label>Expiry date<input id="couponExpiry" type="date"></label>
+        </div>
+        <button class="button button-primary" id="createCouponBtn" type="button">Create coupon card</button>
+        <p class="payment-form-message" id="couponCreateMessage" role="status" aria-live="polite"></p>
+        <div id="paymentCouponCards" class="payment-coupon-cards"><p class="payment-empty">No coupon cards created yet.</p></div>
+      </section>
+
+      <section class="payment-admin-section">
+        <div class="payment-admin-section-heading"><span class="eyebrow">PAYMENT REVIEW</span><h3>Requests awaiting approval</h3></div>
+        <div id="paymentAdminList"><p class="payment-empty">No payment requests yet.</p></div>
+      </section>
     </div>
   </dialog>
 
