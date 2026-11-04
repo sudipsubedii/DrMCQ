@@ -413,7 +413,7 @@ async function openPaymentDialog({ program = "", year = "" } = {}) {
     $("#authDialog")?.showModal();
     return;
   }
-  selectedProgram = program || selectedProgram || "";
+  selectedProgram = program || "";
   selectedYear = year ? String(year) : "";
   $("#paymentProgram").value = selectedProgram;
   populateYearOptions();
