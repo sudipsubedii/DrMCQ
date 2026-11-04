@@ -46,3 +46,72 @@
 .payment-admin-actions .button{font-size:10px;padding:9px 11px}
 #paymentAdminList{display:grid;gap:10px}
 @media(max-width:520px){.payment-qr-card{grid-template-columns:1fr;justify-items:center}.payment-qr-card img{width:min(230px,100%)}.payment-qr-meta{width:100%}.payment-fields{grid-template-columns:1fr}.payment-fields .full{grid-column:auto}.payment-summary{grid-template-columns:1fr}.payment-price{white-space:normal}.payment-history-row{grid-template-columns:1fr;justify-items:start}.payment-admin-actions .button{flex:1}}
+
+
+/* Premium button: warm gold glass treatment matching the earlier DrMCQ direction. */
+.premium-glass-button{
+  position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;gap:8px;
+  min-height:42px;padding:10px 16px!important;border:1px solid rgba(232,190,94,.72)!important;
+  border-radius:14px!important;color:#54380b!important;font-size:11px;font-weight:850;letter-spacing:.01em;
+  background:linear-gradient(132deg,rgba(255,249,221,.95),rgba(241,205,119,.94) 45%,rgba(202,150,54,.94))!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(119,76,15,.14),0 5px 18px rgba(172,125,34,.17)!important;
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .18s ease,box-shadow .18s ease,filter .18s ease;
+}
+.premium-glass-button:before{
+  content:"";position:absolute;inset:1px 1px auto;height:48%;border-radius:12px 12px 50% 50%;
+  background:linear-gradient(180deg,rgba(255,255,255,.74),rgba(255,255,255,0));pointer-events:none;z-index:-1
+}
+.premium-glass-button:after{
+  content:"";position:absolute;top:-80%;left:-35%;width:30%;height:260%;transform:rotate(24deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.7),transparent);transition:left .5s ease;pointer-events:none
+}
+.premium-glass-button:hover{transform:translateY(-2px);filter:saturate(1.06);box-shadow:inset 0 1px 0 #fff,0 8px 23px rgba(172,125,34,.25)!important}
+.premium-glass-button:hover:after{left:115%}
+.premium-glass-button .premium-spark{font-size:15px;color:#8d5c0b;text-shadow:0 1px 0 rgba(255,255,255,.8)}
+.premium-glass-button.is-premium-active{
+  color:#36552b!important;border-color:rgba(155,191,107,.8)!important;
+  background:linear-gradient(135deg,#f3f8db,#cfe1a1 52%,#a8c77a)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 5px 16px rgba(110,151,66,.16)!important
+}
+body.dark .premium-glass-button{color:#3e2c0d!important}
+body.dark .premium-glass-button.is-premium-active{color:#2f4728!important}
+.payment-summary{grid-template-columns:minmax(0,1fr) auto}
+.payment-summary-breakdown{grid-column:1/-1;display:grid;gap:6px;padding-top:10px;border-top:1px solid var(--line)}
+.payment-summary-breakdown>div{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:10px;color:var(--muted)}
+.payment-summary-breakdown strong{font-size:11px;color:var(--text)}
+.coupon-apply-box{margin:14px 0;padding:14px;border:1px solid rgba(200,158,76,.35);border-radius:14px;background:linear-gradient(135deg,rgba(255,247,221,.45),rgba(232,208,154,.12))}
+.coupon-apply-box>label{display:block;font-size:11px;font-weight:800;margin-bottom:8px}
+.coupon-apply-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.coupon-apply-row input,.payment-admin-settings-grid input,.payment-admin-settings-grid select{
+  min-width:0;width:100%;height:42px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+  background:var(--surface);color:var(--text);font:inherit;font-size:12px
+}
+.coupon-apply-row input{text-transform:uppercase;letter-spacing:.06em;font-weight:750}
+.coupon-apply-row .button{min-width:76px}
+.payment-admin-section{display:grid;gap:12px;padding:17px;margin-top:18px;border:1px solid var(--line);border-radius:16px;background:var(--surface-2)}
+.payment-admin-section-heading h3{font-size:16px;letter-spacing:-.035em;margin:5px 0}
+.payment-admin-section-heading p{font-size:10px;color:var(--muted);line-height:1.5;margin:4px 0 0}
+.payment-admin-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.payment-admin-settings-grid label{display:grid;gap:6px;font-size:10px;font-weight:750;min-width:0}
+.payment-admin-settings-grid label:first-child{grid-column:1/-1}
+.payment-switch-row{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
+.payment-switch-row input{width:17px;height:17px;flex:0 0 auto;accent-color:var(--green);margin-top:2px}
+.payment-switch-row span{display:grid;gap:4px}
+.payment-switch-row strong{font-size:11px}
+.payment-switch-row small{font-size:10px;color:var(--muted);line-height:1.5}
+.payment-coupon-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.coupon-admin-card{display:grid;gap:8px;min-width:0;padding:13px;border:1px dashed rgba(188,145,60,.6);border-radius:13px;background:linear-gradient(140deg,rgba(255,250,231,.88),rgba(236,215,167,.42));color:#503b18}
+.coupon-admin-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.coupon-admin-card-top>strong{font-size:13px;letter-spacing:.08em;overflow-wrap:anywhere}
+.coupon-admin-card-title{font-size:11px;font-weight:800;line-height:1.4}
+.coupon-admin-card>small{font-size:9px;line-height:1.5;color:#765f34}
+.coupon-admin-card .button{justify-self:start;min-height:32px;padding:7px 10px;font-size:10px}
+body.dark .coupon-admin-card{background:linear-gradient(140deg,rgba(96,76,37,.28),rgba(72,57,33,.16));color:#f2dfb5;border-color:rgba(210,175,103,.5)}
+body.dark .coupon-admin-card>small{color:#c6b184}
+@media(max-width:520px){
+  .premium-glass-button{padding:9px 11px!important;font-size:10px;gap:6px}
+  .payment-admin-settings-grid,.payment-coupon-cards{grid-template-columns:1fr}
+  .payment-admin-settings-grid label:first-child{grid-column:auto}
+  .coupon-apply-row{grid-template-columns:minmax(0,1fr) auto}
+  .payment-admin-section{padding:13px}
+}
