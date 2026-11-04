@@ -70,7 +70,7 @@ Facebook and Instagram links currently open their general sites because official
 
 ## Premium subscriptions, personal QR payments and coupon cards
 
-The feature branch `feature/personal-qr-payments` contains a student checkout and protected Cloudflare Pages API for the personal eSewa and Khalti QR codes. The QR patterns are embedded in `payments.js` from the wallet data decoded from the uploaded QR images:
+The feature branch `feature/personal-qr-payments` contains a student checkout and protected Cloudflare Pages API for the personal eSewa and Khalti QR codes. The QR patterns are embedded in `payments.js` and were regenerated from the wallet data decoded from the uploaded QR images:
 - eSewa / Khalti wallet ID: `9745997040`
 - Account holder displayed to students: `Sandeep Subedi`
 
