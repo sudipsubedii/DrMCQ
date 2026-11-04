@@ -272,13 +272,7 @@ async function handleGet(request, env, user) {
       env, user.uid, decodeValue(access.bank.fields?.program),
       decodeValue(access.bank.fields?.year), user.email, user.emailVerified
     );
-    if (premiumFailure) {
-      const previewPage = await firestoreFetch(env,
-        "questionBanks/" + encodeURIComponent(bankId) + "/questions?pageSize=10&orderBy=order"
-      );
-      const previewIds = (previewPage?.documents || []).map(document => String(document.name || "").split("/").pop());
-      if (!previewIds.includes(questionId)) return premiumFailure;
-    }
+    if (premiumFailure) return premiumFailure;
     try {
       const document = await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions/" + encodeURIComponent(questionId));
       return json({ question: { ...decodeDocument(document), bankId } });
