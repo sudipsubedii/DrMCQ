@@ -2818,7 +2818,7 @@ function renderYears(program){
   sub.textContent=(periodLabel?periodLabel+" · ":"")+Object.keys(subjects).length+" subjects · "+Object.values(subjects).reduce((n,a)=>n+a.length,0)+" topics";
   const status=document.createElement("span");status.className="year-access-status";
   const hasAccess=window.drmcqPayments?.hasAccess(program,y)===true;
-  status.textContent=hasAccess?"✓ PREMIUM ACTIVE":"🔒 PREMIUM YEAR";
+  status.textContent=hasAccess?"✓ PREMIUM ACTIVE":"PREMIUM · LOCKED";
   b.append(title,label,sub,status);
   b.onclick=async()=>{
     try{await window.drmcqPayments?.refresh?.()}catch{}
@@ -2848,7 +2848,7 @@ async function startYearPreview(program,year){
  $(".persistent-search").classList.remove("hidden");$("#quizSection").classList.remove("exam-running");
  $("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");
  $("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").onclick=previousQuestion;
- path={program,year:String(year),subject:"Year preview",topic:"10 sample questions"};
+ path={program,year:String(year),subject:"Year preview",topic:"10 sample questions",previewOnly:true};
  questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];
  setActive("quizSection");$("#scoreText").nextElementSibling.textContent="Correct answers";
  $("#quizTitle").textContent=program+" · Year "+year+" Preview";
@@ -2928,7 +2928,11 @@ function renderQuestion(){
  const reviewActive=Boolean(q)&&isExamResult&&examReviewMode;const practiceExplainActive=Boolean(q)&&!examMode&&!isExamResult&&answered;const aiPanelActive=reviewActive||practiceExplainActive;$("#quizSection").classList.toggle("review-mode",reviewActive);$("#examReviewTools").classList.toggle("hidden",!aiPanelActive);
  if(!q){
   $("#difficulty").textContent="Complete";$("#progressBar").style.width="100%";$("#showAnswer").classList.add("hidden");$("#prevQuestion").classList.add("hidden");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.add("hidden");
-  $("#nextQuestion").textContent="Back to topics →";$("#nextQuestion").onclick=()=>{examReviewMode=false;isExamResult=false;$("#quizSection").classList.remove("exam-running","review-mode");renderTopics(path.program,path.year,path.subject)};
+  $("#nextQuestion").textContent=path.previewOnly?"Back to years →":"Back to topics →";
+  $("#nextQuestion").onclick=()=>{
+   examReviewMode=false;isExamResult=false;$("#quizSection").classList.remove("exam-running","review-mode");
+   if(path.previewOnly)renderYears(path.program);else renderTopics(path.program,path.year,path.subject);
+  };
   if(isExamResult){
    const total=activeQuestions.length,answeredCount=Object.keys(examAnswers).length,unanswered=total-answeredCount;
    $("#questionCount").textContent="EXAM COMPLETE";$("#questionText").textContent=examEndReason==="time expired"?"Time is up — exam submitted":"Exam submitted";
