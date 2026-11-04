@@ -22,6 +22,7 @@ let mySubscriptions = [];
 let selectedProgram = "";
 let selectedYear = "";
 let selectedPlanCode = "1m";
+let isAdminUser = false;
 
 function setMessage(node, message, error = false) {
   if (!node) return;
@@ -68,6 +69,7 @@ function renderMethod() {
   });
 }
 function hasScopeAccess(program, year) {
+  if (isAdminUser || planConfig?.premiumRequired === false) return true;
   const now = Date.now();
   return mySubscriptions.some(item =>
     String(item.program || "") === String(program || "") &&
@@ -227,13 +229,15 @@ async function refreshPaymentData() {
   const auth = window.drmcqAuth;
   if (!auth?.isDeviceAuthorized?.()) return;
   const params = selectedProgram && selectedYear ? { plan: selectedPlanCode } : {};
-  const [config, mine, quote] = await Promise.all([
+  const [config, mine, quote, adminStatus] = await Promise.all([
     paymentApi("config"),
     paymentApi("mine"),
-    paymentApi("quote", { params: { ...params, ...(selectedProgram && selectedYear ? {} : { plan: "1m" }) } })
+    paymentApi("quote", { params: { ...params, ...(selectedProgram && selectedYear ? {} : { plan: "1m" }) } }),
+    paymentApi("admin-status")
   ]);
   planConfig = config;
   currentQuote = quote;
+  isAdminUser = adminStatus?.isAdmin === true;
   mySubscriptions = Array.isArray(mine.subscriptions) ? mine.subscriptions : (mine.isActive && mine.subscription ? [mine.subscription] : []);
   renderPlan();
   renderSubscription(mine);
