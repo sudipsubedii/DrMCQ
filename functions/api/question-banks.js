@@ -62,7 +62,9 @@ function safeError(error) {
   return "The protected question service could not complete this request.";
 }
 
-async function getAdminStatus(env, uid) {
+async function getAdminStatus(env, uid, email = null, emailVerified = false) {
+  const allowedEmails = String(env.DRMCQ_ADMIN_EMAILS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+  if (emailVerified === true && email && allowedEmails.includes(email.toLowerCase())) return true;
   try {
     const doc = await firestoreFetch(env, "admins/" + encodeURIComponent(uid));
     const record = decodeFields(doc?.fields);
@@ -73,8 +75,8 @@ async function getAdminStatus(env, uid) {
   }
 }
 
-async function requireAdmin(env, uid) {
-  if (!(await getAdminStatus(env, uid))) {
+async function requireAdmin(env, uid, email = null, emailVerified = false) {
+  if (!(await getAdminStatus(env, uid, email, emailVerified))) {
     return json({ error: "ADMIN_REQUIRED", message: "An active DrMCQ administrator account is required for this action." }, 403);
   }
   return null;
@@ -151,9 +153,9 @@ async function hasActiveSubscription(env, uid) {
   }
 }
 
-async function checkPremiumAccess(env, uid) {
+async function checkPremiumAccess(env, uid, email = null, emailVerified = false) {
   if (!(await premiumAccessRequired(env))) return null;
-  if (await getAdminStatus(env, uid)) return null;
+  if (await getAdminStatus(env, uid, email, emailVerified)) return null;
   if (await hasActiveSubscription(env, uid)) return null;
   return json({
     error: "PREMIUM_REQUIRED",
@@ -161,16 +163,16 @@ async function checkPremiumAccess(env, uid) {
   }, 402);
 }
 
-async function checkBankReadAccess(env, uid, bankId) {
+async function checkBankReadAccess(env, uid, bankId, userEmail = null, emailVerified = false) {
   if (!MAX_BANK_ID.test(bankId || "")) return { error: json({ error: "INVALID_BANK_ID" }, 400) };
   const bank = await getBank(env, bankId);
   if (!bank) return { error: json({ error: "BANK_NOT_FOUND" }, 404) };
   if (decodeValue(bank.fields?.published) === true) {
-    const premiumFailure = await checkPremiumAccess(env, uid);
+    const premiumFailure = await checkPremiumAccess(env, uid, userEmail, emailVerified);
     if (premiumFailure) return { error: premiumFailure };
     return { bank };
   }
-  const adminFailure = await requireAdmin(env, uid);
+  const adminFailure = await requireAdmin(env, uid, userEmail, emailVerified);
   if (adminFailure) return { error: json({ error: "BANK_NOT_AVAILABLE", message: "This question bank is not published." }, 404) };
   return { bank };
 }
@@ -179,14 +181,14 @@ async function handleGet(request, env, user) {
   const url = new URL(request.url);
   const action = url.searchParams.get("action") || "published";
   if (action === "admin-status") {
-    return json({ isAdmin: await getAdminStatus(env, user.uid) });
+    return json({ isAdmin: await getAdminStatus(env, user.uid, user.email, user.emailVerified) });
   }
   if (action === "published" || action === "admin-list") {
     if (action === "admin-list") {
-      const denied = await requireAdmin(env, user.uid);
+      const denied = await requireAdmin(env, user.uid, user.email, user.emailVerified);
       if (denied) return denied;
     } else {
-      const premiumFailure = await checkPremiumAccess(env, user.uid);
+      const premiumFailure = await checkPremiumAccess(env, user.uid, user.email, user.emailVerified);
       if (premiumFailure) return premiumFailure;
     }
     const docs = await listCollection(env, "questionBanks");
@@ -195,7 +197,7 @@ async function handleGet(request, env, user) {
   }
 
   const bankId = url.searchParams.get("bankId") || "";
-  const access = await checkBankReadAccess(env, user.uid, bankId);
+  const access = await checkBankReadAccess(env, user.uid, bankId, user.email, user.emailVerified);
   if (access.error) return access.error;
 
   if (action === "questions") {
@@ -246,7 +248,7 @@ async function handlePost(request, env, user) {
   const action = body.action;
 
   if (["create-bank", "upload-questions", "publish", "set-published", "delete"].includes(action)) {
-    const denied = await requireAdmin(env, user.uid);
+    const denied = await requireAdmin(env, user.uid, user.email, user.emailVerified);
     if (denied) return denied;
   } else {
     return json({ error: "INVALID_ACTION" }, 400);
