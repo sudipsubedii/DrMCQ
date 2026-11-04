@@ -475,6 +475,16 @@ async function loadBankQuestions(bankId) {
   const data = await protectedApiRequest("/api/question-banks?action=questions&bankId=" + encodeURIComponent(bankId));
   return Array.isArray(data.questions) ? data.questions : [];
 }
+async function previewYearQuestions(program, year) {
+  requireTrustedDevice();
+  const params = new URLSearchParams({
+    action: "preview-year",
+    program: String(program),
+    year: String(year)
+  });
+  const data = await protectedApiRequest("/api/question-banks?" + params.toString());
+  return Array.isArray(data.questions) ? data.questions : [];
+}
 async function loadBankQuestionById(bankId, questionId) {
   requireTrustedDevice();
   if (!bankId || !questionId) throw new Error("Saved question reference is incomplete.");
@@ -701,7 +711,7 @@ async function initializeDrMCQAuth() {
     }
     const app = initializeApp(firebaseConfig);
     auth = getAuth(app);
-    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
+    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
     window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult };
     window.drmcqAuth = {
       getCurrentUser: () => auth?.currentUser || null,
