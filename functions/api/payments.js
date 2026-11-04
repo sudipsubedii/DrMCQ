@@ -92,8 +92,8 @@ async function readBody(request) {
 async function getPaymentSettings(env) {
   const doc = await getDocument(env, SETTINGS_PATH);
   const stored = decodeFields(doc?.fields || {});
-  const amount = Number(stored.amountNPR ?? env.DRMCQ_PREMIUM_PRICE_NPR ?? 1);
-  const duration = Number(stored.durationDays ?? env.DRMCQ_PREMIUM_DURATION_DAYS ?? 30);
+  const amount = Number(stored.amountNPR ?? 1);
+  const duration = Number(stored.durationDays ?? 30);
   const valid = Number.isSafeInteger(amount) && amount >= 1 && amount <= 1000000 &&
     Number.isSafeInteger(duration) && duration >= 1 && duration <= 3650;
   return {
