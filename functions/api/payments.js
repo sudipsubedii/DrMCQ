@@ -102,7 +102,7 @@ async function getPaymentSettings(env) {
     planName: String(stored.planName || env.DRMCQ_PREMIUM_PLAN_NAME || "DrMCQ Premium").slice(0, 80),
     amountNPR: valid ? amount : 1,
     durationDays: valid ? duration : 30,
-    premiumRequired: typeof stored.premiumRequired === "boolean" ? stored.premiumRequired : true
+    premiumRequired: typeof stored.premiumRequired === "boolean" ? stored.premiumRequired : false
   };
 }
 async function getCoupon(env, code) {

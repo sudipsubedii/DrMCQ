@@ -1,35 +1,14 @@
 const $ = selector => document.querySelector(selector);
-const QR_DATA = {
-  esewa: ["00000000000","00000000000","00000000000","00000000000","01fdf6137f0","0104d031410","0174f9db5d0","017547525d0","017564425d0","01057928410","01fd55557f0","0001b2ec000","01177ee9f90","00412e1aa20","00d7f3130c0","004847be780","0184ddaed30","00e16be0870","004fc78e9c0","01704dcc930","019687e9620","01ca2216260","012c9bdb180","009b46cd180","00d4989fd30","01791cdb280","007417869e0","0020b9cec00","01e76de9f00","00018213160","01fd13cb580","01042ba9190","017524adf20","01744243540","01743e5e500","0104bfdf600","01fd67f9810","00000000000","00000000000","00000000000","00000000000"],
-  khalti: ["00000000000","00000000000","00000000000","00000000000","01fd2f937f0","01049c21410","017435cc5d0","0175d3b85d0","0175a1475d0","010542b1410","01fd55557f0","0001b0ee000","011732e8f90","00a94693a60","01e6bf563c0","0108fb08920","009d291c550","006b0c56a60","0176f6974c0","01296f8fbb0","01a74cc97a0","01a9a217620","0144bf9af60","0183c2db420","0055267d600","010b0d0aa00","007dc1cfee0","0008b89bfa0","01dcd6e9f10","0001de95120","01fd5b475a0","0104e91d120","0175d13df30","0174a843540","01744693180","0104979b980","01fdacebc10","00000000000","00000000000","00000000000","00000000000"]
-};
-function qrDataUrl(rows) {
-  const size = 41;
-  let path = "";
-  rows.forEach((hexRow, y) => {
-    const bits = BigInt("0x" + hexRow).toString(2).padStart(44, "0").slice(-size);
-    let x = 0;
-    while (x < size) {
-      if (bits[x] !== "1") { x += 1; continue; }
-      const first = x;
-      while (x < size && bits[x] === "1") x += 1;
-      const width = x - first;
-      path += "M" + first + " " + y + "h" + width + "v1h-" + width + "z";
-    }
-  });
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 41 41" shape-rendering="crispEdges"><rect width="41" height="41" fill="#fff"/><path fill="#000" d="' + path + '"/></svg>';
-  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-}
 const PAYMENT_METHODS = {
   esewa: {
     label: "eSewa",
-    qr: qrDataUrl(QR_DATA.esewa),
+    qr: "./assets/payments/esewa-personal-qr.png",
     walletId: "9745997040",
     holder: "Sandeep Subedi"
   },
   khalti: {
     label: "Khalti",
-    qr: qrDataUrl(QR_DATA.khalti),
+    qr: "./assets/payments/khalti-personal-qr.png",
     walletId: "9745997040",
     holder: "Sandeep Subedi"
   }
