@@ -113,12 +113,14 @@ async function handleGet(request, env, user) {
       queryDocuments(env, {
         from: [{ collectionId: "paymentRequests" }],
         where: { fieldFilter: { field: { fieldPath: "userUid" }, op: "EQUAL", value: { stringValue: user.uid } } },
-        orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }],
-        limit: 10
+        limit: 1000
       }),
       getMySubscription(env, user.uid)
     ]);
-    return json({ requests: rows.map(decodeDocument), ...subscription });
+    const requests = rows.map(decodeDocument)
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 10);
+    return json({ requests, ...subscription });
   }
   if (action === "admin-list") {
     const denied = await requireAdmin(env, user);
