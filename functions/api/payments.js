@@ -92,18 +92,48 @@ async function readBody(request) {
 async function getPaymentSettings(env) {
   const doc = await getDocument(env, SETTINGS_PATH);
   const stored = decodeFields(doc?.fields || {});
-  const amount = Number(stored.amountNPR ?? 1);
-  const duration = Number(stored.durationDays ?? 30);
-  const valid = Number.isSafeInteger(amount) && amount >= 1 && amount <= 1000000 &&
-    Number.isSafeInteger(duration) && duration >= 1 && duration <= 3650;
+  const legacyAmount = Number(stored.amountNPR ?? 1);
+  const validPrice = value => Number.isSafeInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 1000000;
+  const prices = {
+    "1m": validPrice(stored.prices?.["1m"]) ? Number(stored.prices["1m"]) : (validPrice(stored.price1MonthNPR) ? Number(stored.price1MonthNPR) : legacyAmount),
+    "6m": validPrice(stored.prices?.["6m"]) ? Number(stored.prices["6m"]) : (validPrice(stored.price6MonthsNPR) ? Number(stored.price6MonthsNPR) : legacyAmount),
+    "12m": validPrice(stored.prices?.["12m"]) ? Number(stored.prices["12m"]) : (validPrice(stored.price12MonthsNPR) ? Number(stored.price12MonthsNPR) : legacyAmount)
+  };
+  const valid = Object.values(prices).every(validPrice);
   return {
     configured: valid,
     planId: "premium",
     planName: String(stored.planName || env.DRMCQ_PREMIUM_PLAN_NAME || "DrMCQ Premium").slice(0, 80),
-    amountNPR: valid ? amount : 1,
-    durationDays: valid ? duration : 30,
+    prices,
+    amountNPR: prices["1m"],
+    durationDays: 30,
     premiumRequired: typeof stored.premiumRequired === "boolean" ? stored.premiumRequired : false
   };
+}
+function addCalendarMonths(isoDate, months) {
+  const date = new Date(isoDate);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return date.toISOString();
+}
+function activeEntitlements(userFields) {
+  const modern = Array.isArray(userFields?.subscriptions) ? userFields.subscriptions : [];
+  const legacy = userFields?.subscription && !modern.length ? [userFields.subscription] : [];
+  const now = Date.now();
+  return [...modern, ...legacy].filter(item =>
+    item && item.status === "active" &&
+    Number.isFinite(Date.parse(item.expiresAt || "")) &&
+    Date.parse(item.expiresAt) > now
+  );
+}
+function hasScopeEntitlement(entitlements, program, year) {
+  return entitlements.some(item =>
+    String(item.program || "") === String(program || "") &&
+    String(item.year || "") === String(year || "")
+  );
 }
 async function getCoupon(env, code) {
   if (!code) return null;
@@ -125,9 +155,13 @@ function validateCoupon(record) {
   if (Number(record.maxRedemptions) > 0 && Number(record.redemptions || 0) >= Number(record.maxRedemptions)) return "This coupon has reached its redemption limit.";
   return "";
 }
-async function buildQuote(env, couponCode = "") {
+async function buildQuote(env, couponCode = "", planCode = "1m") {
   const settings = await getPaymentSettings(env);
-  const baseAmountNPR = settings.amountNPR;
+  const months = { "1m": 1, "6m": 6, "12m": 12 };
+  if (!Object.prototype.hasOwnProperty.call(months, planCode)) {
+    return { error: "INVALID_PLAN", message: "Choose a 1-, 6- or 12-month subscription." };
+  }
+  const baseAmountNPR = Number(settings.prices[planCode]);
   let coupon = null;
   if (couponCode) {
     const found = await getCoupon(env, couponCode);
@@ -139,6 +173,8 @@ async function buildQuote(env, couponCode = "") {
   const discountNPR = coupon ? couponDiscount(coupon, baseAmountNPR) : 0;
   return {
     settings,
+    planCode,
+    durationMonths: months[planCode],
     baseAmountNPR,
     discountNPR,
     payableAmountNPR: Math.max(0, baseAmountNPR - discountNPR),
@@ -147,25 +183,38 @@ async function buildQuote(env, couponCode = "") {
 }
 async function getMySubscription(env, uid) {
   const userDoc = await getDocument(env, "users/" + encodeURIComponent(uid));
-  const subscription = decodeFields(userDoc?.fields || {}).subscription || null;
-  const expires = Date.parse(subscription?.expiresAt || "");
-  const active = subscription?.status === "active" && Number.isFinite(expires) && expires > Date.now();
-  return { subscription, isActive: active };
+  const fields = decodeFields(userDoc?.fields || {});
+  const subscriptions = activeEntitlements(fields);
+  const subscription = subscriptions.length
+    ? subscriptions.sort((a, b) => String(b.expiresAt).localeCompare(String(a.expiresAt)))[0]
+    : fields.subscription || null;
+  return { subscription, subscriptions, isActive: subscriptions.length > 0 };
 }
 async function makeSubscriptionWrite(env, uid, requestRecord, requestId, now) {
   const userPath = "users/" + encodeURIComponent(uid);
   const userDoc = await getDocument(env, userPath);
-  const previousSubscription = decodeFields(userDoc?.fields || {}).subscription || null;
-  const previousExpiry = previousSubscription?.status === "active" ? Date.parse(previousSubscription.expiresAt) : NaN;
-  const renewalBase = Number.isFinite(previousExpiry) && previousExpiry > Date.now() ? previousExpiry : Date.now();
-  const durationDays = Math.max(1, Math.min(3650, Number(requestRecord.durationDays) || 30));
-  const expiresAt = new Date(renewalBase + durationDays * 86400000).toISOString();
-  const subscription = {
+  const userFields = decodeFields(userDoc?.fields || {});
+  const existing = Array.isArray(userFields.subscriptions)
+    ? userFields.subscriptions
+    : (userFields.subscription ? [userFields.subscription] : []);
+  const program = String(requestRecord.program || "");
+  const year = String(requestRecord.year || "");
+  const months = Math.max(1, Math.min(12, Number(requestRecord.durationMonths) || 1));
+  const previous = existing.find(item =>
+    String(item.program || "") === program && String(item.year || "") === year &&
+    item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
+  );
+  const renewalBase = previous ? previous.expiresAt : now;
+  const expiresAt = addCalendarMonths(renewalBase, months);
+  const entitlement = {
     status: "active",
+    program,
+    year: Number(year),
     planId: String(requestRecord.planId || "premium"),
+    planCode: String(requestRecord.planCode || "1m"),
     planName: String(requestRecord.planName || "DrMCQ Premium"),
     amountNPR: Number(requestRecord.payableAmountNPR ?? requestRecord.amountNPR) || 0,
-    durationDays,
+    durationMonths: months,
     paymentMethod: String(requestRecord.method || ""),
     transactionReference: String(requestRecord.transactionReference || ""),
     couponCode: String(requestRecord.couponCode || ""),
@@ -173,12 +222,16 @@ async function makeSubscriptionWrite(env, uid, requestRecord, requestId, now) {
     startedAt: now,
     expiresAt
   };
+  const retained = existing.filter(item =>
+    !(String(item.program || "") === program && String(item.year || "") === year)
+  );
+  const subscriptions = [...retained, entitlement];
   return {
     update: {
       name: documentName(env, userPath),
-      fields: encodeFields({ subscription }),
-      updateMask: { fieldPaths: ["subscription"] }
+      fields: encodeFields({ subscriptions, subscription: entitlement })
     },
+    updateMask: { fieldPaths: ["subscriptions", "subscription"] },
     currentDocument: userDoc ? { updateTime: userDoc.updateTime } : { exists: false }
   };
 }
@@ -208,13 +261,15 @@ async function handleGet(request, env, user) {
   }
   if (action === "quote") {
     const code = String(url.searchParams.get("coupon") || "").trim().toUpperCase();
-    const quote = await buildQuote(env, code);
+    const planCode = String(url.searchParams.get("plan") || "1m");
+    const quote = await buildQuote(env, code, planCode);
     if (quote.error) return json({ error: quote.error, message: quote.message }, 400);
     return json({
+      planCode: quote.planCode,
+      durationMonths: quote.durationMonths,
       baseAmountNPR: quote.baseAmountNPR,
       discountNPR: quote.discountNPR,
       payableAmountNPR: quote.payableAmountNPR,
-      durationDays: quote.settings.durationDays,
       planName: quote.settings.planName,
       coupon: quote.coupon
     });
@@ -233,7 +288,14 @@ async function handleGet(request, env, user) {
 }
 async function createPaymentRequest(env, user, body) {
   const couponCode = String(body.couponCode || "").trim().toUpperCase();
-  const quote = await buildQuote(env, couponCode);
+  const program = String(body.program || "").trim();
+  const year = Number(body.year);
+  const planCode = String(body.planCode || "1m");
+  const supportedPrograms = ["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"];
+  if (!supportedPrograms.includes(program) || !Number.isInteger(year) || year < 1 || year > 5) {
+    return json({ error: "INVALID_SUBSCRIPTION_SCOPE", message: "Choose a valid course and academic year before subscribing." }, 400);
+  }
+  const quote = await buildQuote(env, couponCode, planCode);
   if (quote.error) return json({ error: quote.error, message: quote.message }, 400);
   const settings = quote.settings;
   const payerName = String(body.payerName || user.email || "Student").trim().slice(0, MAX_NAME_LENGTH);
@@ -274,11 +336,15 @@ async function createPaymentRequest(env, user, body) {
     payerPhone,
     method,
     planId: settings.planId,
-    planName: settings.planName,
+    program,
+    year,
+    planName: settings.planName + " · " + quote.durationMonths + (quote.durationMonths === 1 ? " month" : " months"),
+    planCode,
+    durationMonths: quote.durationMonths,
     amountNPR: quote.baseAmountNPR,
     discountNPR: quote.discountNPR,
     payableAmountNPR: payable,
-    durationDays: settings.durationDays,
+    durationDays: quote.durationMonths * 30,
     couponCode,
     transactionReference: reference,
     referenceLockId,
@@ -370,28 +436,39 @@ async function setCouponActive(env, body) {
   return json({ code, active });
 }
 async function saveSettings(env, body) {
-  const amountNPR = Number(body.amountNPR);
-  const durationDays = Number(body.durationDays);
+  const prices = {
+    "1m": Number(body.price1MonthNPR),
+    "6m": Number(body.price6MonthsNPR),
+    "12m": Number(body.price12MonthsNPR)
+  };
+  const durationDays = 30;
   const planName = String(body.planName || "DrMCQ Premium").trim().slice(0, 80);
-  if (!Number.isSafeInteger(amountNPR) || amountNPR < 1 || amountNPR > 1000000 ||
-      !Number.isSafeInteger(durationDays) || durationDays < 1 || durationDays > 3650 || !planName) {
-    return json({ error: "INVALID_PAYMENT_SETTINGS", message: "Price must be NPR 1–1,000,000 and validity must be 1–3,650 days." }, 400);
+  if (!Object.values(prices).every(value => Number.isSafeInteger(value) && value >= 1 && value <= 1000000) || !planName) {
+    return json({ error: "INVALID_PAYMENT_SETTINGS", message: "Set all three prices between NPR 1 and NPR 1,000,000 and enter a plan name." }, 400);
   }
   if (typeof body.premiumRequired !== "boolean") return json({ error: "INVALID_PAYMENT_SETTINGS", message: "Choose whether Premium access is required." }, 400);
   const existing = await getDocument(env, SETTINGS_PATH);
   const now = new Date().toISOString();
-  const fields = { amountNPR, durationDays, planName, premiumRequired: body.premiumRequired, updatedAt: now, updatedBy: body.updatedBy || "" };
-  await firestoreFetch(env, SETTINGS_PATH + (existing ? "?updateMask.fieldPaths=amountNPR&updateMask.fieldPaths=durationDays&updateMask.fieldPaths=planName&updateMask.fieldPaths=premiumRequired&updateMask.fieldPaths=updatedAt" : ""), {
-    method: existing ? "PATCH" : "PATCH",
-    body: {
-      fields: encodeFields(fields),
-      ...(existing ? {} : {})
-    }
-  }).catch(async error => {
-    if (existing || error?.status !== 404) throw error;
+  const fields = {
+    prices,
+    amountNPR: prices["1m"],
+    price1MonthNPR: prices["1m"],
+    price6MonthsNPR: prices["6m"],
+    price12MonthsNPR: prices["12m"],
+    durationDays,
+    planName,
+    premiumRequired: body.premiumRequired,
+    updatedAt: now,
+    updatedBy: String(body.updatedBy || "").slice(0, 254)
+  };
+  if (existing) {
+    await firestoreFetch(env, SETTINGS_PATH + "?updateMask.fieldPaths=prices&updateMask.fieldPaths=amountNPR&updateMask.fieldPaths=price1MonthNPR&updateMask.fieldPaths=price6MonthsNPR&updateMask.fieldPaths=price12MonthsNPR&updateMask.fieldPaths=durationDays&updateMask.fieldPaths=planName&updateMask.fieldPaths=premiumRequired&updateMask.fieldPaths=updatedAt", {
+      method: "PATCH", body: { fields: encodeFields(fields) }
+    });
+  } else {
     await firestoreFetch(env, "paymentSettings?documentId=default", { method: "POST", body: { fields: encodeFields(fields) } });
-  });
-  return json({ amountNPR, durationDays, planName, premiumRequired: body.premiumRequired });
+  }
+  return json({ prices, planName, premiumRequired: body.premiumRequired });
 }
 async function reviewPayment(env, user, body) {
   const denied = await requireAdmin(env, user);
