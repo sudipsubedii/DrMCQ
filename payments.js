@@ -130,7 +130,8 @@ function renderHistory(requests = []) {
     const title = document.createElement("strong");
     title.textContent = request.planName + " · " + formatNPR(request.amountNPR);
     const meta = document.createElement("small");
-    meta.textContent = (request.couponCode ? "Coupon " + request.couponCode + " · " : "") +
+    meta.textContent = (request.program ? request.program + " · Year " + request.year + " · " : "") +
+      (request.couponCode ? "Coupon " + request.couponCode + " · " : "") +
       (request.method === "coupon" ? "Coupon redemption" : request.method.toUpperCase() + (request.transactionReference ? " · Reference " + request.transactionReference : "")) +
       " · " + new Date(request.createdAt).toLocaleString();
     info.append(title, meta);
