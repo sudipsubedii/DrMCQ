@@ -107,7 +107,7 @@ async function getPaymentSettings(env) {
     prices,
     amountNPR: prices["1m"],
     durationDays: 30,
-    premiumRequired: typeof stored.premiumRequired === "boolean" ? stored.premiumRequired : false
+    premiumRequired: typeof stored.premiumRequired === "boolean" ? stored.premiumRequired : true
   };
 }
 function addCalendarMonths(isoDate, months) {
