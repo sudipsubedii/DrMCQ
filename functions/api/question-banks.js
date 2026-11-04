@@ -129,11 +129,47 @@ async function deleteCollection(env, path) {
   return total;
 }
 
+async function premiumAccessRequired(env) {
+  try {
+    const doc = await firestoreFetch(env, "paymentSettings/default");
+    return decodeValue(doc?.fields?.premiumRequired) === true;
+  } catch (error) {
+    if (error?.status === 404) return false;
+    throw error;
+  }
+}
+
+async function hasActiveSubscription(env, uid) {
+  try {
+    const doc = await firestoreFetch(env, "users/" + encodeURIComponent(uid));
+    const subscription = decodeValue(doc?.fields?.subscription);
+    const expiry = Date.parse(subscription?.expiresAt || "");
+    return subscription?.status === "active" && Number.isFinite(expiry) && expiry > Date.now();
+  } catch (error) {
+    if (error?.status === 404) return false;
+    throw error;
+  }
+}
+
+async function checkPremiumAccess(env, uid) {
+  if (!(await premiumAccessRequired(env))) return null;
+  if (await getAdminStatus(env, uid)) return null;
+  if (await hasActiveSubscription(env, uid)) return null;
+  return json({
+    error: "PREMIUM_REQUIRED",
+    message: "An active DrMCQ Premium subscription is required to access published question banks. Open Go Premium to subscribe or redeem a coupon."
+  }, 402);
+}
+
 async function checkBankReadAccess(env, uid, bankId) {
   if (!MAX_BANK_ID.test(bankId || "")) return { error: json({ error: "INVALID_BANK_ID" }, 400) };
   const bank = await getBank(env, bankId);
   if (!bank) return { error: json({ error: "BANK_NOT_FOUND" }, 404) };
-  if (decodeValue(bank.fields?.published) === true) return { bank };
+  if (decodeValue(bank.fields?.published) === true) {
+    const premiumFailure = await checkPremiumAccess(env, uid);
+    if (premiumFailure) return { error: premiumFailure };
+    return { bank };
+  }
   const adminFailure = await requireAdmin(env, uid);
   if (adminFailure) return { error: json({ error: "BANK_NOT_AVAILABLE", message: "This question bank is not published." }, 404) };
   return { bank };
@@ -149,6 +185,9 @@ async function handleGet(request, env, user) {
     if (action === "admin-list") {
       const denied = await requireAdmin(env, user.uid);
       if (denied) return denied;
+    } else {
+      const premiumFailure = await checkPremiumAccess(env, user.uid);
+      if (premiumFailure) return premiumFailure;
     }
     const docs = await listCollection(env, "questionBanks");
     const banks = docs.map(decodeDocument).filter(bank => action === "admin-list" || bank.published === true);
