@@ -37,6 +37,7 @@ const PAYMENT_METHODS = {
 const ADMIN_WHATSAPP = ["9779740261041", "9779745997040"];
 let selectedMethod = "esewa";
 let planConfig = null;
+let currentQuote = null;
 let lastRequest = null;
 
 function setMessage(node, message, error = false) {
@@ -44,7 +45,7 @@ function setMessage(node, message, error = false) {
   node.textContent = message || "";
   node.classList.toggle("is-error", Boolean(error));
 }
-async function paymentApi(action, { method = "GET", body = null } = {}) {
+async function paymentApi(action, { method = "GET", body = null, params = {} } = {}) {
   const auth = window.drmcqAuth;
   if (!auth?.getIdToken || !auth?.getDeviceCredential || !auth.isDeviceAuthorized?.()) {
     throw new Error("Sign in and verify one of your registered devices before using payments.");
@@ -54,7 +55,8 @@ async function paymentApi(action, { method = "GET", body = null } = {}) {
     "X-DrMCQ-Device-Credential": auth.getDeviceCredential()
   };
   if (body !== null) headers["Content-Type"] = "application/json";
-  const url = "/api/payments" + (method === "GET" ? "?action=" + encodeURIComponent(action) : "");
+  const query = new URLSearchParams({ action, ...Object.fromEntries(Object.entries(params).map(([key, value]) => [key, String(value)])) });
+  const url = "/api/payments" + (method === "GET" ? "?" + query.toString() : "");
   const response = await fetch(url, {
     method,
     headers,
@@ -86,6 +88,9 @@ function renderSubscription(result) {
   const node = $("#paymentSubscriptionStatus");
   if (!node) return;
   const sub = result?.subscription;
+  const premiumButton = $("#paymentOpenBtn");
+  premiumButton?.classList.toggle("is-premium-active", Boolean(result?.isActive));
+  if (premiumButton) premiumButton.textContent = result?.isActive ? "Premium active" : "Go Premium";
   if (result?.isActive && sub) {
     node.className = "payment-subscription-status is-active";
     node.textContent = "Premium is active until " + new Date(sub.expiresAt).toLocaleDateString() + ".";
@@ -115,7 +120,9 @@ function renderHistory(requests = []) {
     const title = document.createElement("strong");
     title.textContent = request.planName + " · " + formatNPR(request.amountNPR);
     const meta = document.createElement("small");
-    meta.textContent = request.method.toUpperCase() + " · Reference " + request.transactionReference + " · " + new Date(request.createdAt).toLocaleString();
+    meta.textContent = (request.couponCode ? "Coupon " + request.couponCode + " · " : "") +
+      (request.method === "coupon" ? "Coupon redemption" : request.method.toUpperCase() + (request.transactionReference ? " · Reference " + request.transactionReference : "")) +
+      " · " + new Date(request.createdAt).toLocaleString();
     info.append(title, meta);
     const badge = document.createElement("span");
     badge.className = "payment-status-badge status-" + request.status;
@@ -126,13 +133,31 @@ function renderHistory(requests = []) {
 }
 function renderPlan() {
   const configured = Boolean(planConfig?.configured);
-  $("#paymentPlanName").textContent = planConfig?.planName || "DrMCQ Premium";
-  $("#paymentPlanPrice").textContent = configured ? formatNPR(planConfig.amountNPR) : "Price not configured";
-  $("#paymentPlanDuration").textContent = configured ? planConfig.durationDays + " days of access" : "Access duration: 30 days (default)";
+  const quote = currentQuote || {
+    baseAmountNPR: planConfig?.amountNPR || 1,
+    discountNPR: 0,
+    payableAmountNPR: planConfig?.amountNPR || 1,
+    durationDays: planConfig?.durationDays || 30,
+    planName: planConfig?.planName || "DrMCQ Premium"
+  };
+  $("#paymentPlanName").textContent = quote.planName || planConfig?.planName || "DrMCQ Premium";
+  $("#paymentPlanPrice").textContent = formatNPR(quote.payableAmountNPR);
+  $("#paymentPlanDuration").textContent = quote.durationDays + " days of access";
+  $("#paymentBasePrice").textContent = formatNPR(quote.baseAmountNPR);
+  $("#paymentDiscount").textContent = quote.discountNPR ? "−" + formatNPR(quote.discountNPR) : formatNPR(0);
+  $("#paymentDiscountRow").classList.toggle("hidden", !quote.discountNPR);
+  const fullyCovered = quote.payableAmountNPR === 0 && Boolean(quote.coupon);
+  $("#paymentMethodButtons").classList.toggle("hidden", fullyCovered);
+  $("#paymentQrCard").classList.toggle("hidden", fullyCovered);
+  $("#paymentReferenceField").classList.toggle("hidden", fullyCovered);
+  $("#paymentPayerPhoneField").classList.toggle("hidden", fullyCovered);
+  $("#paymentSubmitBtn").textContent = fullyCovered ? "Redeem coupon & activate Premium" : "Submit for admin approval";
   const warning = $("#paymentPlanNotice");
-  warning.textContent = configured
-    ? "Pay the exact amount shown. DrMCQ access is activated only after an administrator verifies the payment and approves your request."
-    : "Payment requests are temporarily disabled. The administrator must set DRMCQ_PREMIUM_PRICE_NPR in Cloudflare Pages before accepting payments.";
+  warning.textContent = fullyCovered
+    ? "This coupon covers the full subscription price. Redeeming it activates Premium immediately."
+    : quote.discountNPR
+      ? "Coupon applied. Pay the reduced amount shown above; access starts after the administrator verifies your payment."
+      : "Pay the exact amount shown. Premium access is activated only after the administrator verifies your wallet payment.";
   $("#paymentSubmitBtn").disabled = !configured;
 }
 function createWhatsAppLinks(request) {
@@ -142,7 +167,8 @@ function createWhatsAppLinks(request) {
     "Student: " + (request.payerName || authUser?.displayName || "Student"),
     "Email: " + (authUser?.email || ""),
     "Plan: " + request.planName,
-    "Amount: " + formatNPR(request.amountNPR),
+    "Amount: " + formatNPR(request.payableAmountNPR ?? request.amountNPR),
+    "Discount: " + formatNPR(request.discountNPR || 0),
     "Method: " + request.method.toUpperCase(),
     "Transaction reference: " + request.transactionReference,
     "Request ID: " + request.id,
@@ -164,14 +190,147 @@ function createWhatsAppLinks(request) {
 async function refreshPaymentData() {
   const auth = window.drmcqAuth;
   if (!auth?.isDeviceAuthorized?.()) return;
-  const [config, mine] = await Promise.all([
+  const [config, mine, quote] = await Promise.all([
     paymentApi("config"),
-    paymentApi("mine")
+    paymentApi("mine"),
+    paymentApi("quote")
   ]);
   planConfig = config;
+  currentQuote = quote;
   renderPlan();
   renderSubscription(mine);
   renderHistory(mine.requests || []);
+}
+async function applyCoupon() {
+  const button = $("#applyCouponBtn");
+  const code = $("#paymentCouponCode").value.trim().toUpperCase();
+  button.disabled = true;
+  setMessage($("#paymentCouponMessage"), code ? "Checking coupon…" : "Removing coupon…");
+  try {
+    currentQuote = await paymentApi("quote", { params: code ? { coupon: code } : {} });
+    renderPlan();
+    setMessage($("#paymentCouponMessage"), currentQuote.coupon
+      ? "Coupon " + currentQuote.coupon.code + " applied successfully."
+      : "No coupon applied.");
+  } catch (error) {
+    setMessage($("#paymentCouponMessage"), error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+function renderAdminSettings() {
+  if (!planConfig) return;
+  $("#adminPlanName").value = planConfig.planName || "DrMCQ Premium";
+  $("#adminPremiumPrice").value = String(planConfig.amountNPR || 1);
+  $("#adminPlanDuration").value = String(planConfig.durationDays || 30);
+  $("#adminPremiumRequired").checked = planConfig.premiumRequired === true;
+}
+async function refreshAdminSettings() {
+  planConfig = await paymentApi("config");
+  renderAdminSettings();
+}
+async function saveAdminSettings() {
+  const button = $("#savePaymentSettingsBtn");
+  button.disabled = true;
+  setMessage($("#paymentSettingsMessage"), "Saving subscription settings…");
+  try {
+    await paymentApi("", {
+      method: "POST",
+      body: {
+        action: "save-settings",
+        planName: $("#adminPlanName").value.trim(),
+        amountNPR: Number($("#adminPremiumPrice").value),
+        durationDays: Number($("#adminPlanDuration").value),
+        premiumRequired: $("#adminPremiumRequired").checked
+      }
+    });
+    await refreshPaymentData();
+    renderAdminSettings();
+    setMessage($("#paymentSettingsMessage"), "Subscription settings saved.");
+  } catch (error) {
+    setMessage($("#paymentSettingsMessage"), error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+function couponDescription(coupon) {
+  if (coupon.discountType === "free") return "100% off · Free access";
+  if (coupon.discountType === "percent") return String(coupon.discountValue) + "% discount";
+  return formatNPR(coupon.discountValue) + " off";
+}
+async function refreshCouponCards() {
+  const data = await paymentApi("admin-coupons");
+  const list = $("#paymentCouponCards");
+  list.replaceChildren();
+  if (!data.coupons.length) {
+    const empty = document.createElement("p");
+    empty.className = "payment-empty";
+    empty.textContent = "No coupon cards created yet.";
+    list.append(empty);
+    return;
+  }
+  data.coupons.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  data.coupons.forEach(coupon => {
+    const card = document.createElement("article");
+    card.className = "coupon-admin-card";
+    const top = document.createElement("div");
+    top.className = "coupon-admin-card-top";
+    const code = document.createElement("strong");
+    code.textContent = coupon.code;
+    const status = document.createElement("span");
+    status.className = "payment-status-badge " + (coupon.active ? "status-approved" : "status-rejected");
+    status.textContent = coupon.active ? "Active" : "Disabled";
+    top.append(code, status);
+    const title = document.createElement("div");
+    title.className = "coupon-admin-card-title";
+    title.textContent = coupon.title + " · " + couponDescription(coupon);
+    const meta = document.createElement("small");
+    meta.textContent = "Redeemed " + Number(coupon.redemptions || 0) + (Number(coupon.maxRedemptions) > 0 ? " / " + coupon.maxRedemptions : "") +
+      (coupon.expiresAt ? " · Expires " + new Date(coupon.expiresAt).toLocaleDateString() : " · No expiry");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "button button-outline";
+    toggle.textContent = coupon.active ? "Disable coupon" : "Enable coupon";
+    toggle.addEventListener("click", async () => {
+      toggle.disabled = true;
+      try {
+        await paymentApi("", { method: "POST", body: { action: "set-coupon-active", code: coupon.code, active: !coupon.active } });
+        await refreshCouponCards();
+      } catch (error) {
+        alert(error.message);
+        toggle.disabled = false;
+      }
+    });
+    card.append(top, title, meta, toggle);
+    list.append(card);
+  });
+}
+async function createCouponCard() {
+  const button = $("#createCouponBtn");
+  button.disabled = true;
+  setMessage($("#couponCreateMessage"), "Creating coupon card…");
+  try {
+    const payload = {
+      action: "create-coupon",
+      title: $("#couponTitle").value.trim(),
+      code: $("#couponCode").value.trim(),
+      discountType: $("#couponDiscountType").value,
+      discountValue: Number($("#couponDiscountValue").value || 100),
+      maxRedemptions: Number($("#couponMaxUses").value || 0),
+      expiresAt: $("#couponExpiry").value || ""
+    };
+    const result = await paymentApi("", { method: "POST", body: payload });
+    $("#couponTitle").value = "";
+    $("#couponCode").value = "";
+    $("#couponMaxUses").value = "";
+    $("#couponExpiry").value = "";
+    setMessage($("#couponCreateMessage"), "Coupon " + result.code + " created.");
+    await refreshCouponCards();
+  } catch (error) {
+    setMessage($("#couponCreateMessage"), error.message, true);
+  } finally {
+    button.disabled = false;
+  }
 }
 async function openPaymentDialog() {
   if (!window.drmcqAuth?.getCurrentUser?.()) {
@@ -218,7 +377,9 @@ async function refreshAdminQueue() {
     detail.textContent = [
       request.userEmail,
       request.method.toUpperCase() + " · " + request.planName + " · " + request.durationDays + " days",
-      "Reference: " + request.transactionReference,
+      "List price: " + formatNPR(request.amountNPR) + " · Discount: " + formatNPR(request.discountNPR || 0) + " · Payable: " + formatNPR(request.payableAmountNPR ?? request.amountNPR),
+      request.couponCode ? "Coupon: " + request.couponCode : "",
+      request.transactionReference ? "Reference: " + request.transactionReference : "Coupon redemption",
       request.payerPhone ? "Payer phone: " + request.payerPhone : "",
       "Submitted: " + new Date(request.createdAt).toLocaleString(),
       "UID: " + request.userUid
@@ -263,11 +424,24 @@ async function initializePayments() {
     $("#paymentAdminDialog").showModal();
     setMessage($("#paymentAdminMessage"), "Loading payment requests…");
     try {
-      await refreshAdminQueue();
+      await Promise.all([refreshAdminQueue(), refreshAdminSettings(), refreshCouponCards()]);
       setMessage($("#paymentAdminMessage"), "");
     } catch (error) {
       setMessage($("#paymentAdminMessage"), error.message, true);
     }
+  });
+  $("#applyCouponBtn").addEventListener("click", applyCoupon);
+  $("#paymentCouponCode").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); applyCoupon(); } });
+  $("#savePaymentSettingsBtn").addEventListener("click", saveAdminSettings);
+  $("#createCouponBtn").addEventListener("click", createCouponCard);
+  $("#refreshPaymentQueueBtn")?.addEventListener("click", async () => {
+    try { await refreshAdminQueue(); await refreshAdminSettings(); await refreshCouponCards(); setMessage($("#paymentAdminMessage"), "Payment data refreshed."); }
+    catch (error) { setMessage($("#paymentAdminMessage"), error.message, true); }
+  });
+  $("#couponDiscountType").addEventListener("change", () => {
+    const free = $("#couponDiscountType").value === "free";
+    $("#couponDiscountValue").disabled = free;
+    $("#couponDiscountValue").value = free ? "100" : ($("#couponDiscountValue").value || "10");
   });
   $("#paymentMethodButtons").addEventListener("click", event => {
     const button = event.target.closest("[data-payment-method]");
@@ -291,8 +465,14 @@ async function initializePayments() {
       $("#paymentReference").value = "";
       $("#paymentResult").classList.remove("hidden");
       $("#paymentResultId").textContent = "Request ID: " + request.id;
-      createWhatsAppLinks(request);
-      setMessage($("#paymentFormMessage"), "Request submitted. Your Premium access remains locked until admin approval.");
+      if (request.autoApproved) {
+        $("#paymentWhatsAppLinks").replaceChildren();
+        $("#paymentWhatsAppNote").textContent = "";
+        setMessage($("#paymentFormMessage"), "Coupon redeemed. Premium access is active now.");
+      } else {
+        createWhatsAppLinks(request);
+        setMessage($("#paymentFormMessage"), "Request submitted. Your Premium access remains locked until admin approval.");
+      }
       await refreshPaymentData();
     } catch (error) {
       setMessage($("#paymentFormMessage"), error.message, true);
