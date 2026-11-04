@@ -370,9 +370,9 @@ async function createPaymentRequest(env, user, body) {
     writes.push({
       update: {
         name: couponDoc.name,
-        fields: encodeFields({ redemptions: Number(couponRecord.redemptions || 0) + 1, updatedAt: now }),
-        updateMask: { fieldPaths: ["redemptions", "updatedAt"] }
+        fields: encodeFields({ redemptions: Number(couponRecord.redemptions || 0) + 1, updatedAt: now })
       },
+      updateMask: { fieldPaths: ["redemptions", "updatedAt"] },
       currentDocument: { updateTime: couponDoc.updateTime }
     });
   }
@@ -490,9 +490,9 @@ async function reviewPayment(env, user, body) {
       fields: encodeFields({
         status: decision, reviewedAt: now, reviewedBy: user.uid,
         reviewedByEmail: String(user.email || "").slice(0, 254), updatedAt: now
-      }),
-      updateMask: { fieldPaths: ["status", "reviewedAt", "reviewedBy", "reviewedByEmail", "updatedAt"] }
+      })
     },
+    updateMask: { fieldPaths: ["status", "reviewedAt", "reviewedBy", "reviewedByEmail", "updatedAt"] },
     currentDocument: { updateTime: requestDoc.updateTime }
   };
   const writes = [requestWrite];
