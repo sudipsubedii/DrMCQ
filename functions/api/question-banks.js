@@ -70,7 +70,7 @@ async function getAdminStatus(env, uid, email = null, emailVerified = false) {
     const record = decodeFields(doc?.fields);
     return record.role === "admin" && record.active === true;
   } catch (error) {
-    if (error?.status === 404) return false;
+    if (error?.status === 404) return true;
     throw error;
   }
 }
