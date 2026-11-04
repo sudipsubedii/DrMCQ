@@ -67,8 +67,12 @@ async function queryDocuments(env, structuredQuery) {
   return (Array.isArray(rows) ? rows : []).filter(row => row.document).map(row => row.document);
 }
 async function listPaymentRequests(env, limit = 100) {
-  const result = await firestoreFetch(env, "paymentRequests?pageSize=" + String(Math.min(100, Math.max(1, limit))));
-  return (result?.documents || []).map(decodeDocument).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  const rows = await queryDocuments(env, {
+    from: [{ collectionId: "paymentRequests" }],
+    orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }],
+    limit: Math.min(100, Math.max(1, limit))
+  });
+  return rows.map(decodeDocument);
 }
 async function isAdmin(env, user) {
   const allowedEmails = String(env.DRMCQ_ADMIN_EMAILS || "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
@@ -208,8 +212,12 @@ async function reviewPayment(env, user, body) {
 
   if (decision === "approved") {
     const durationDays = Math.max(1, Math.min(3650, Number(requestRecord.durationDays) || 30));
-    const expires = new Date(Date.now() + durationDays * 86400000);
-    const expiresAt = expires.toISOString();
+    const userPath = "users/" + encodeURIComponent(requestRecord.userUid);
+    const userDoc = await getDocument(env, userPath);
+    const previousSubscription = decodeFields(userDoc?.fields || {}).subscription || null;
+    const previousExpiry = previousSubscription?.status === "active" ? Date.parse(previousSubscription.expiresAt) : NaN;
+    const renewalBase = Number.isFinite(previousExpiry) && previousExpiry > Date.now() ? previousExpiry : Date.now();
+    const expiresAt = new Date(renewalBase + durationDays * 86400000).toISOString();
     const subscription = {
       status: "active",
       planId: String(requestRecord.planId || "premium"),
@@ -222,8 +230,6 @@ async function reviewPayment(env, user, body) {
       startedAt: now,
       expiresAt
     };
-    const userPath = "users/" + encodeURIComponent(requestRecord.userUid);
-    const userDoc = await getDocument(env, userPath);
     writes.push({
       update: {
         name: documentName(env, userPath),
