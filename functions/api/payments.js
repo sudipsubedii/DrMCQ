@@ -522,8 +522,12 @@ async function reviewPayment(env, user, body) {
   try {
     await firestoreFetch(env, ":commit", { method: "POST", body: { writes } });
   } catch (error) {
-    if (error?.status === 409 || error?.status === 400) {
-      return json({ error: "PAYMENT_REVIEW_CONFLICT", message: "The payment changed while you were reviewing it. Refresh the queue and try again." }, 409);
+    if (error?.status === 409) {
+      return json({ error: "PAYMENT_REVIEW_CONFLICT", message: "The payment request changed while you were reviewing it. Refresh the queue and try again." }, 409);
+    }
+    if (error?.status === 400) {
+      const detail = error?.data?.error?.message || error?.data?.message || "Firestore rejected the approval write.";
+      return json({ error: "PAYMENT_REVIEW_WRITE_REJECTED", message: detail }, 502);
     }
     throw error;
   }
