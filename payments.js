@@ -338,6 +338,8 @@ async function openPaymentDialog() {
     setMessage($("#paymentFormMessage"), "Sign in before submitting a payment request.", true);
     return;
   }
+  renderMethod();
+  $("#paymentResult").classList.add("hidden");
   $("#paymentDialog").showModal();
   setMessage($("#paymentFormMessage"), "Loading payment details…");
   try {
@@ -346,7 +348,6 @@ async function openPaymentDialog() {
   } catch (error) {
     setMessage($("#paymentFormMessage"), error.message, true);
   }
-  renderMethod();
 }
 async function refreshAdminQueue() {
   const data = await paymentApi("admin-list");
