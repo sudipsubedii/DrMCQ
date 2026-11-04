@@ -292,7 +292,8 @@ async function createPaymentRequest(env, user, body) {
   const year = Number(body.year);
   const planCode = String(body.planCode || "1m");
   const supportedPrograms = ["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"];
-  if (!supportedPrograms.includes(program) || !Number.isInteger(year) || year < 1 || year > 5) {
+  const maxYear = ({ MBBS: 5, BDS: 5, BSC_NURSING: 4, BMLT: 4, BPT: 4 })[program] || 0;
+  if (!supportedPrograms.includes(program) || !Number.isInteger(year) || year < 1 || year > maxYear) {
     return json({ error: "INVALID_SUBSCRIPTION_SCOPE", message: "Choose a valid course and academic year before subscribing." }, 400);
   }
   const quote = await buildQuote(env, couponCode, planCode);
