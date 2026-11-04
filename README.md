@@ -68,55 +68,80 @@ Facebook and Instagram links currently open their general sites because official
 - Confirm privacy/terms content and social profile URLs are accurate.
 
 
-## Premium subscriptions, personal QR payments and coupon cards
+## Premium subscriptions, course/year access, and personal QR payments
 
-The feature branch `feature/personal-qr-payments` contains a student checkout and protected Cloudflare Pages API for the personal eSewa and Khalti QR codes. The QR patterns are embedded in `payments.js` and were regenerated from the wallet data decoded from the uploaded QR images:
-- eSewa / Khalti wallet ID: `9745997040`
-- Account holder displayed to students: `Sandeep Subedi`
+The feature branch `feature/personal-qr-payments` adds subscription checkout, payment approval, coupon cards, course/year entitlements, ten-question previews and a gold liquid-glass Premium button.
 
-### Default test plan
+### Personal wallet details
 
-- Initial price: **NPR 1**.
-- Initial validity: **30 days**.
-- The administrator can change the plan name, price and duration from the Payment requests → Plan settings section.
-- Premium content enforcement is **off by default** to avoid unexpectedly blocking existing students. Turn on “Require Premium for published question banks” only when the intended paywall behavior is ready. When enabled, the server checks `users/{uid}.subscription` on both published-bank listing and question access. Admin accounts retain access through their `admins/{uid}` record.
+- eSewa and Khalti QR files are stored in `assets/payments/`.
+- Account holder shown to users: `Sandeep Subedi`.
+- Wallet ID shown to users: `9745997040`.
+- Admin WhatsApp click-to-chat destinations: `+977 9740261041` and `+977 9745997040`.
+- Admin email allowlist: `sudipsubedi1024@gmail.com`.
 
-### Admin access and Cloudflare setup
+### Subscription scope and terms
 
-In Cloudflare Pages → Settings → Variables and Secrets, configure this in the **Preview** environment first:
-- Variable `DRMCQ_ADMIN_EMAILS` = `sudipsubedi1024@gmail.com` (comma-separated list if additional verified admin emails are added).
-- The allowlisted email must be verified in Firebase Authentication.
-- Existing protected-API variables/secrets/bindings are also required: `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_SERVICE_ACCOUNT_JSON`, and `DRMCQ_DEVICE_REGISTRY`.
+A subscription is specific to one programme and one academic year. Supported programmes and current year counts are:
+- MBBS: Years 1–5.
+- BDS: Years 1–5.
+- B.Sc. Nursing: Years 1–4.
+- BMLT: Years 1–4.
+- BPT: Years 1–4.
 
-The price is initialized from a server-side default of NPR 1 and is persisted in Firestore under `paymentSettings/default` after the administrator saves settings. There is no need to set `DRMCQ_PREMIUM_PRICE_NPR` for this version. Admin settings and coupon creation are performed only through the authenticated protected API.
+The student chooses their programme, year and one of three terms: 1 month, 6 months or 12 months. Each term has a separate administrator-configurable NPR price. The initial test price for each term is NPR 1. Expiry is calculated using calendar months. The backend stores the entitlement in `users/{uid}.subscriptions[]` with programme, year, term, start and expiry dates. The previous single `users/{uid}.subscription` property remains readable for legacy accounts.
 
-### Coupon cards
+Approving a wallet payment adds or renews only that matching programme/year entitlement. The Premium tick appears beside the student's greeting when they have at least one active subscription. Other programme/year combinations remain locked.
 
-Admins can create:
-- Percentage coupons (for example, 20% off).
-- Fixed NPR discounts.
-- 100% / free subscription coupons.
+### Preview and server-side access
 
-Each coupon has a title, unique code, optional expiry date, maximum redemption count (0 = unlimited), and active/disabled state. A coupon that reduces the payable amount to zero activates the subscription immediately; partial discounts still require a wallet payment and admin approval. Coupon usage is reserved when a payment claim is submitted and is released if that claim is rejected. Coupon validation and redemption are performed server-side.
+- Year cards show the access state and offer `Preview 10 questions`.
+- The preview is served by `GET /api/question-banks?action=preview-year&program=...&year=...` and is capped at ten published question records across that course/year.
+- Full question-bank reads require an active entitlement for the exact bank programme/year (or administrator access).
+- Direct question reads also require the matching entitlement. Unpaid preview access is limited to the ten-question preview endpoint.
+- AI explanation requests enforce the same course/year entitlement before spending the daily AI allowance.
+- The global Premium requirement is controlled by `paymentSettings/default.premiumRequired`; the admin dashboard defaults it to enabled. Admin accounts bypass the gate.
 
-### Payment flow and limitations
+### Administrator settings and coupon cards
 
-- Students sign in, choose eSewa or Khalti, scan the personal QR, pay the displayed amount, then submit the wallet transaction reference.
-- An admin checks the actual wallet transaction before approving. A payment reference or WhatsApp claim is not proof by itself.
-- Approval writes or renews `users/{uid}.subscription` with an expiry timestamp.
-- A transaction reference is locked against duplicate use while a claim is pending or approved; rejecting the request releases the reference lock.
-- WhatsApp links prefill a message to `+977 9740261041` or `+977 9745997040`. They are click-to-chat links: the user must press Send. Automatic WhatsApp delivery needs WhatsApp Business Cloud API configuration and is not included.
-- Receipt screenshot upload is not included because no private object-storage binding has been configured.
-- The paywall toggle currently protects all published question banks as a single group; there are no per-bank free/premium categories yet.
+The Payment requests dashboard includes:
+- Plan name and separate 1-, 6- and 12-month prices.
+- A switch for enforcing Premium access.
+- Coupon cards with percentage, fixed-NPR or free discounts.
+- Optional expiry and maximum redemptions, plus enable/disable control.
+- A payment review queue separated into `Awaiting approval` and `Reviewed requests`.
 
-### Preview testing checklist
+A 100% coupon creates the scoped entitlement immediately. Partial discounts still require the remaining wallet amount and admin verification. Coupon redemption is reserved on claim submission and decremented if the payment request is rejected.
 
-1. Configure Preview secrets/bindings above and deploy the feature branch to a Cloudflare Pages Preview environment linked to a separate staging Firebase project and device-registry namespace.
-2. Sign in with the allowlisted verified admin email and confirm the Payment requests button appears.
-3. Confirm the default NPR 1 / 30-day plan; change price and duration and refresh to confirm settings persist.
-4. Create a percentage coupon, a fixed NPR coupon, and a free coupon. Test expiry, redemption limits, disable/enable, partial discount and 100% redemption.
-5. Test a student payment claim, duplicate reference rejection, admin approval, expiry date and rejection.
-6. Toggle the paywall on and confirm a non-subscribed test account receives a Premium-required response while an active subscription and admin account can access the published question banks.
-7. Keep the paywall off until the premium/free content policy is agreed and the test is complete.
+### Payment approval and WhatsApp
 
-Do not merge or deploy to Production until Preview testing passes. No production Cloudflare settings, Firebase rules or live deployment have been changed by this feature branch.
+Students scan the personal eSewa/Khalti QR, pay the exact amount, and submit the wallet transaction reference. Admins must verify receipt in the wallet before approving. Approval updates the request status and creates/renews the scoped entitlement in the same Firestore commit. Transaction references are locked against reuse while pending/approved; rejecting releases the reference lock.
+
+WhatsApp currently opens a prefilled click-to-chat message for one of the two admin numbers. The sender still has to press Send. Automatic server-side WhatsApp delivery requires a WhatsApp Business Cloud API setup and is not included. Payment-receipt screenshot upload is not included because no private storage binding has been configured.
+
+### Preview environment setup
+
+Configure Cloudflare Pages **Preview** variables/secrets/bindings:
+- Variable `DRMCQ_ADMIN_EMAILS=sudipsubedi1024@gmail.com`. The allowlisted Firebase account must be email-verified.
+- Variable `FIREBASE_API_KEY` for the same Firebase project as the browser config.
+- Variable `FIREBASE_PROJECT_ID` for the same Firebase project.
+- Variable `FIREBASE_WEB_CONFIG_JSON` containing that project's public Web config (`apiKey`, `authDomain`, `projectId`, `messagingSenderId`, `appId`, plus optional storage and measurement fields).
+- Secret `FIREBASE_SERVICE_ACCOUNT_JSON` for the same Firestore project.
+- Durable Object binding `DRMCQ_DEVICE_REGISTRY` to the Preview `UserDeviceRegistry` namespace from Worker `drmcq-device-registry-preview`.
+
+Do not use the Production Durable Object namespace for Preview. The Preview Firebase variables previously configured in this workspace point to `drmcq-fe509`; unless a separate staging project is configured, payment/settings/request data is stored in that same Firestore project. Do not treat it as isolated test data.
+
+### Test checklist
+
+1. Verify the Firebase web config endpoint and registered-device verification on the current branch Preview.
+2. Sign in with the verified administrator account and open Payment requests.
+3. Confirm the three term prices default to NPR 1; change each price and confirm it persists after refresh.
+4. Create and test percentage, fixed and free coupons, including expiry, redemption limits and disable/enable.
+5. Submit a scoped payment claim for one test programme/year/term. Confirm it appears under Awaiting approval.
+6. Approve it and confirm it moves to Reviewed requests, then verify the student sees the gold tick and only that programme/year opens.
+7. Confirm a different year/course remains locked; confirm its ten-question preview returns no more than ten questions.
+8. Verify AI explanations also require the matching course/year entitlement.
+9. Test rejection, duplicate transaction-reference prevention, subscription renewal and expiry.
+10. Keep Production untouched until Preview end-to-end testing passes and the database has been deliberately separated or confirmed safe for the test.
+
+No Production branch merge or live-site deployment is performed by this feature branch.
