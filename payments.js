@@ -18,6 +18,10 @@ let selectedMethod = "esewa";
 let planConfig = null;
 let currentQuote = null;
 let lastRequest = null;
+let mySubscriptions = [];
+let selectedProgram = "";
+let selectedYear = "";
+let selectedPlanCode = "1m";
 
 function setMessage(node, message, error = false) {
   if (!node) return;
@@ -63,22 +67,47 @@ function renderMethod() {
     button.setAttribute("aria-pressed", active ? "true" : "false");
   });
 }
+function hasScopeAccess(program, year) {
+  const now = Date.now();
+  return mySubscriptions.some(item =>
+    String(item.program || "") === String(program || "") &&
+    String(item.year || "") === String(year || "") &&
+    item.status === "active" &&
+    Date.parse(item.expiresAt || "") > now
+  );
+}
+function renderPremiumBadge() {
+  const active = mySubscriptions.some(item =>
+    item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
+  );
+  $("#studyPremiumBadge")?.classList.toggle("hidden", !active);
+  const premiumButton = $("#paymentOpenBtn");
+  premiumButton?.classList.toggle("is-premium-active", active);
+  if (premiumButton) {
+    premiumButton.innerHTML = active
+      ? '<span class="premium-spark" aria-hidden="true">✦</span><span>Premium active</span>'
+      : '<span class="premium-spark" aria-hidden="true">✦</span><span>Go Premium</span>';
+  }
+}
 function renderSubscription(result) {
   const node = $("#paymentSubscriptionStatus");
   if (!node) return;
   const sub = result?.subscription;
-  const premiumButton = $("#paymentOpenBtn");
-  premiumButton?.classList.toggle("is-premium-active", Boolean(result?.isActive));
-  if (premiumButton) premiumButton.textContent = result?.isActive ? "Premium active" : "Go Premium";
+  mySubscriptions = Array.isArray(result?.subscriptions)
+    ? result.subscriptions
+    : (result?.isActive && sub ? [sub] : []);
+  renderPremiumBadge();
   if (result?.isActive && sub) {
     node.className = "payment-subscription-status is-active";
-    node.textContent = "Premium is active until " + new Date(sub.expiresAt).toLocaleDateString() + ".";
+    node.textContent = "Premium active for " + (sub.program || "your course") +
+      (sub.year ? " · Year " + sub.year : "") +
+      " until " + new Date(sub.expiresAt).toLocaleDateString() + ".";
   } else if (sub?.status === "active") {
     node.className = "payment-subscription-status is-inactive";
-    node.textContent = "Your previous Premium access has expired. Submit a new payment request to renew.";
+    node.textContent = "Your previous subscription has expired. Choose a course and year to renew.";
   } else {
     node.className = "payment-subscription-status is-inactive";
-    node.textContent = "No active Premium subscription is linked to this account.";
+    node.textContent = "No active course/year subscription is linked to this account.";
   }
 }
 function renderHistory(requests = []) {
@@ -110,39 +139,61 @@ function renderHistory(requests = []) {
     list.append(row);
   });
 }
+function currentPlanPrice() {
+  return Number(planConfig?.prices?.[selectedPlanCode] || planConfig?.amountNPR || 1);
+}
+function durationLabel(code) {
+  return ({ "1m": "1 month", "6m": "6 months", "12m": "12 months" })[code] || "1 month";
+}
+function renderPlanCards() {
+  const prices = planConfig?.prices || { "1m": 1, "6m": 1, "12m": 1 };
+  document.querySelectorAll("[data-plan-code]").forEach(button => {
+    const code = button.dataset.planCode;
+    const price = Number(prices[code] || 1);
+    button.classList.toggle("is-selected", code === selectedPlanCode);
+    button.setAttribute("aria-pressed", code === selectedPlanCode ? "true" : "false");
+    const priceNode = button.querySelector("[data-plan-price]");
+    if (priceNode) priceNode.textContent = formatNPR(price);
+  });
+}
 function renderPlan() {
   const configured = Boolean(planConfig?.configured);
+  const scopeReady = Boolean(selectedProgram && selectedYear);
   const quote = currentQuote || {
-    baseAmountNPR: planConfig?.amountNPR || 1,
+    planCode: selectedPlanCode,
+    baseAmountNPR: currentPlanPrice(),
     discountNPR: 0,
-    payableAmountNPR: planConfig?.amountNPR || 1,
-    durationDays: planConfig?.durationDays || 30,
+    payableAmountNPR: currentPlanPrice(),
+    durationMonths: Number(selectedPlanCode.replace("m", "")),
     planName: planConfig?.planName || "DrMCQ Premium"
   };
+  renderPlanCards();
   $("#paymentPlanName").textContent = quote.planName || planConfig?.planName || "DrMCQ Premium";
   $("#paymentPlanPrice").textContent = formatNPR(quote.payableAmountNPR);
-  $("#paymentPlanDuration").textContent = quote.durationDays + " days of access";
+  $("#paymentPlanDuration").textContent = scopeReady ? durationLabel(selectedPlanCode) + " · " + selectedProgram + " Year " + selectedYear : "Choose your course and year first";
   $("#paymentBasePrice").textContent = formatNPR(quote.baseAmountNPR);
   $("#paymentDiscount").textContent = quote.discountNPR ? "−" + formatNPR(quote.discountNPR) : formatNPR(0);
   $("#paymentDiscountRow").classList.toggle("hidden", !quote.discountNPR);
   const enteredCoupon = $("#paymentCouponCode").value.trim().toUpperCase();
   const appliedCoupon = quote.coupon?.code || "";
   const quoteIsCurrent = enteredCoupon === appliedCoupon;
-  const fullyCovered = quoteIsCurrent && quote.payableAmountNPR === 0 && Boolean(quote.coupon);
+  const fullyCovered = scopeReady && quoteIsCurrent && quote.payableAmountNPR === 0 && Boolean(quote.coupon);
   $("#paymentMethodButtons").classList.toggle("hidden", fullyCovered);
   $("#paymentQrCard").classList.toggle("hidden", fullyCovered);
   $("#paymentReferenceField").classList.toggle("hidden", fullyCovered);
   $("#paymentPayerPhoneField").classList.toggle("hidden", fullyCovered);
-  $("#paymentSubmitBtn").textContent = fullyCovered ? "Redeem coupon & activate Premium" : "Submit for admin approval";
+  $("#paymentSubmitBtn").textContent = fullyCovered ? "Redeem coupon & activate this year" : "Submit payment for approval";
   const warning = $("#paymentPlanNotice");
-  warning.textContent = !quoteIsCurrent
-    ? "You changed the coupon code. Apply it before submitting so the displayed amount matches the request."
-    : fullyCovered
-      ? "This coupon covers the full subscription price. Redeeming it activates Premium immediately."
-      : quote.discountNPR
-        ? "Coupon applied. Pay the reduced amount shown above; access starts after the administrator verifies your payment."
-        : "Pay the exact amount shown. Premium access is activated only after the administrator verifies your wallet payment.";
-  $("#paymentSubmitBtn").disabled = !configured || !quoteIsCurrent;
+  warning.textContent = !scopeReady
+    ? "Choose a programme and academic year. Only that course/year will be unlocked."
+    : !quoteIsCurrent
+      ? "You changed the coupon code. Apply it before submitting so the displayed amount matches the request."
+      : fullyCovered
+        ? "This coupon covers the full price. Redeeming it activates Premium for " + selectedProgram + " Year " + selectedYear + "."
+        : quote.discountNPR
+          ? "Coupon applied. Pay the reduced amount shown; access starts after the administrator verifies the wallet payment."
+          : "Pay the exact amount shown. Approval unlocks only " + selectedProgram + " Year " + selectedYear + " for " + durationLabel(selectedPlanCode) + ".";
+  $("#paymentSubmitBtn").disabled = !configured || !scopeReady || !quoteIsCurrent;
 }
 function createWhatsAppLinks(request) {
   const authUser = window.drmcqAuth?.getCurrentUser?.();
@@ -150,6 +201,7 @@ function createWhatsAppLinks(request) {
     "DrMCQ payment request",
     "Student: " + (request.payerName || authUser?.displayName || "Student"),
     "Email: " + (authUser?.email || ""),
+    "Course/year: " + request.program + " Year " + request.year,
     "Plan: " + request.planName,
     "Amount: " + formatNPR(request.payableAmountNPR ?? request.amountNPR),
     "Discount: " + formatNPR(request.discountNPR || 0),
@@ -174,29 +226,61 @@ function createWhatsAppLinks(request) {
 async function refreshPaymentData() {
   const auth = window.drmcqAuth;
   if (!auth?.isDeviceAuthorized?.()) return;
+  const params = selectedProgram && selectedYear ? { plan: selectedPlanCode } : {};
   const [config, mine, quote] = await Promise.all([
     paymentApi("config"),
     paymentApi("mine"),
-    paymentApi("quote")
+    paymentApi("quote", { params: { ...params, ...(selectedProgram && selectedYear ? {} : { plan: "1m" }) } })
   ]);
   planConfig = config;
   currentQuote = quote;
+  mySubscriptions = Array.isArray(mine.subscriptions) ? mine.subscriptions : (mine.isActive && mine.subscription ? [mine.subscription] : []);
   renderPlan();
   renderSubscription(mine);
   renderHistory(mine.requests || []);
+  renderPremiumBadge();
+}
+async function refreshQuote() {
+  if (!selectedProgram || !selectedYear) {
+    currentQuote = null;
+    renderPlan();
+    return;
+  }
+  const code = $("#paymentCouponCode").value.trim().toUpperCase();
+  currentQuote = await paymentApi("quote", {
+    params: { plan: selectedPlanCode, ...(code ? { coupon: code } : {}) }
+  });
+  renderPlan();
+}
+function populateYearOptions() {
+  const program = $("#paymentProgram").value;
+  const count = ({ MBBS: 5, BDS: 5, BSC_NURSING: 4, BMLT: 4, BPT: 4 })[program] || 0;
+  const select = $("#paymentYear");
+  const previous = selectedYear;
+  select.replaceChildren(new Option("Select academic year", ""));
+  for (let year = 1; year <= count; year++) select.add(new Option("Year " + year, String(year)));
+  if (previous && Number(previous) <= count) select.value = previous;
+  else select.value = "";
+  selectedProgram = program;
+  selectedYear = select.value;
+  renderPlan();
 }
 async function applyCoupon() {
   const button = $("#applyCouponBtn");
+  if (!selectedProgram || !selectedYear) {
+    setMessage($("#paymentCouponMessage"), "Choose your course and year before applying a coupon.", true);
+    return;
+  }
   const code = $("#paymentCouponCode").value.trim().toUpperCase();
   button.disabled = true;
   setMessage($("#paymentCouponMessage"), code ? "Checking coupon…" : "Removing coupon…");
   try {
-    currentQuote = await paymentApi("quote", { params: code ? { coupon: code } : {} });
-    renderPlan();
+    await refreshQuote();
     setMessage($("#paymentCouponMessage"), currentQuote.coupon
       ? "Coupon " + currentQuote.coupon.code + " applied successfully."
       : "No coupon applied.");
   } catch (error) {
+    currentQuote = null;
     renderPlan();
     setMessage($("#paymentCouponMessage"), error.message, true);
   } finally {
@@ -206,9 +290,10 @@ async function applyCoupon() {
 function renderAdminSettings() {
   if (!planConfig) return;
   $("#adminPlanName").value = planConfig.planName || "DrMCQ Premium";
-  $("#adminPremiumPrice").value = String(planConfig.amountNPR || 1);
-  $("#adminPlanDuration").value = String(planConfig.durationDays || 30);
-  $("#adminPremiumRequired").checked = planConfig.premiumRequired === true;
+  $("#adminPrice1Month").value = String(planConfig.prices?.["1m"] || 1);
+  $("#adminPrice6Months").value = String(planConfig.prices?.["6m"] || 1);
+  $("#adminPrice12Months").value = String(planConfig.prices?.["12m"] || 1);
+  $("#adminPremiumRequired").checked = planConfig.premiumRequired !== false;
 }
 async function refreshAdminSettings() {
   planConfig = await paymentApi("config");
@@ -224,8 +309,9 @@ async function saveAdminSettings() {
       body: {
         action: "save-settings",
         planName: $("#adminPlanName").value.trim(),
-        amountNPR: Number($("#adminPremiumPrice").value),
-        durationDays: Number($("#adminPlanDuration").value),
+        price1MonthNPR: Number($("#adminPrice1Month").value),
+        price6MonthsNPR: Number($("#adminPrice6Months").value),
+        price12MonthsNPR: Number($("#adminPrice12Months").value),
         premiumRequired: $("#adminPremiumRequired").checked
       }
     });
@@ -317,44 +403,55 @@ async function createCouponCard() {
     button.disabled = false;
   }
 }
-async function openPaymentDialog() {
+async function openPaymentDialog({ program = "", year = "" } = {}) {
   if (!window.drmcqAuth?.getCurrentUser?.()) {
     $("#authDialog")?.showModal();
-    setMessage($("#paymentFormMessage"), "Sign in before submitting a payment request.", true);
     return;
   }
+  selectedProgram = program || selectedProgram || "";
+  selectedYear = year ? String(year) : "";
+  $("#paymentProgram").value = selectedProgram;
+  populateYearOptions();
+  $("#paymentYear").value = selectedYear;
+  selectedYear = $("#paymentYear").value;
+  $("#paymentCouponCode").value = "";
+  $("#paymentCouponMessage").textContent = "";
+  selectedPlanCode = "1m";
+  currentQuote = null;
   renderMethod();
   $("#paymentResult").classList.add("hidden");
   $("#paymentDialog").showModal();
-  setMessage($("#paymentFormMessage"), "Loading payment details…");
+  setMessage($("#paymentFormMessage"), "Loading subscription options…");
   try {
     await refreshPaymentData();
+    await refreshQuote();
     setMessage($("#paymentFormMessage"), "");
   } catch (error) {
     setMessage($("#paymentFormMessage"), error.message, true);
   }
+}
+function openSubscriptionFor(program, year) {
+  return openPaymentDialog({ program, year });
 }
 async function refreshAdminQueue() {
   const data = await paymentApi("admin-list");
   const list = $("#paymentAdminList");
   list.replaceChildren();
   const pending = data.requests.filter(request => request.status === "pending");
-  const others = data.requests.filter(request => request.status !== "pending");
-  const requests = pending.concat(others);
-  if (!requests.length) {
-    const empty = document.createElement("p");
-    empty.className = "payment-empty";
-    empty.textContent = "There are no payment requests yet.";
-    list.append(empty);
-    return;
-  }
-  requests.forEach(request => {
+  const reviewed = data.requests.filter(request => request.status !== "pending");
+  const heading = (label, count) => {
+    const el = document.createElement("h4");
+    el.className = "payment-admin-list-heading";
+    el.textContent = label + " (" + count + ")";
+    list.append(el);
+  };
+  const renderRequest = request => {
     const card = document.createElement("article");
     card.className = "payment-admin-card";
     const header = document.createElement("div");
     header.className = "payment-admin-card-header";
     const title = document.createElement("strong");
-    title.textContent = request.payerName + " · " + formatNPR(request.amountNPR);
+    title.textContent = request.payerName + " · " + formatNPR(request.payableAmountNPR ?? request.amountNPR);
     const badge = document.createElement("span");
     badge.className = "payment-status-badge status-" + request.status;
     badge.textContent = request.status;
@@ -362,7 +459,7 @@ async function refreshAdminQueue() {
     const detail = document.createElement("p");
     detail.textContent = [
       request.userEmail,
-      request.method.toUpperCase() + " · " + request.planName + " · " + request.durationDays + " days",
+      request.program + " · Year " + request.year + " · " + request.planName,
       "List price: " + formatNPR(request.amountNPR) + " · Discount: " + formatNPR(request.discountNPR || 0) + " · Payable: " + formatNPR(request.payableAmountNPR ?? request.amountNPR),
       request.couponCode ? "Coupon: " + request.couponCode : "",
       request.transactionReference ? "Reference: " + request.transactionReference : "Coupon redemption",
@@ -377,7 +474,7 @@ async function refreshAdminQueue() {
       const approve = document.createElement("button");
       approve.type = "button";
       approve.className = "button button-primary";
-      approve.textContent = "Approve and activate";
+      approve.textContent = "Approve and unlock";
       approve.addEventListener("click", () => reviewRequest(request.id, "approved", approve));
       const reject = document.createElement("button");
       reject.type = "button";
@@ -388,13 +485,28 @@ async function refreshAdminQueue() {
       card.append(actions);
     }
     list.append(card);
-  });
+  };
+  heading("Awaiting approval", pending.length);
+  if (!pending.length) {
+    const empty = document.createElement("p");
+    empty.className = "payment-empty";
+    empty.textContent = "No payment requests are waiting for review.";
+    list.append(empty);
+  } else pending.forEach(renderRequest);
+  heading("Reviewed requests", reviewed.length);
+  if (!reviewed.length) {
+    const empty = document.createElement("p");
+    empty.className = "payment-empty";
+    empty.textContent = "No approved or rejected requests yet.";
+    list.append(empty);
+  } else reviewed.slice(0, 50).forEach(renderRequest);
 }
 async function reviewRequest(id, decision, button) {
   if (!confirm((decision === "approved" ? "Approve payment and activate Premium for this student?" : "Reject this payment request?"))) return;
   button.disabled = true;
   try {
-    await paymentApi("", { method: "POST", body: { action: "review", requestId: id, decision } });
+    const result = await paymentApi("", { method: "POST", body: { action: "review", requestId: id, decision } });
+    if (result.status !== decision) throw new Error("The payment review was not confirmed by the server.");
     await refreshAdminQueue();
     await refreshPaymentData();
   } catch (error) {
@@ -415,6 +527,22 @@ async function initializePayments() {
     } catch (error) {
       setMessage($("#paymentAdminMessage"), error.message, true);
     }
+  });
+  $("#paymentProgram").addEventListener("change", () => {
+    selectedProgram = $("#paymentProgram").value;
+    selectedYear = "";
+    populateYearOptions();
+    refreshQuote().catch(error => setMessage($("#paymentFormMessage"), error.message, true));
+  });
+  $("#paymentYear").addEventListener("change", () => {
+    selectedYear = $("#paymentYear").value;
+    refreshQuote().catch(error => setMessage($("#paymentFormMessage"), error.message, true));
+  });
+  $("#paymentPlanCards").addEventListener("click", event => {
+    const button = event.target.closest("[data-plan-code]");
+    if (!button) return;
+    selectedPlanCode = button.dataset.planCode;
+    refreshQuote().catch(error => setMessage($("#paymentFormMessage"), error.message, true));
   });
   $("#applyCouponBtn").addEventListener("click", applyCoupon);
   $("#paymentCouponCode").addEventListener("input", () => renderPlan());
@@ -449,6 +577,9 @@ async function initializePayments() {
         body: {
           action: "create-request",
           method: selectedMethod,
+          program: selectedProgram,
+          year: Number(selectedYear),
+          planCode: selectedPlanCode,
           payerName,
           payerPhone,
           transactionReference,
@@ -496,5 +627,11 @@ async function initializePayments() {
     } catch {}
   }
 }
+window.drmcqPayments = {
+  hasAccess: (program, year) => hasScopeAccess(program, year),
+  openSubscription: openSubscriptionFor,
+  getSubscriptions: () => [...mySubscriptions],
+  refresh: refreshPaymentData
+};
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initializePayments);
 else initializePayments();
