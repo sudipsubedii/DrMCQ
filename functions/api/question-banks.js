@@ -141,25 +141,43 @@ async function premiumAccessRequired(env) {
   }
 }
 
-async function hasActiveSubscription(env, uid) {
+async function getUserEntitlements(env, uid) {
   try {
     const doc = await firestoreFetch(env, "users/" + encodeURIComponent(uid));
-    const subscription = decodeValue(doc?.fields?.subscription);
-    const expiry = Date.parse(subscription?.expiresAt || "");
-    return subscription?.status === "active" && Number.isFinite(expiry) && expiry > Date.now();
+    const fields = decodeFields(doc?.fields || {});
+    const records = Array.isArray(fields.subscriptions)
+      ? fields.subscriptions
+      : (fields.subscription ? [fields.subscription] : []);
+    return records.filter(item =>
+      item && item.status === "active" &&
+      Number.isFinite(Date.parse(item.expiresAt || "")) &&
+      Date.parse(item.expiresAt) > Date.now()
+    );
   } catch (error) {
-    if (error?.status === 404) return false;
+    if (error?.status === 404) return [];
     throw error;
   }
 }
 
-async function checkPremiumAccess(env, uid, email = null, emailVerified = false) {
+function hasScopeEntitlement(entitlements, program, year) {
+  return entitlements.some(item =>
+    String(item.program || "") === String(program || "") &&
+    String(item.year || "") === String(year || "") &&
+    item.status === "active" &&
+    Date.parse(item.expiresAt || "") > Date.now()
+  );
+}
+
+async function checkPremiumAccess(env, uid, program, year, email = null, emailVerified = false) {
   if (!(await premiumAccessRequired(env))) return null;
   if (await getAdminStatus(env, uid, email, emailVerified)) return null;
-  if (await hasActiveSubscription(env, uid)) return null;
+  const entitlements = await getUserEntitlements(env, uid);
+  if (hasScopeEntitlement(entitlements, program, year)) return null;
   return json({
     error: "PREMIUM_REQUIRED",
-    message: "An active DrMCQ Premium subscription is required to access published question banks. Open Go Premium to subscribe or redeem a coupon."
+    program,
+    year: Number(year),
+    message: "This course and academic year require an active DrMCQ Premium subscription. Subscribe for this exact course/year, or use the 10-question preview."
   }, 402);
 }
 
@@ -168,8 +186,6 @@ async function checkBankReadAccess(env, uid, bankId, userEmail = null, emailVeri
   const bank = await getBank(env, bankId);
   if (!bank) return { error: json({ error: "BANK_NOT_FOUND" }, 404) };
   if (decodeValue(bank.fields?.published) === true) {
-    const premiumFailure = await checkPremiumAccess(env, uid, userEmail, emailVerified);
-    if (premiumFailure) return { error: premiumFailure };
     return { bank };
   }
   const adminFailure = await requireAdmin(env, uid, userEmail, emailVerified);
@@ -187,13 +203,51 @@ async function handleGet(request, env, user) {
     if (action === "admin-list") {
       const denied = await requireAdmin(env, user.uid, user.email, user.emailVerified);
       if (denied) return denied;
-    } else {
-      const premiumFailure = await checkPremiumAccess(env, user.uid, user.email, user.emailVerified);
-      if (premiumFailure) return premiumFailure;
     }
     const docs = await listCollection(env, "questionBanks");
     const banks = docs.map(decodeDocument).filter(bank => action === "admin-list" || bank.published === true);
-    return json({ banks });
+    if (action === "admin-list") return json({ banks });
+    const settingsRequired = await premiumAccessRequired(env);
+    if (!settingsRequired || await getAdminStatus(env, user.uid, user.email, user.emailVerified)) {
+      return json({ banks: banks.map(bank => ({ ...bank, premiumLocked: false })) });
+    }
+    const entitlements = await getUserEntitlements(env, user.uid);
+    return json({
+      banks: banks.map(bank => ({
+        ...bank,
+        premiumLocked: !hasScopeEntitlement(entitlements, bank.program, bank.year)
+      }))
+    });
+  }
+
+  if (action === "preview-year") {
+    const program = String(url.searchParams.get("program") || "");
+    const year = Number(url.searchParams.get("year"));
+    if (!["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"].includes(program) || !Number.isInteger(year) || year < 1 || year > 5) {
+      return json({ error: "INVALID_SUBSCRIPTION_SCOPE", message: "Choose a valid course and year." }, 400);
+    }
+    const banks = (await listCollection(env, "questionBanks"))
+      .filter(bank => bank.published === true && bank.program === program && Number(bank.year) === year);
+    const questions = [];
+    for (const bank of banks) {
+      if (questions.length >= 10) break;
+      const remaining = 10 - questions.length;
+      const page = await firestoreFetch(env,
+        "questionBanks/" + encodeURIComponent(bank.id) + "/questions?pageSize=" + remaining + "&orderBy=order"
+      );
+      for (const document of page?.documents || []) {
+        questions.push({ ...decodeDocument(document), bankId: bank.id, program, year, subject: bank.subject, topic: bank.topic });
+        if (questions.length >= 10) break;
+      }
+    }
+    questions.sort((a, b) => String(a.subject).localeCompare(String(b.subject)) || String(a.topic).localeCompare(String(b.topic)) || (Number(a.order) || 0) - (Number(b.order) || 0));
+    return json({
+      program,
+      year,
+      previewOnly: true,
+      limit: 10,
+      questions: questions.slice(0, 10)
+    });
   }
 
   const bankId = url.searchParams.get("bankId") || "";
@@ -201,6 +255,11 @@ async function handleGet(request, env, user) {
   if (access.error) return access.error;
 
   if (action === "questions") {
+    const premiumFailure = await checkPremiumAccess(
+      env, user.uid, decodeValue(access.bank.fields?.program),
+      decodeValue(access.bank.fields?.year), user.email, user.emailVerified
+    );
+    if (premiumFailure) return premiumFailure;
     const docs = await listCollection(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions");
     const questions = docs.map(document => ({ ...decodeDocument(document), bankId }));
     questions.sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0));
@@ -209,6 +268,17 @@ async function handleGet(request, env, user) {
   if (action === "question") {
     const questionId = url.searchParams.get("questionId") || "";
     if (!MAX_QUESTION_ID.test(questionId)) return json({ error: "INVALID_QUESTION_ID" }, 400);
+    const premiumFailure = await checkPremiumAccess(
+      env, user.uid, decodeValue(access.bank.fields?.program),
+      decodeValue(access.bank.fields?.year), user.email, user.emailVerified
+    );
+    if (premiumFailure) {
+      const previewPage = await firestoreFetch(env,
+        "questionBanks/" + encodeURIComponent(bankId) + "/questions?pageSize=10&orderBy=order"
+      );
+      const previewIds = (previewPage?.documents || []).map(document => String(document.name || "").split("/").pop());
+      if (!previewIds.includes(questionId)) return premiumFailure;
+    }
     try {
       const document = await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions/" + encodeURIComponent(questionId));
       return json({ question: { ...decodeDocument(document), bankId } });
