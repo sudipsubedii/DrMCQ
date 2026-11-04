@@ -460,10 +460,19 @@ async function initializePayments() {
     try {
       const request = await paymentApi("", {
         method: "POST",
-        body: { action: "create-request", method: selectedMethod, payerName, payerPhone, transactionReference }
+        body: {
+          action: "create-request",
+          method: selectedMethod,
+          payerName,
+          payerPhone,
+          transactionReference,
+          couponCode: $("#paymentCouponCode").value.trim().toUpperCase()
+        }
       });
       lastRequest = request;
       $("#paymentReference").value = "";
+      $("#paymentCouponCode").value = "";
+      $("#paymentCouponMessage").textContent = "";
       $("#paymentResult").classList.remove("hidden");
       $("#paymentResultId").textContent = "Request ID: " + request.id;
       if (request.autoApproved) {
