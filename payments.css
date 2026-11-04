@@ -115,3 +115,42 @@ body.dark .coupon-admin-card>small{color:#c6b184}
   .coupon-apply-row{grid-template-columns:minmax(0,1fr) auto}
   .payment-admin-section{padding:13px}
 }
+
+/* Gold-trim liquid-glass button: dark smoked glass with a warm metallic rim. */
+.premium-glass-button{
+  position:relative;isolation:isolate;overflow:hidden;display:inline-flex;align-items:center;gap:8px;
+  min-height:42px;padding:10px 17px!important;border:1px solid rgba(239,199,104,.92)!important;
+  border-radius:999px!important;color:#ffe7ad!important;font-size:11px;font-weight:850;letter-spacing:.015em;
+  background:linear-gradient(180deg,rgba(92,87,76,.88) 0%,rgba(37,38,38,.97) 43%,rgba(10,12,13,.99) 100%)!important;
+  box-shadow:inset 0 1.5px 2px rgba(255,255,255,.38),inset 0 -4px 8px rgba(0,0,0,.85),
+    0 0 0 1px rgba(107,76,23,.8),0 7px 20px rgba(0,0,0,.22),0 0 16px rgba(221,176,75,.12)!important;
+  backdrop-filter:blur(18px) saturate(145%);-webkit-backdrop-filter:blur(18px) saturate(145%);
+  transition:transform .2s ease,box-shadow .2s ease,filter .2s ease;
+}
+.premium-glass-button:before{
+  content:"";position:absolute;z-index:-1;inset:1px 2px auto;height:47%;border-radius:999px 999px 45% 45%;
+  background:linear-gradient(180deg,rgba(255,255,255,.25),rgba(255,255,255,.06) 58%,transparent);
+  border-top:1px solid rgba(255,244,210,.55);pointer-events:none
+}
+.premium-glass-button:after{
+  content:"";position:absolute;z-index:1;top:-90%;left:-45%;width:32%;height:280%;transform:rotate(24deg);
+  background:linear-gradient(90deg,transparent,rgba(255,240,194,.44),transparent);
+  transition:left .55s ease;pointer-events:none
+}
+.premium-glass-button:hover{
+  transform:translateY(-2px);filter:brightness(1.1);
+  box-shadow:inset 0 1.5px 2px rgba(255,255,255,.45),inset 0 -4px 8px rgba(0,0,0,.85),
+    0 0 0 1px rgba(255,219,133,.95),0 9px 25px rgba(0,0,0,.27),0 0 22px rgba(221,176,75,.2)!important
+}
+.premium-glass-button:hover:after{left:120%}
+.premium-glass-button .premium-spark{font-size:15px;color:#f8d27d;text-shadow:0 1px 4px rgba(255,230,160,.45)}
+.premium-glass-button.is-premium-active{
+  color:#fff0c7!important;border-color:#eed082!important;
+  background:linear-gradient(180deg,rgba(105,91,60,.94),rgba(29,34,27,.98) 55%,rgba(10,15,11,.99))!important;
+  box-shadow:inset 0 1px 2px rgba(255,255,255,.42),inset 0 -4px 8px rgba(0,0,0,.85),
+    0 0 0 1px rgba(124,97,36,.8),0 6px 18px rgba(0,0,0,.22)!important
+}
+.study-premium-badge{border:1px solid rgba(255,230,165,.95)}
+body.dark .premium-glass-button{color:#ffe7ad!important}
+body.dark .premium-glass-button.is-premium-active{color:#fff0c7!important}
+@media(prefers-reduced-motion:reduce){.premium-glass-button,.premium-glass-button:after{transition:none}}
