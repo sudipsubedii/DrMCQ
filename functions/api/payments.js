@@ -506,9 +506,9 @@ async function reviewPayment(env, user, body) {
         writes.push({
           update: {
             name: couponDoc.name,
-            fields: encodeFields({ redemptions: Math.max(0, Number(coupon.redemptions || 0) - 1), updatedAt: now }),
-            updateMask: { fieldPaths: ["redemptions", "updatedAt"] }
+            fields: encodeFields({ redemptions: Math.max(0, Number(coupon.redemptions || 0) - 1), updatedAt: now })
           },
+          updateMask: { fieldPaths: ["redemptions", "updatedAt"] },
           currentDocument: { updateTime: couponDoc.updateTime }
         });
       }
