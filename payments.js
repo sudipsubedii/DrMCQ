@@ -146,19 +146,24 @@ function renderPlan() {
   $("#paymentBasePrice").textContent = formatNPR(quote.baseAmountNPR);
   $("#paymentDiscount").textContent = quote.discountNPR ? "−" + formatNPR(quote.discountNPR) : formatNPR(0);
   $("#paymentDiscountRow").classList.toggle("hidden", !quote.discountNPR);
-  const fullyCovered = quote.payableAmountNPR === 0 && Boolean(quote.coupon);
+  const enteredCoupon = $("#paymentCouponCode").value.trim().toUpperCase();
+  const appliedCoupon = quote.coupon?.code || "";
+  const quoteIsCurrent = enteredCoupon === appliedCoupon;
+  const fullyCovered = quoteIsCurrent && quote.payableAmountNPR === 0 && Boolean(quote.coupon);
   $("#paymentMethodButtons").classList.toggle("hidden", fullyCovered);
   $("#paymentQrCard").classList.toggle("hidden", fullyCovered);
   $("#paymentReferenceField").classList.toggle("hidden", fullyCovered);
   $("#paymentPayerPhoneField").classList.toggle("hidden", fullyCovered);
   $("#paymentSubmitBtn").textContent = fullyCovered ? "Redeem coupon & activate Premium" : "Submit for admin approval";
   const warning = $("#paymentPlanNotice");
-  warning.textContent = fullyCovered
-    ? "This coupon covers the full subscription price. Redeeming it activates Premium immediately."
-    : quote.discountNPR
-      ? "Coupon applied. Pay the reduced amount shown above; access starts after the administrator verifies your payment."
-      : "Pay the exact amount shown. Premium access is activated only after the administrator verifies your wallet payment.";
-  $("#paymentSubmitBtn").disabled = !configured;
+  warning.textContent = !quoteIsCurrent
+    ? "You changed the coupon code. Apply it before submitting so the displayed amount matches the request."
+    : fullyCovered
+      ? "This coupon covers the full subscription price. Redeeming it activates Premium immediately."
+      : quote.discountNPR
+        ? "Coupon applied. Pay the reduced amount shown above; access starts after the administrator verifies your payment."
+        : "Pay the exact amount shown. Premium access is activated only after the administrator verifies your wallet payment.";
+  $("#paymentSubmitBtn").disabled = !configured || !quoteIsCurrent;
 }
 function createWhatsAppLinks(request) {
   const authUser = window.drmcqAuth?.getCurrentUser?.();
@@ -213,6 +218,7 @@ async function applyCoupon() {
       ? "Coupon " + currentQuote.coupon.code + " applied successfully."
       : "No coupon applied.");
   } catch (error) {
+    renderPlan();
     setMessage($("#paymentCouponMessage"), error.message, true);
   } finally {
     button.disabled = false;
@@ -432,6 +438,7 @@ async function initializePayments() {
     }
   });
   $("#applyCouponBtn").addEventListener("click", applyCoupon);
+  $("#paymentCouponCode").addEventListener("input", () => renderPlan());
   $("#paymentCouponCode").addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); applyCoupon(); } });
   $("#savePaymentSettingsBtn").addEventListener("click", saveAdminSettings);
   $("#createCouponBtn").addEventListener("click", createCouponCard);
