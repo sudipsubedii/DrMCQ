@@ -193,3 +193,11 @@ body.dark .premium-glass-button.is-premium-active{
 @media(max-width:520px){
   .premium-crown-icon{width:14px;height:14px;flex-basis:14px}
 }
+
+
+/* Premium account: tint only the user glyph; keep the Account control unchanged. */
+.auth-action.is-premium-account>.ui-icon{
+  color:#c49535!important;
+  stroke:#c49535!important;
+  filter:drop-shadow(0 1px 1px rgba(164,116,28,.22));
+}
