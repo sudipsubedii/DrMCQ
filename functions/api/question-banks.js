@@ -70,7 +70,10 @@ async function getAdminStatus(env, uid, email = null, emailVerified = false) {
     const record = decodeFields(doc?.fields);
     return record.role === "admin" && record.active === true;
   } catch (error) {
-    if (error?.status === 404) return true;
+    // A missing admins/{uid} document means this user is NOT an administrator.
+    // Never fail open: returning true here grants admin access to every account
+    // whose admin record is absent.
+    if (error?.status === 404) return false;
     throw error;
   }
 }
