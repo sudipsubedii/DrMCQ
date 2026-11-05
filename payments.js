@@ -87,8 +87,8 @@ function renderPremiumBadge() {
   premiumButton?.classList.toggle("is-premium-active", active);
   if (premiumButton) {
     premiumButton.innerHTML = active
-      ? '<span class="premium-spark" aria-hidden="true">✦</span><span>Premium active</span>'
-      : '<span class="premium-spark" aria-hidden="true">✦</span><span>Go Premium</span>';
+      ? '<svg class="premium-crown-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="premiumCrownGold" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#fff0ad"/><stop offset=".48" stop-color="#d9aa43"/><stop offset="1" stop-color="#9a6715"/></linearGradient></defs><path d="M3 7.2 8 11l4-6 4 6 5-3.8-2 10.3H5L3 7.2Z" fill="url(#premiumCrownGold)" stroke="#a6741e" stroke-width="1.1" stroke-linejoin="round"/><path d="M5.5 20h13" fill="none" stroke="#a6741e" stroke-width="1.5" stroke-linecap="round"/><circle cx="3" cy="6.5" r="1.35" fill="#e7be60"/><circle cx="12" cy="4" r="1.35" fill="#fff0ad"/><circle cx="21" cy="6.5" r="1.35" fill="#e7be60"/></svg><span>Premium active</span>'
+      : '<svg class="premium-crown-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="premiumCrownGold" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#fff0ad"/><stop offset=".48" stop-color="#d9aa43"/><stop offset="1" stop-color="#9a6715"/></linearGradient></defs><path d="M3 7.2 8 11l4-6 4 6 5-3.8-2 10.3H5L3 7.2Z" fill="url(#premiumCrownGold)" stroke="#a6741e" stroke-width="1.1" stroke-linejoin="round"/><path d="M5.5 20h13" fill="none" stroke="#a6741e" stroke-width="1.5" stroke-linecap="round"/><circle cx="3" cy="6.5" r="1.35" fill="#e7be60"/><circle cx="12" cy="4" r="1.35" fill="#fff0ad"/><circle cx="21" cy="6.5" r="1.35" fill="#e7be60"/></svg><span>Go Premium</span>';
   }
 }
 function renderSubscription(result) {
