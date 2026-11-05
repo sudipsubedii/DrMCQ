@@ -542,7 +542,7 @@ body.dark .footer-brand-logo-dark{display:block!important}
  .year-access-actions{grid-template-columns:1fr}
 }
 </style>
-  <link rel="stylesheet" href="./payments.css">
+  <link rel="stylesheet" href="./payments.css?v=20261105-2">
 </head>
 <body>
   <div id="deviceAccessGate" class="device-access-gate" role="dialog" aria-modal="true" aria-labelledby="deviceGateTitle" aria-describedby="deviceGateMessage">
@@ -560,7 +560,7 @@ body.dark .footer-brand-logo-dark{display:block!important}
   <div class="app-shell">
     <header class="topbar">
       <button class="brand" id="homeBtn" aria-label="DrMCQ home">
-        <img id="brandLogo" class="brand-logo" src="./assets/logos/drmcq-light.svg" data-dark-src="./assets/logos/drmcq-dark.svg" alt="DrMCQ">
+        <img id="brandLogo" class="brand-logo" src="./assets/logos/drmcq-light.svg?v=20261105-2" data-dark-src="./assets/logos/drmcq-dark.svg?v=20261105-2" alt="DrMCQ">
       </button>
       <div class="top-actions">
         <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode" title="Toggle appearance"><span id="themeIcon" aria-hidden="true">☾</span></button>
@@ -3172,6 +3172,6 @@ window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rere
 init();
 </script>
 <script type="module" src="./firebase-auth.js"></script>
-<script type="module" src="./payments.js"></script>
+<script type="module" src="./payments.js?v=20261105-2"></script>
 </body>
 </html>
