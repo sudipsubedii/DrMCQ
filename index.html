@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./assets/logos/app-icon-512.png">
-  <link id="themeFavicon" rel="icon" type="image/svg+xml" href="./assets/logos/app-icon.svg?v=20261105-2">
+  <link id="themeFavicon" rel="icon" type="image/svg+xml" href="./assets/logos/app-icon.svg?v=3">
   <link id="themeFaviconShortcut" rel="shortcut icon" href="./assets/logos/app-icon.svg?v=3">
   <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise AI explanations on DrMCQ.">
   <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MCQ practice for MBBS, BDS, Nursing, Laboratory Medicine, and Physiotherapy."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
@@ -542,7 +542,7 @@ body.dark .footer-brand-logo-dark{display:block!important}
  .year-access-actions{grid-template-columns:1fr}
 }
 </style>
-  <link rel="stylesheet" href="./payments.css?v=20261105-2">
+  <link rel="stylesheet" href="./payments.css">
 </head>
 <body>
   <div id="deviceAccessGate" class="device-access-gate" role="dialog" aria-modal="true" aria-labelledby="deviceGateTitle" aria-describedby="deviceGateMessage">
@@ -560,7 +560,7 @@ body.dark .footer-brand-logo-dark{display:block!important}
   <div class="app-shell">
     <header class="topbar">
       <button class="brand" id="homeBtn" aria-label="DrMCQ home">
-        <img id="brandLogo" class="brand-logo" src="./assets/logos/drmcq-light.svg?v=20261105-2" data-dark-src="./assets/logos/drmcq-dark.svg?v=20261105-2" alt="DrMCQ">
+        <img id="brandLogo" class="brand-logo" src="./assets/logos/drmcq-light.svg" data-dark-src="./assets/logos/drmcq-dark.svg" alt="DrMCQ">
       </button>
       <div class="top-actions">
         <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode" title="Toggle appearance"><span id="themeIcon" aria-hidden="true">☾</span></button>
@@ -2796,7 +2796,7 @@ function updateThemeLogoAndIcon(){
    logo.src=dark?logo.dataset.darkSrc:logo.dataset.lightSrc;
   }
  });
- const faviconPath="./assets/logos/app-icon.svg?v=20261105-2";
+ const faviconPath="./assets/logos/app-icon.svg?v=3";
  ["themeFavicon","themeFaviconShortcut"].forEach(id=>{const link=document.getElementById(id);if(link)link.href=faviconPath;});
 }
 function updateStats(){
@@ -2827,9 +2827,7 @@ function renderYears(program){
   sub.textContent=(periodLabel?periodLabel+" · ":"")+Object.keys(subjects).length+" subjects · "+Object.values(subjects).reduce((n,a)=>n+a.length,0)+" topics";
   const status=document.createElement("span");status.className="year-access-status";
   const hasAccess=window.drmcqPayments?.hasAccess(program,y)===true;
-  status.innerHTML=hasAccess
-    ? '<svg class="year-access-icon year-access-check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="m7.7 12.2 2.8 2.8 5.9-6"/></svg><span>PREMIUM ACTIVE</span>'
-    : '<svg class="year-access-icon year-access-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.8" y="10.2" width="14.4" height="10.2" rx="2.1"/><path d="M8 10.2V7.6a4 4 0 0 1 8 0v2.6"/><path d="M12 14.1v2.5"/></svg><span>LOCKED</span>';
+  status.textContent=hasAccess?"✓ PREMIUM ACTIVE":"PREMIUM · LOCKED";
   b.append(title,label,sub,status);
   b.onclick=async()=>{
     try{await window.drmcqPayments?.refresh?.()}catch{}
@@ -3172,6 +3170,6 @@ window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rere
 init();
 </script>
 <script type="module" src="./firebase-auth.js"></script>
-<script type="module" src="./payments.js?v=20261105-2"></script>
+<script type="module" src="./payments.js"></script>
 </body>
 </html>
