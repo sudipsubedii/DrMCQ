@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
@@ -644,9 +644,10 @@ $("#googleSignInBtn").addEventListener("click", async event => {
   busy(button, true, "Opening Google sign-in…");
   msg("A Google sign-in window should open. Keep this tab open while you complete it.");
   let timeoutId = null;
+  let provider = null;
   try {
     if (!auth) throw new Error("Firebase setup is incomplete. Check the Preview Firebase configuration.");
-    const provider = new GoogleAuthProvider();
+    provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
 
     // Do not leave the control spinning forever if a browser blocks or stalls the OAuth popup.
@@ -661,8 +662,21 @@ $("#googleSignInBtn").addEventListener("click", async event => {
     await Promise.race([popupAttempt, popupTimeout]);
     dialog.close();
   } catch (error) {
-    const code = error?.code ? " [" + error.code + "]" : "";
-    msg(explain(error) + code, true);
+    const code = error?.code || "";
+    if (provider && (code === "auth/popup-blocked" || code === "auth/popup-timeout")) {
+      msg("The Google popup was blocked or did not respond. Switching to full-page Google sign-in…");
+      busy(button, true, "Redirecting to Google…");
+      try {
+        await signInWithRedirect(auth, provider);
+        return;
+      } catch (redirectError) {
+        const redirectCode = redirectError?.code ? " [" + redirectError.code + "]" : "";
+        msg(explain(redirectError) + redirectCode, true);
+      }
+    } else {
+      const suffix = code ? " [" + code + "]" : "";
+      msg(explain(error) + suffix, true);
+    }
   } finally {
     if (timeoutId !== null) window.clearTimeout(timeoutId);
     busy(button, false);
@@ -734,6 +748,13 @@ async function initializeDrMCQAuth() {
     }
     const app = initializeApp(firebaseConfig);
     auth = getAuth(app);
+    // Complete a redirect-based Google sign-in when the browser cannot use popups.
+    getRedirectResult(auth).then(result => {
+      if (result?.user) dialog.close();
+    }).catch(error => {
+      const suffix = error?.code ? " [" + error.code + "]" : "";
+      msg(explain(error) + suffix, true);
+    });
     window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
     window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult };
     window.drmcqAuth = {
