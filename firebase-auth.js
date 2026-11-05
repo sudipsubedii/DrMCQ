@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
+  getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
@@ -641,44 +641,18 @@ dialog.addEventListener("click", event => {
 
 $("#googleSignInBtn").addEventListener("click", async event => {
   const button = event.currentTarget;
-  busy(button, true, "Opening Google sign-in…");
-  msg("A Google sign-in window should open. Keep this tab open while you complete it.");
-  let timeoutId = null;
-  let provider = null;
+  busy(button, true, "Redirecting to Google…");
+  msg("You will be taken to Google in this tab. Choose your account there; DrMCQ will reopen automatically.");
   try {
     if (!auth) throw new Error("Firebase setup is incomplete. Check the Preview Firebase configuration.");
-    provider = new GoogleAuthProvider();
+    const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-
-    // Do not leave the control spinning forever if a browser blocks or stalls the OAuth popup.
-    const popupAttempt = signInWithPopup(auth, provider);
-    const popupTimeout = new Promise((_, reject) => {
-      timeoutId = window.setTimeout(() => {
-        const error = new Error("Google sign-in did not respond within 30 seconds.");
-        error.code = "auth/popup-timeout";
-        reject(error);
-      }, 30000);
-    });
-    await Promise.race([popupAttempt, popupTimeout]);
-    dialog.close();
+    // Use a full-page redirect rather than a popup. This avoids popup window.closed
+    // polling that can conflict with Cross-Origin-Opener-Policy in some browsers.
+    await signInWithRedirect(auth, provider);
   } catch (error) {
-    const code = error?.code || "";
-    if (provider && (code === "auth/popup-blocked" || code === "auth/popup-timeout")) {
-      msg("The Google popup was blocked or did not respond. Switching to full-page Google sign-in…");
-      busy(button, true, "Redirecting to Google…");
-      try {
-        await signInWithRedirect(auth, provider);
-        return;
-      } catch (redirectError) {
-        const redirectCode = redirectError?.code ? " [" + redirectError.code + "]" : "";
-        msg(explain(redirectError) + redirectCode, true);
-      }
-    } else {
-      const suffix = code ? " [" + code + "]" : "";
-      msg(explain(error) + suffix, true);
-    }
-  } finally {
-    if (timeoutId !== null) window.clearTimeout(timeoutId);
+    const code = error?.code ? " [" + error.code + "]" : "";
+    msg(explain(error) + code, true);
     busy(button, false);
   }
 });
