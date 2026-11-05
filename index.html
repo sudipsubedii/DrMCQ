@@ -773,6 +773,39 @@ main{width:100%;max-width:100%;min-width:0}
   #paymentOpenBtn .premium-crown-icon{width:12px!important;height:12px!important;flex-basis:12px!important}
   #paymentAdminBtn{font-size:8px!important}
 }
+
+
+/* Year navigation + access icon correction for phones. */
+section.hidden,#hero.hidden,#browse.hidden,#quizSection.hidden{
+  display:none!important;
+}
+.year-access-status{
+  display:inline-flex!important;align-items:center;justify-content:flex-start;
+  width:24px;height:22px;margin-top:9px;
+  color:#b1842c;font-size:0;line-height:1;
+}
+.year-access-icon{
+  display:block;width:19px;height:19px;flex:0 0 19px;
+  filter:drop-shadow(0 1px 1px rgba(135,96,24,.2));
+}
+.year-access-status.is-locked,.year-access-status.is-unlocked{
+  color:#b1842c;
+}
+@media(max-width:480px){
+  .year-grid{grid-template-columns:minmax(0,1fr)!important;gap:12px!important}
+  .year-access-card{width:100%;min-width:0}
+  .year-access-card .year-card{min-height:116px;padding:17px!important}
+  .year-access-actions{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;
+    gap:8px!important;
+  }
+  .year-unlock-button,.year-preview-button{
+    width:100%;min-width:0;min-height:40px;
+    padding:8px 6px!important;font-size:10px!important;
+    white-space:normal;line-height:1.25;
+  }
+}
 </style>
   <link rel="stylesheet" href="./payments.css?v=premium-account-glyph-gold-20261105-1">
 </head>
@@ -3059,7 +3092,9 @@ function renderYears(program){
   sub.textContent=(periodLabel?periodLabel+" · ":"")+Object.keys(subjects).length+" subjects · "+Object.values(subjects).reduce((n,a)=>n+a.length,0)+" topics";
   const status=document.createElement("span");status.className="year-access-status";
   const hasAccess=window.drmcqPayments?.hasAccess(program,y)===true;
-  status.textContent=hasAccess?"✓ PREMIUM ACTIVE":"PREMIUM · LOCKED";
+  status.classList.add(hasAccess?"is-unlocked":"is-locked");
+  status.setAttribute("role","img");status.setAttribute("aria-label",hasAccess?"Unlocked":"Locked");
+  status.title=hasAccess?"Unlocked":"Locked";status.innerHTML=hasAccess?<svg class="year-access-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="yearUnlockGold" x1="3" y1="3" x2="21" y2="21"><stop offset="0" stop-color="#fff1b4"/><stop offset=".45" stop-color="#d7aa43"/><stop offset="1" stop-color="#946514"/></linearGradient></defs><path d="M8 10V7.5a5 5 0 0 1 9.8-1.2" fill="none" stroke="url(#yearUnlockGold)" stroke-width="2.4" stroke-linecap="round"/><rect x="4" y="10" width="16" height="12" rx="2.5" fill="url(#yearUnlockGold)" stroke="#9b711d" stroke-width=".8"/><circle cx="12" cy="15.5" r="1.4" fill="#6e4b10"/><path d="M12 16.5v2" stroke="#6e4b10" stroke-width="1.4" stroke-linecap="round"/></svg>:<svg class="year-access-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="yearLockGold" x1="3" y1="3" x2="21" y2="21"><stop offset="0" stop-color="#fff1b4"/><stop offset=".45" stop-color="#d7aa43"/><stop offset="1" stop-color="#946514"/></linearGradient></defs><path d="M7 10V7.5a5 5 0 0 1 10 0V10" fill="none" stroke="url(#yearLockGold)" stroke-width="2.4" stroke-linecap="round"/><rect x="4" y="10" width="16" height="12" rx="2.5" fill="url(#yearLockGold)" stroke="#9b711d" stroke-width=".8"/><circle cx="12" cy="15.5" r="1.4" fill="#6e4b10"/><path d="M12 16.5v2" stroke="#6e4b10" stroke-width="1.4" stroke-linecap="round"/></svg>;
   b.append(title,label,sub,status);
   b.onclick=async()=>{
     try{await window.drmcqPayments?.refresh?.()}catch{}
