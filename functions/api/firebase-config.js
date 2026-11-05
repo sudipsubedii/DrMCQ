@@ -14,7 +14,7 @@ function json(data, status = 200) {
   });
 }
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ request, env }) {
   if (!env.FIREBASE_WEB_CONFIG_JSON) {
     return json({
       error: "FIREBASE_WEB_CONFIG_NOT_CONFIGURED",
@@ -46,6 +46,13 @@ export async function onRequestGet({ env }) {
   }
   if (env.FIREBASE_PROJECT_ID && config.projectId !== env.FIREBASE_PROJECT_ID) {
     return json({ error: "FIREBASE_CONFIG_MISMATCH", message: "The browser Firebase project ID and server-side Firestore project ID do not match." }, 503);
+  }
+  // For Cloudflare Pages, use the current DrMCQ hostname as Firebase authDomain.
+  // The /__/auth/* Pages Function proxies Firebase's helper files to the original
+  // *.firebaseapp.com host, keeping the helper and app on the same browser origin.
+  const host = new URL(request.url).hostname.toLowerCase();
+  if (host === "drmcq.pages.dev" || host.endsWith(".drmcq.pages.dev")) {
+    config.authDomain = host;
   }
   return json(config);
 }
