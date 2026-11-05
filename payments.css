@@ -155,3 +155,41 @@ body.dark .premium-glass-button{color:#ffe7ad!important}
 body.dark .premium-glass-button.is-premium-active{color:#fff0c7!important}
 @media(prefers-reduced-motion:reduce){.premium-glass-button,.premium-glass-button:after{transition:none}}
 
+
+
+/* Premium subscription button: pearl-white glass with a gold crown. */
+.premium-glass-button,
+.premium-glass-button.is-premium-active{
+  color:#171915!important;
+  border:1px solid rgba(194,151,61,.88)!important;
+  background:linear-gradient(145deg,rgba(255,255,255,.99),rgba(250,249,245,.97) 62%,rgba(237,233,222,.96))!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.98),inset 0 -1px 0 rgba(166,132,63,.12),0 4px 14px rgba(63,52,30,.12)!important;
+  -webkit-backdrop-filter:blur(16px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(150%);
+}
+.premium-glass-button:before{
+  background:linear-gradient(180deg,rgba(255,255,255,.96),rgba(255,255,255,0))!important;
+  border-top:1px solid rgba(255,255,255,.95)!important;
+}
+.premium-glass-button:after{
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.82),transparent)!important;
+}
+.premium-glass-button:hover,
+.premium-glass-button.is-premium-active:hover{
+  color:#111!important;
+  background:linear-gradient(145deg,#fff,#f7f5ed 70%,#eee8d8)!important;
+  box-shadow:inset 0 1px 0 #fff,0 7px 19px rgba(63,52,30,.16)!important;
+}
+.premium-crown-icon{
+  display:block;width:16px;height:16px;flex:0 0 16px;
+  filter:drop-shadow(0 1px 1px rgba(139,96,22,.24));
+}
+.premium-glass-button>span:last-child{color:#171915!important}
+body.dark .premium-glass-button,
+body.dark .premium-glass-button.is-premium-active{
+  color:#171915!important;
+  background:linear-gradient(145deg,#fff,#f7f4e9 70%,#e9e0cc)!important;
+}
+@media(max-width:520px){
+  .premium-crown-icon{width:14px;height:14px;flex-basis:14px}
+}
