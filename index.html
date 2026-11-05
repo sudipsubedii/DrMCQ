@@ -690,6 +690,89 @@ main{width:100%;max-width:100%;min-width:0}
   .hero>.programme-grid .programme-card{padding:12px!important}
 }
 
+
+
+/* Header alignment refinement: brand and controls share one row on phones. */
+@media(max-width:760px){
+  .topbar{
+    display:grid!important;
+    grid-template-columns:auto minmax(0,1fr)!important;
+    grid-template-rows:auto!important;
+    align-items:center!important;
+    justify-content:initial!important;
+    flex-wrap:initial!important;
+    gap:clamp(6px,1.5vw,12px)!important;
+    min-height:64px!important;
+    height:auto!important;
+    padding-block:8px!important;
+  }
+  .topbar>.brand{
+    grid-column:1!important;grid-row:1!important;
+    display:flex!important;align-items:center!important;
+    justify-self:start!important;min-width:0!important;
+    width:auto!important;flex:initial!important;
+  }
+  #brandLogo.brand-logo{
+    width:clamp(46px,8vw,62px)!important;
+    min-width:0!important;max-width:100%!important;
+    height:auto!important;aspect-ratio:731 / 784!important;
+    object-fit:contain!important;flex:0 0 auto!important;
+  }
+  .topbar>.top-actions{
+    grid-column:2!important;grid-row:1!important;
+    display:flex!important;flex-wrap:nowrap!important;
+    align-items:center!important;justify-content:flex-end!important;
+    justify-self:stretch!important;min-width:0!important;
+    width:100%!important;max-width:100%!important;
+    overflow:visible!important;white-space:nowrap!important;
+    gap:clamp(3px,1.1vw,7px)!important;
+  }
+  .top-actions>.button,.top-actions>.icon-btn{
+    flex:0 1 auto!important;min-width:0!important;
+    max-width:100%!important;white-space:nowrap!important;
+    margin:0!important;
+  }
+  .top-actions>.icon-btn{
+    width:clamp(31px,7.8vw,38px)!important;
+    height:clamp(31px,7.8vw,38px)!important;
+    flex:0 0 auto!important;
+  }
+  .top-actions>.button{
+    min-height:clamp(33px,8vw,39px)!important;
+    padding:7px clamp(5px,1.7vw,10px)!important;
+    font-size:clamp(9px,2.35vw,11px)!important;
+    line-height:1.1!important;gap:5px!important;
+  }
+  .top-actions .ui-icon{width:14px!important;height:14px!important}
+  .top-actions .premium-crown-icon{width:14px!important;height:14px!important;flex:0 0 14px!important}
+}
+@media(max-width:620px){
+  .topbar{grid-template-columns:auto minmax(0,1fr)!important;gap:6px!important}
+  #brandLogo.brand-logo{width:clamp(40px,12vw,50px)!important}
+  .top-actions{gap:clamp(3px,.9vw,5px)!important}
+  #authOpenBtn,#adminBtn{
+    width:clamp(32px,8.8vw,36px)!important;
+    min-width:clamp(32px,8.8vw,36px)!important;
+    padding:6px!important;justify-content:center!important;
+  }
+  #authOpenLabel,#adminBtn span{display:none!important}
+  #paymentOpenBtn{
+    padding-inline:clamp(6px,1.8vw,9px)!important;
+    font-size:clamp(8px,2.5vw,10px)!important;
+    gap:4px!important;
+  }
+  #paymentAdminBtn{font-size:clamp(8px,2.35vw,9px)!important;padding-inline:5px!important}
+  #paymentAdminBtn[aria-hidden="true"]{display:none!important}
+}
+@media(max-width:360px){
+  #brandLogo.brand-logo{width:39px!important}
+  .topbar{gap:4px!important}
+  .top-actions{gap:3px!important}
+  .top-actions>.icon-btn{width:30px!important;height:30px!important}
+  #paymentOpenBtn{font-size:8px!important;padding-inline:5px!important}
+  #paymentOpenBtn .premium-crown-icon{width:12px!important;height:12px!important;flex-basis:12px!important}
+  #paymentAdminBtn{font-size:8px!important}
+}
 </style>
   <link rel="stylesheet" href="./payments.css?v=premium-account-glyph-gold-20261105-1">
 </head>
