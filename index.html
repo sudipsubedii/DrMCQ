@@ -2827,7 +2827,9 @@ function renderYears(program){
   sub.textContent=(periodLabel?periodLabel+" · ":"")+Object.keys(subjects).length+" subjects · "+Object.values(subjects).reduce((n,a)=>n+a.length,0)+" topics";
   const status=document.createElement("span");status.className="year-access-status";
   const hasAccess=window.drmcqPayments?.hasAccess(program,y)===true;
-  status.textContent=hasAccess?"✓ PREMIUM ACTIVE":"PREMIUM · LOCKED";
+  status.innerHTML=hasAccess
+    ? '<svg class="year-access-icon year-access-check" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="m7.7 12.2 2.8 2.8 5.9-6"/></svg><span>PREMIUM ACTIVE</span>'
+    : '<svg class="year-access-icon year-access-lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.8" y="10.2" width="14.4" height="10.2" rx="2.1"/><path d="M8 10.2V7.6a4 4 0 0 1 8 0v2.6"/><path d="M12 14.1v2.5"/></svg><span>LOCKED</span>';
   b.append(title,label,sub,status);
   b.onclick=async()=>{
     try{await window.drmcqPayments?.refresh?.()}catch{}
