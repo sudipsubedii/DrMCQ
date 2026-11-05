@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./assets/logos/app-icon-512.png">
-  <link id="themeFavicon" rel="icon" type="image/svg+xml" href="./assets/logos/app-icon.svg?v=3">
+  <link id="themeFavicon" rel="icon" type="image/svg+xml" href="./assets/logos/app-icon.svg?v=20261105-2">
   <link id="themeFaviconShortcut" rel="shortcut icon" href="./assets/logos/app-icon.svg?v=3">
   <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise AI explanations on DrMCQ.">
   <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MCQ practice for MBBS, BDS, Nursing, Laboratory Medicine, and Physiotherapy."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
@@ -622,7 +622,7 @@ body.dark .footer-brand-logo-dark{display:block!important}
       </section>
     </main>
     <footer class="site-footer">
-      <div class="footer-brand"><img id="footerBrandLogo" class="footer-brand-logo" src="./assets/logos/drmcq-light.svg" data-dark-src="./assets/logos/drmcq-dark.svg" alt="DrMCQ"><small>Learn. Practice. Excel.</small><p>Focused MCQ practice for health-science students.</p></div>
+      <div class="footer-brand"><img id="footerBrandLogo" class="footer-brand-logo" src="./assets/logos/drmcq-light.svg?v=20261105-2" data-dark-src="./assets/logos/drmcq-dark.svg?v=20261105-2" alt="DrMCQ"><small>Learn. Practice. Excel.</small><p>Focused MCQ practice for health-science students.</p></div>
       <div class="footer-links"><strong>Explore</strong><a href="#hero" id="footerHomeLink">Home</a><button type="button" id="curriculumNoteBtn">Curriculum notes</button></div>
       <div class="footer-links"><strong>Information</strong><a href="#hero" id="footerAboutLink">About DrMCQ</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a></div>
       <div class="footer-social"><strong>Connect</strong><div class="social-links">
@@ -2796,7 +2796,7 @@ function updateThemeLogoAndIcon(){
    logo.src=dark?logo.dataset.darkSrc:logo.dataset.lightSrc;
   }
  });
- const faviconPath="./assets/logos/app-icon.svg?v=3";
+ const faviconPath="./assets/logos/app-icon.svg?v=20261105-2";
  ["themeFavicon","themeFaviconShortcut"].forEach(id=>{const link=document.getElementById(id);if(link)link.href=faviconPath;});
 }
 function updateStats(){
