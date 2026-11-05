@@ -83,6 +83,14 @@ function renderPremiumBadge() {
     item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
   );
   $("#studyPremiumBadge")?.classList.toggle("hidden", !active);
+  const accountButton = $("#authOpenBtn");
+  const accountIcon = accountButton?.querySelector(".ui-icon");
+  if (accountButton && accountIcon) {
+    accountButton.classList.toggle("is-premium-account", active);
+    accountIcon.outerHTML = active
+      ? '<svg class="premium-account-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="drmcqGoldUser" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff4c8"/><stop offset=".48" stop-color="#e8c36c"/><stop offset="1" stop-color="#a87519"/></linearGradient></defs><circle cx="12" cy="7.5" r="4.1"/><path d="M3.8 20.4c.5-4.1 3.7-6.6 8.2-6.6s7.7 2.5 8.2 6.6z"/></svg>'
+      : '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg>';
+  }
   const premiumButton = $("#paymentOpenBtn");
   premiumButton?.classList.toggle("is-premium-active", active);
   if (premiumButton) {
