@@ -541,6 +541,155 @@ body.dark .footer-brand-logo-dark{display:block!important}
  .payment-scope-grid{grid-template-columns:1fr}
  .year-access-actions{grid-template-columns:1fr}
 }
+
+
+
+/* FINAL RESPONSIVE LAYOUT FIX
+   Override earlier fixed-width header rules and the clipped programme rail.
+   Keep logos/icons proportional and allow content to reflow at every viewport. */
+html,body{width:100%;max-width:100%;overflow-x:hidden}
+*,*::before,*::after{box-sizing:border-box}
+img,svg,video,canvas{max-width:100%}
+.app-shell{width:100%;max-width:1440px;margin-inline:auto;padding-inline:clamp(12px,3vw,36px)}
+main{width:100%;max-width:100%;min-width:0}
+.topbar{
+  width:100%;min-width:0;height:auto!important;min-height:0!important;
+  flex-wrap:wrap!important;justify-content:space-between!important;
+  align-items:center!important;gap:clamp(7px,1.5vw,14px)!important;
+  padding-block:clamp(8px,1.6vw,14px)!important;
+}
+#brandLogo.brand-logo{
+  display:block!important;width:clamp(48px,7vw,68px)!important;
+  min-width:0!important;max-width:100%!important;height:auto!important;
+  aspect-ratio:731 / 784!important;object-fit:contain!important;
+  flex:0 1 auto!important;
+}
+.top-actions{
+  display:flex!important;flex:1 1 auto!important;min-width:0!important;
+  max-width:100%;flex-wrap:wrap!important;justify-content:flex-end!important;
+  align-items:center!important;white-space:normal!important;
+  gap:clamp(4px,1vw,8px)!important;
+}
+.top-actions>.button,.top-actions>.icon-btn{
+  min-width:0!important;max-width:100%;flex:0 1 auto!important;
+  white-space:nowrap!important;
+}
+.top-actions>.button{min-height:clamp(34px,4vw,42px)!important}
+#paymentOpenBtn{gap:6px!important}
+#paymentOpenBtn .premium-crown-icon{width:15px;height:15px;flex:0 0 15px}
+.study-greeting,.persistent-search{
+  width:min(100%,1000px);max-width:1000px;min-width:0;
+}
+.study-greeting{padding-inline:clamp(0px,1vw,14px)!important}
+.study-greeting-name{min-width:0;align-items:center;gap:clamp(6px,1.5vw,10px)}
+.study-greeting strong{min-width:0;overflow-wrap:anywhere}
+.study-premium-badge{width:clamp(24px,5vw,30px);height:auto;aspect-ratio:1;flex:0 0 auto}
+.study-premium-badge svg{width:100%;height:100%;display:block}
+.persistent-search .search-wrap{width:100%;min-width:0}
+.persistent-search .search-wrap input{min-width:0;width:100%}
+.hero{width:100%;max-width:1160px;min-width:0;margin-inline:auto}
+.hero h1{max-width:100%;overflow-wrap:anywhere}
+.hero>.programme-grid{min-width:0}
+.programme-grid{width:100%;min-width:0}
+.programme-card{width:100%;min-width:0;grid-template-columns:clamp(40px,5vw,56px) minmax(0,1fr)}
+.programme-icon{width:clamp(40px,5vw,56px);height:auto;aspect-ratio:1/1;flex:0 0 auto}
+.programme-icon .programme-logo{width:82%;height:82%;max-width:82%;max-height:82%;object-fit:contain}
+.programme-title,.programme-desc{min-width:0;overflow-wrap:anywhere}
+.hero-foot{min-width:0;flex-wrap:wrap}
+.search-wrap{min-width:0;max-width:100%}
+.search-wrap input{min-width:0}
+.year-grid,.subject-grid,.topic-grid{min-width:0}
+.year-card,.subject-card,.topic-card{min-width:0;overflow-wrap:anywhere}
+
+/* Tablet: stack the hero and use a balanced two-column programme grid. */
+@media (min-width:621px) and (max-width:999px){
+  .app-shell{padding-inline:clamp(18px,3vw,28px)}
+  .hero{
+    display:flex!important;flex-direction:column!important;align-items:stretch!important;
+    grid-template-columns:none!important;grid-template-areas:none!important;
+    gap:0!important;padding:clamp(28px,5vw,42px) 0 24px!important;
+  }
+  .hero>.eyebrow,.hero>h1,.hero>.hero-copy,.hero>.programme-grid,.hero>.hero-foot{
+    grid-area:auto!important;position:static!important;transform:none!important;
+    width:100%;max-width:100%;align-self:stretch;
+  }
+  .hero>.eyebrow{align-self:flex-start}
+  .hero>h1{font-size:clamp(38px,6vw,56px)!important;margin:17px 0 12px!important}
+  .hero>.programme-grid{
+    display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    max-height:none!important;overflow:visible!important;padding:0!important;
+    margin-top:22px!important;gap:12px!important;
+  }
+  .hero>.programme-grid .programme-card{min-height:clamp(96px,13vw,120px)!important}
+}
+
+/* Phone: let the header wrap, keep controls readable, and show every programme. */
+@media (max-width:620px){
+  .app-shell{padding-inline:clamp(12px,4vw,18px)!important}
+  .topbar{align-items:center!important;flex-wrap:wrap!important;gap:7px!important}
+  #brandLogo.brand-logo{width:clamp(44px,14vw,58px)!important;min-width:0!important}
+  .top-actions{
+    flex:1 1 calc(100% - 60px)!important;width:auto!important;
+    justify-content:flex-end!important;gap:5px!important;
+  }
+  .top-actions>.icon-btn{width:clamp(32px,9vw,38px)!important;height:clamp(32px,9vw,38px)!important;flex:0 0 auto!important}
+  .top-actions>.button{min-height:34px!important;padding:7px clamp(6px,2vw,10px)!important;font-size:clamp(9px,2.5vw,11px)!important;gap:5px!important}
+  .top-actions .ui-icon{width:14px;height:14px}
+  #authOpenLabel,#adminBtn span{display:none!important}
+  #authOpenBtn,#adminBtn{width:36px;min-width:36px;padding:7px!important;justify-content:center}
+  #paymentOpenBtn{padding-inline:8px!important;gap:5px!important}
+  #paymentOpenBtn .premium-crown-icon{width:13px;height:13px;flex-basis:13px}
+  .study-greeting{margin:14px auto 0!important;padding:10px 0!important}
+  .study-greeting strong{font-size:clamp(15px,4.3vw,19px)!important}
+  .persistent-search{margin:10px auto 0!important}
+  .persistent-search .search-wrap{height:clamp(46px,12vw,52px)!important;padding-inline:12px!important}
+  .persistent-search .search-wrap input{font-size:clamp(12px,3.5vw,14px)!important}
+  .hero{
+    display:flex!important;flex-direction:column!important;align-items:stretch!important;
+    grid-template-columns:none!important;grid-template-areas:none!important;
+    width:100%!important;max-width:800px!important;margin-inline:auto!important;
+    padding:clamp(22px,6vw,32px) 0 20px!important;gap:0!important;
+  }
+  .hero>.eyebrow,.hero>h1,.hero>.hero-copy,.hero>.programme-grid,.hero>.hero-foot{
+    grid-area:auto!important;position:static!important;transform:none!important;
+    left:auto!important;right:auto!important;width:100%!important;max-width:100%!important;
+    min-width:0!important;align-self:stretch!important;
+  }
+  .hero>.eyebrow{display:flex!important;align-self:flex-start!important;margin:0!important;white-space:normal}
+  .hero>h1{font-size:clamp(32px,9vw,42px)!important;line-height:1.08!important;margin:17px 0 12px!important}
+  .hero>.hero-copy{font-size:clamp(13px,3.7vw,15px)!important;line-height:1.6!important;margin:0 0 8px!important}
+  .hero>.programme-grid{
+    display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+    width:100%!important;max-height:none!important;height:auto!important;
+    overflow:visible!important;overscroll-behavior:auto!important;
+    padding:0!important;margin:18px 0 0!important;gap:10px!important;
+  }
+  .hero>.programme-grid .programme-card{
+    display:grid!important;width:100%!important;min-width:0!important;
+    grid-template-columns:clamp(40px,12vw,48px) minmax(0,1fr)!important;
+    min-height:clamp(82px,22vw,96px)!important;height:auto!important;
+    padding:clamp(12px,3.5vw,16px)!important;gap:5px 11px!important;
+    border-radius:16px!important;
+  }
+  .hero>.programme-grid .programme-icon{
+    width:clamp(40px,12vw,48px)!important;height:auto!important;
+    aspect-ratio:1/1!important;grid-row:span 2;align-self:center;
+  }
+  .hero>.programme-grid .programme-title{font-size:clamp(15px,4.2vw,18px)!important;line-height:1.25}
+  .hero>.programme-grid .programme-desc{font-size:clamp(10px,2.8vw,11px)!important;line-height:1.4}
+  .hero>.programme-grid .card-arrow{right:12px;top:12px}
+  .hero>.hero-foot{display:flex!important;justify-content:space-between;gap:10px;margin-top:18px;font-size:10px}
+}
+
+/* Very narrow phones: permit a second header row instead of horizontal clipping. */
+@media (max-width:360px){
+  .top-actions{flex:1 1 100%!important;width:100%!important;justify-content:flex-start!important}
+  #brandLogo.brand-logo{width:48px!important}
+  #paymentOpenBtn span{font-size:9px}
+  .hero>h1{font-size:32px!important}
+  .hero>.programme-grid .programme-card{padding:12px!important}
+}
+
 </style>
   <link rel="stylesheet" href="./payments.css?v=premium-account-glyph-gold-20261105-1">
 </head>
