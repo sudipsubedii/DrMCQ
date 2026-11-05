@@ -806,6 +806,82 @@ section.hidden,#hero.hidden,#browse.hidden,#quizSection.hidden{
     white-space:normal;line-height:1.25;
   }
 }
+
+
+/* Reference-matched Premium greeting and unified year access cards. */
+.study-premium-badge{
+  width:clamp(26px,3.2vw,34px)!important;height:clamp(26px,3.2vw,34px)!important;
+  flex:0 0 auto!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;
+}
+.study-premium-badge .premium-crown-mark{
+  display:block;width:100%;height:100%;overflow:visible;
+  filter:drop-shadow(0 2px 2px rgba(161,111,17,.2));
+}
+.year-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important;align-items:stretch}
+.year-access-card{
+  display:flex!important;flex-direction:column!important;justify-content:space-between!important;
+  min-width:0;min-height:252px;overflow:hidden;border:1px solid var(--line);
+  border-radius:21px;background:var(--surface);box-shadow:0 7px 22px rgba(22,54,33,.055);
+  transition:border-color .18s,box-shadow .18s,transform .18s;
+}
+.year-access-card:hover{border-color:#c7dfcf;box-shadow:0 10px 28px rgba(22,54,33,.09)}
+.year-access-card .year-card{
+  position:relative;display:flex!important;flex-direction:column!important;
+  align-items:flex-start!important;justify-content:flex-start!important;
+  width:100%;min-width:0;min-height:0;flex:1 1 auto;padding:24px 24px 10px!important;
+  border:0!important;border-radius:0!important;background:transparent!important;
+  box-shadow:none!important;color:var(--text);text-align:left;transform:none!important;
+}
+.year-access-card .year-card:hover{border:0!important;background:transparent!important;transform:none!important}
+.year-number{font-size:clamp(26px,2.1vw,34px)!important;line-height:1.05}
+.year-label{font-size:clamp(16px,1.2vw,20px)!important;margin-top:12px!important}
+.year-sub{font-size:clamp(11px,.85vw,14px)!important;line-height:1.35}
+.year-access-status{
+  position:absolute;top:20px;right:20px;display:grid!important;place-items:center;
+  width:42px;height:42px;margin:0!important;border:1px solid rgba(220,167,57,.75);
+  border-radius:12px;background:linear-gradient(145deg,#fff6d9,#f1d17d);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 2px 6px rgba(160,112,20,.08);
+  font-size:0!important;line-height:0;
+}
+.year-access-icon{
+  display:block;width:20px!important;height:20px!important;max-width:20px!important;max-height:20px!important;
+  flex:0 0 20px!important;filter:drop-shadow(0 1px 1px rgba(103,70,13,.18));
+}
+.year-access-actions{
+  display:flex!important;align-items:center!important;justify-content:flex-end!important;
+  width:100%;padding:8px 20px 18px!important;margin:0!important;gap:0!important;
+  border:0!important;background:transparent!important;
+}
+.year-cta-button{
+  display:inline-flex;align-items:center;justify-content:center;gap:10px;
+  min-width:150px;min-height:48px;padding:10px 20px;border:1.6px solid;border-radius:999px;
+  background:rgba(255,255,255,.78);font:inherit;font-size:clamp(13px,1vw,16px);
+  font-weight:800;line-height:1.1;cursor:pointer;
+  transition:background .16s,box-shadow .16s,transform .16s;
+}
+.year-cta-button:hover{transform:translateY(-1px)}
+.year-cta-button.is-continue{
+  color:#98620b;border-color:#c58a19;box-shadow:inset 0 1px 0 rgba(255,255,255,.95);
+  background:linear-gradient(145deg,#fffefa,#fff8e8);
+}
+.year-cta-button.is-demo{
+  color:#087c2e;border-color:#16a34a;background:linear-gradient(145deg,#fff,#f7fff9);
+}
+.year-cta-play{font-size:15px;line-height:1}
+body.dark .year-access-card{background:var(--surface);border-color:var(--line)}
+body.dark .year-cta-button{background:var(--surface)}
+body.dark .year-cta-button.is-demo{color:#70d993}
+body.dark .year-cta-button.is-continue{color:#e3b957}
+@media(max-width:900px){.year-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:520px){
+  .year-grid{grid-template-columns:minmax(0,1fr)!important;gap:12px!important}
+  .year-access-card{min-height:182px;border-radius:18px}
+  .year-access-card .year-card{padding:18px 18px 8px!important}
+  .year-access-status{top:16px;right:16px;width:36px;height:36px;border-radius:10px}
+  .year-access-icon{width:18px!important;height:18px!important;max-width:18px!important;max-height:18px!important;flex-basis:18px!important}
+  .year-access-actions{padding:6px 16px 14px!important}
+  .year-cta-button{min-width:132px;min-height:42px;padding:9px 17px;font-size:13px}
+}
 </style>
   <link rel="stylesheet" href="./payments.css?v=premium-account-glyph-gold-20261105-1">
 </head>
@@ -838,7 +914,7 @@ section.hidden,#hero.hidden,#browse.hidden,#quizSection.hidden{
     </header>
 
     <main>
-      <div id="studyGreeting" class="study-greeting hidden" aria-live="polite"><div class="study-greeting-name"><strong id="studyGreetingTitle"></strong><span id="studyPremiumBadge" class="study-premium-badge hidden" title="Active DrMCQ Premium subscription" aria-label="Premium member"><svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="premiumTickGold" x1="8" y1="8" x2="55" y2="56" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff2b5"/><stop offset=".28" stop-color="#d6ae48"/><stop offset=".58" stop-color="#8e6819"/><stop offset=".8" stop-color="#f4d77d"/><stop offset="1" stop-color="#9d741e"/></linearGradient><linearGradient id="premiumTickLight" x1="13" y1="18" x2="48" y2="47" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fff7d6"/><stop offset="1" stop-color="#c79a35"/></linearGradient></defs><path d="M49.7 14.3 A25 25 0 1 0 55.5 40.6" stroke="url(#premiumTickGold)" stroke-width="2.9"/><path d="M48.3 16.2 A23 23 0 1 0 53.7 39.7" stroke="url(#premiumTickLight)" stroke-width="1.05" opacity=".95"/><path d="M13.5 31.5 27.1 44.8 52 19.6" stroke="#8f691b" stroke-width="7.2" opacity=".7"/><path d="M13.5 30.4 27.1 43.7 52 18.5" stroke="url(#premiumTickGold)" stroke-width="5.8"/><path d="M15.4 30.6 27.1 41.9 50.2 19.2" stroke="#fff0b0" stroke-width="1.45" opacity=".9"/></svg></span></div><span>How&#39;s your study going?</span></div>
+      <div id="studyGreeting" class="study-greeting hidden" aria-live="polite"><div class="study-greeting-name"><strong id="studyGreetingTitle"></strong><span id="studyPremiumBadge" class="study-premium-badge hidden" title="Active DrMCQ Premium subscription" aria-label="Premium member"><svg class="premium-crown-mark" viewBox="0 0 64 56" aria-hidden="true"><defs><linearGradient id="greetingCrownGold" x1="8" y1="4" x2="54" y2="52"><stop offset="0" stop-color="#fff3b3"/><stop offset=".32" stop-color="#edc34f"/><stop offset=".66" stop-color="#bd8014"/><stop offset="1" stop-color="#ffdc70"/></linearGradient></defs><path d="M8 42 3 15l17 13L32 4l12 24 17-13-5 27H8Z" fill="url(#greetingCrownGold)" stroke="#a87312" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 43h46v6H8z" fill="url(#greetingCrownGold)" stroke="#a87312" stroke-width="1.6"/><circle cx="3.5" cy="13" r="4.6" fill="url(#greetingCrownGold)" stroke="#a87312" stroke-width="1"/><circle cx="32" cy="4" r="4.6" fill="url(#greetingCrownGold)" stroke="#a87312" stroke-width="1"/><circle cx="60.5" cy="13" r="4.6" fill="url(#greetingCrownGold)" stroke="#a87312" stroke-width="1"/></svg></span></div><span>How&#39;s your study going?</span></div>
       <div class="persistent-search"><div class="search-wrap"><span aria-hidden="true"><svg class="ui-icon search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></span><input id="searchInput" type="search" placeholder="Search subjects, topics or questions…" autocomplete="off" aria-label="Search subjects, topics or questions"><kbd>Ctrl K</kbd></div></div>
       <section class="hero" id="hero">
         
@@ -3073,48 +3149,47 @@ function updateStats(){
 function crumb(label,callback){const b=document.createElement("button");b.className="crumb";b.textContent=label;b.onclick=callback;return b}
 function makeBreadcrumbs(target,parts){target.replaceChildren();parts.forEach((part,i)=>{if(i){const sep=document.createElement("span");sep.textContent="›";target.append(sep)}target.append(crumb(part.label,part.action))})}
 function renderYears(program){
- path={program,year:null,subject:null,topic:null};setActive("browse");
- makeBreadcrumbs($("#breadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)}]);
- $("#browseEyebrow").textContent=program+" CURRICULUM";
- $("#browseTitle").textContent="Choose a year";
- $("#browseSubtitle").textContent="Unlock a specific year with Premium, or try ten sample questions first.";
- $("#backBtn").textContent="← Home";$("#backBtn").onclick=goHome;
- const grid=document.createElement("div");grid.className="year-grid";
- const years=Object.keys(curriculum[program]||{}).sort((a,b)=>Number(a)-Number(b));
- years.forEach(y=>{
-  const subjects=curriculum[program][y]||{};
-  const periodLabel=program==="BSC_NURSING"?"Annual papers":(["BPT","BMLT"].includes(program)?["Sem I–II","Sem III–IV","Sem V–VI","Sem VII–VIII"][Number(y)-1]:"");
-  const wrap=document.createElement("div");wrap.className="year-access-card";
-  const b=document.createElement("button");b.type="button";b.className="year-card";
-  const title=document.createElement("span");title.className="year-number";title.textContent="0"+y;
-  const label=document.createElement("span");label.className="year-label";label.textContent="Year "+y;
-  const sub=document.createElement("span");sub.className="year-sub";
-  sub.textContent=(periodLabel?periodLabel+" · ":"")+Object.keys(subjects).length+" subjects · "+Object.values(subjects).reduce((n,a)=>n+a.length,0)+" topics";
-  const status=document.createElement("span");status.className="year-access-status";
-  const hasAccess=window.drmcqPayments?.hasAccess(program,y)===true;
-  status.classList.add(hasAccess?"is-unlocked":"is-locked");
-  status.setAttribute("role","img");status.setAttribute("aria-label",hasAccess?"Unlocked":"Locked");
-   status.title=hasAccess?"Unlocked":"Locked";status.innerHTML=hasAccess?"<svg class=\"year-access-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><defs><linearGradient id=\"yearUnlockGold\" x1=\"3\" y1=\"3\" x2=\"21\" y2=\"21\"><stop offset=\"0\" stop-color=\"#fff1b4\"/><stop offset=\".45\" stop-color=\"#d7aa43\"/><stop offset=\"1\" stop-color=\"#946514\"/></linearGradient></defs><path d=\"M8 10V7.5a5 5 0 0 1 9.8-1.2\" fill=\"none\" stroke=\"url(#yearUnlockGold)\" stroke-width=\"2.4\" stroke-linecap=\"round\"/><rect x=\"4\" y=\"10\" width=\"16\" height=\"12\" rx=\"2.5\" fill=\"url(#yearUnlockGold)\" stroke=\"#9b711d\" stroke-width=\".8\"/><circle cx=\"12\" cy=\"15.5\" r=\"1.4\" fill=\"#6e4b10\"/><path d=\"M12 16.5v2\" stroke=\"#6e4b10\" stroke-width=\"1.4\" stroke-linecap=\"round\"/></svg>":"<svg class=\"year-access-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><defs><linearGradient id=\"yearLockGold\" x1=\"3\" y1=\"3\" x2=\"21\" y2=\"21\"><stop offset=\"0\" stop-color=\"#fff1b4\"/><stop offset=\".45\" stop-color=\"#d7aa43\"/><stop offset=\"1\" stop-color=\"#946514\"/></linearGradient></defs><path d=\"M7 10V7.5a5 5 0 0 1 10 0V10\" fill=\"none\" stroke=\"url(#yearLockGold)\" stroke-width=\"2.4\" stroke-linecap=\"round\"/><rect x=\"4\" y=\"10\" width=\"16\" height=\"12\" rx=\"2.5\" fill=\"url(#yearLockGold)\" stroke=\"#9b711d\" stroke-width=\".8\"/><circle cx=\"12\" cy=\"15.5\" r=\"1.4\" fill=\"#6e4b10\"/><path d=\"M12 16.5v2\" stroke=\"#6e4b10\" stroke-width=\"1.4\" stroke-linecap=\"round\"/></svg>";
-  b.append(title,label,sub,status);
-  b.onclick=async()=>{
+  path={program,year:null,subject:null,topic:null};setActive("browse");
+  makeBreadcrumbs($("#breadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)}]);
+  $("#browseEyebrow").textContent=program+" CURRICULUM";
+  $("#browseTitle").textContent="Choose a year";
+  $("#browseSubtitle").textContent="Continue with an unlocked year, or try a short demo first.";
+  $("#backBtn").textContent="← Home";$("#backBtn").onclick=goHome;
+  const grid=document.createElement("div");grid.className="year-grid";
+  const years=Object.keys(curriculum[program]||{}).sort((a,b)=>Number(a)-Number(b));
+  years.forEach(y=>{
+   const subjects=curriculum[program][y]||{};
+   const periodLabel=program==="BSC_NURSING"?"Annual papers":(["BPT","BMLT"].includes(program)?["Sem I–II","Sem III–IV","Sem V–VI","Sem VII–VIII"][Number(y)-1]:"");
+   const wrap=document.createElement("div");wrap.className="year-access-card";
+   const card=document.createElement("button");card.type="button";card.className="year-card";
+   const title=document.createElement("span");title.className="year-number";title.textContent="0"+y;
+   const label=document.createElement("span");label.className="year-label";label.textContent="Year "+y;
+   const sub=document.createElement("span");sub.className="year-sub";
+   sub.textContent=(periodLabel?periodLabel+" · ":"")+Object.keys(subjects).length+" subjects · "+Object.values(subjects).reduce((n,a)=>n+a.length,0)+" topics";
+   const hasAccess=window.drmcqPayments?.hasAccess(program,y)===true;
+   const status=document.createElement("span");
+   status.className="year-access-status "+(hasAccess?"is-unlocked":"is-locked");
+   status.setAttribute("role","img");status.setAttribute("aria-label",hasAccess?"Unlocked":"Locked");
+   status.title=hasAccess?"Unlocked":"Locked";
+   status.innerHTML=hasAccess?"<svg class=\"year-access-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><defs><linearGradient id=\"yearUnlockGold\" x1=\"3\" y1=\"3\" x2=\"21\" y2=\"21\"><stop offset=\"0\" stop-color=\"#fff1b4\"/><stop offset=\".45\" stop-color=\"#d7aa43\"/><stop offset=\"1\" stop-color=\"#946514\"/></linearGradient></defs><path d=\"M7.5 10V7.5a4.5 4.5 0 0 1 9 0\" fill=\"none\" stroke=\"url(#yearUnlockGold)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"4\" y=\"10\" width=\"16\" height=\"11.5\" rx=\"2.4\" fill=\"url(#yearUnlockGold)\" stroke=\"#9b711d\" stroke-width=\".8\"/><circle cx=\"12\" cy=\"15.2\" r=\"1.25\" fill=\"#6e4b10\"/><path d=\"M12 16.3v1.8\" stroke=\"#6e4b10\" stroke-width=\"1.3\" stroke-linecap=\"round\"/></svg>":"<svg class=\"year-access-icon\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><defs><linearGradient id=\"yearLockGold\" x1=\"3\" y1=\"3\" x2=\"21\" y2=\"21\"><stop offset=\"0\" stop-color=\"#fff1b4\"/><stop offset=\".45\" stop-color=\"#d7aa43\"/><stop offset=\"1\" stop-color=\"#946514\"/></linearGradient></defs><path d=\"M7.5 10V7.5a4.5 4.5 0 0 1 9 0V10\" fill=\"none\" stroke=\"url(#yearLockGold)\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"4\" y=\"10\" width=\"16\" height=\"11.5\" rx=\"2.4\" fill=\"url(#yearLockGold)\" stroke=\"#9b711d\" stroke-width=\".8\"/><circle cx=\"12\" cy=\"15.2\" r=\"1.25\" fill=\"#6e4b10\"/><path d=\"M12 16.3v1.8\" stroke=\"#6e4b10\" stroke-width=\"1.3\" stroke-linecap=\"round\"/></svg>";
+   card.append(title,label,sub,status);
+
+   const openYear=async()=>{
     try{await window.drmcqPayments?.refresh?.()}catch{}
-    if(window.drmcqPayments?.hasAccess(program,y))renderSubjects(program,String(y));
-    else window.drmcqPayments?.openSubscription({program,year:y});
-  };
-  const actions=document.createElement("div");actions.className="year-access-actions";
-  const unlock=document.createElement("button");unlock.type="button";unlock.className="year-unlock-button";
-  unlock.textContent=hasAccess?"Open year":"Unlock this year";
-  unlock.onclick=async()=>{
-    try{await window.drmcqPayments?.refresh?.()}catch{}
-    if(window.drmcqPayments?.hasAccess(program,y))renderSubjects(program,String(y));
-    else window.drmcqPayments?.openSubscription({program,year:y});
-  };
-  const preview=document.createElement("button");preview.type="button";preview.className="year-preview-button";
-  preview.textContent="Preview 10 questions";
-  preview.onclick=()=>startYearPreview(program,String(y));
-  actions.append(unlock,preview);wrap.append(b,actions);grid.append(wrap);
- });
- $("#browseContent").replaceChildren(grid);updateStats();
+    if(window.drmcqPayments?.hasAccess(program,y)===true)renderSubjects(program,String(y));
+    else startYearPreview(program,String(y));
+   };
+   card.addEventListener("click",openYear);
+
+   const actions=document.createElement("div");actions.className="year-access-actions";
+   const action=document.createElement("button");action.type="button";
+   action.className="year-cta-button "+(hasAccess?"is-continue":"is-demo");
+   action.innerHTML='<span class="year-cta-play" aria-hidden="true">▶</span><span>'+(hasAccess?"Continue":"Demo")+'</span>';
+   action.addEventListener("click",event=>{event.stopPropagation();openYear();});
+   actions.append(action);
+   wrap.append(card,actions);grid.append(wrap);
+  });
+  $("#browseContent").replaceChildren(grid);updateStats();
 }
 async function startYearPreview(program,year){
  if(!window.drmcqAuth?.isDeviceAuthorized?.()){
