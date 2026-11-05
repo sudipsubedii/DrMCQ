@@ -145,3 +145,14 @@ Do not use the Production Durable Object namespace for Preview. The Preview Fire
 10. Keep Production untouched until Preview end-to-end testing passes and the database has been deliberately separated or confirmed safe for the test.
 
 No Production branch merge or live-site deployment is performed by this feature branch.
+
+
+## Firebase Google sign-in on Cloudflare Pages
+
+Cloudflare Pages Preview and Production are not hosted on `firebaseapp.com`. For browser-safe Firebase redirect sign-in, the Pages Functions proxy at `/__/auth/*` forwards Firebase Auth helper requests to the original Firebase Hosting auth domain, while `/api/firebase-config` returns the active Pages hostname as the browser `authDomain`.
+
+For every DrMCQ Pages hostname used for sign-in, add that hostname under Firebase Console → Authentication → Settings → Authorized domains. Also open the Google OAuth 2.0 Web client used by Firebase Authentication and add its callback URI under Authorized redirect URIs:
+- `https://drmcq.pages.dev/__/auth/handler`
+- `https://feature-personal-qr-payments.drmcq.pages.dev/__/auth/handler`
+
+Keep the existing `https://drmcq-fe509.firebaseapp.com/__/auth/handler` URI as well. Preview aliases with different hostnames need their own callback URI. The Firebase Web config stored in Cloudflare must continue to contain the original Firebase `authDomain` (for the upstream proxy); the Pages Function overrides only the browser-facing config response. See Firebase's redirect best-practices guide for the cross-origin storage issue and proxy setup.
