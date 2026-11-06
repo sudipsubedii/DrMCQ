@@ -24,7 +24,11 @@ async function getFirebaseUser(idToken, apiKey) {
   if (!response.ok) return null;
   const result = await response.json();
   const user = result?.users?.[0];
-  return user?.localId ? { uid: user.localId, email: user.email || null } : null;
+  return user?.localId ? {
+    uid: user.localId,
+    email: user.email || null,
+    emailVerified: user.emailVerified === true
+  } : null;
 }
 
 
@@ -37,6 +41,65 @@ function firestoreValue(fields, key) {
   if (value.integerValue !== undefined) return Number(value.integerValue);
   if (value.doubleValue !== undefined) return Number(value.doubleValue);
   return undefined;
+}
+
+function decodeFirestoreValue(value) {
+  if (!value || typeof value !== "object") return undefined;
+  if (Object.prototype.hasOwnProperty.call(value, "nullValue")) return null;
+  if (typeof value.stringValue === "string") return value.stringValue;
+  if (typeof value.booleanValue === "boolean") return value.booleanValue;
+  if (value.integerValue !== undefined) return Number(value.integerValue);
+  if (value.doubleValue !== undefined) return Number(value.doubleValue);
+  if (typeof value.timestampValue === "string") return value.timestampValue;
+  if (value.mapValue?.fields) {
+    return Object.fromEntries(Object.entries(value.mapValue.fields).map(([key, child]) => [key, decodeFirestoreValue(child)]));
+  }
+  if (Array.isArray(value.arrayValue?.values)) return value.arrayValue.values.map(decodeFirestoreValue);
+  return undefined;
+}
+
+async function hasActiveCourseYearAccess({ env, uid, email, emailVerified, program, year }) {
+  let settings = null;
+  try {
+    settings = await firestoreFetch(env, "paymentSettings/default");
+  } catch (error) {
+    if (error?.status !== 404) throw error;
+  }
+  const premiumRequired = settings
+    ? firestoreValue(settings.fields, "premiumRequired") !== false
+    : true;
+  if (!premiumRequired) return true;
+
+  const allowedEmails = String(env.DRMCQ_ADMIN_EMAILS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+  if (emailVerified === true && email && allowedEmails.includes(email.toLowerCase())) return true;
+
+  try {
+    const admin = await firestoreFetch(env, "admins/" + encodeURIComponent(uid));
+    const adminFields = admin?.fields || {};
+    if (firestoreValue(adminFields, "role") === "admin" && firestoreValue(adminFields, "active") === true) return true;
+  } catch (error) {
+    if (error?.status !== 404) throw error;
+  }
+
+  let userDoc;
+  try {
+    userDoc = await firestoreFetch(env, "users/" + encodeURIComponent(uid));
+  } catch (error) {
+    if (error?.status === 404) return false;
+    throw error;
+  }
+  const fields = decodeFirestoreValue({ mapValue: { fields: userDoc?.fields || {} } }) || {};
+  const records = Array.isArray(fields.subscriptions)
+    ? fields.subscriptions
+    : (fields.subscription ? [fields.subscription] : []);
+  const now = Date.now();
+  return records.some(item =>
+    item && item.status === "active" &&
+    String(item.program || "") === String(program || "") &&
+    String(item.year || "") === String(year || "") &&
+    Number.isFinite(Date.parse(item.expiresAt || "")) &&
+    Date.parse(item.expiresAt) > now
+  );
 }
 
 
@@ -58,7 +121,12 @@ async function getPublishedQuestion({ env, bankId, questionId, questionText, opt
         storedOptions.some((option, index) => typeof option !== "string" || option.trim() !== options[index].trim())) return null;
     const correctOption = firestoreValue(fields, "correct_option");
     if (!Number.isInteger(correctOption) || correctOption < 0 || correctOption >= storedOptions.length) return null;
-    return { correctOption, question: fields };
+    return {
+      correctOption,
+      question: fields,
+      program: firestoreValue(bankFields, "program"),
+      year: firestoreValue(bankFields, "year")
+    };
   } catch {
     return null;
   }
@@ -88,7 +156,11 @@ async function getSubmittedExamAnswer({ env, uid, attemptId, bankId, questionId,
         storedOptions.length !== options.length ||
         storedOptions.some((option, index) => typeof option !== "string" || option.trim() !== options[index].trim())) return null;
     const savedCorrectness = firestoreValue(match, "correct");
-    return { selectionCorrect: selectedOption === null ? null : typeof savedCorrectness === "boolean" ? savedCorrectness : null };
+    return {
+      selectionCorrect: selectedOption === null ? null : typeof savedCorrectness === "boolean" ? savedCorrectness : null,
+      program: firestoreValue(bank?.fields, "program"),
+      year: firestoreValue(bank?.fields, "year")
+    };
   } catch {
     return null;
   }
@@ -227,6 +299,21 @@ export async function onRequestPost({ request, env }) {
         ? "AI explanations are available only for questions recorded in your submitted exam review."
         : "This question could not be matched to a published Firebase question bank. Refresh the topic and try again."
     }, 403);
+  }
+
+  const entitlementAllowed = await hasActiveCourseYearAccess({
+    env,
+    uid: user.uid,
+    email: user.email,
+    emailVerified: user.emailVerified,
+    program: verifiedAnswer.program || body.program,
+    year: verifiedAnswer.year ?? body.year
+  }).catch(() => false);
+  if (!entitlementAllowed) {
+    return json({
+      error: "PREMIUM_REQUIRED",
+      message: "AI explanations for this course and year require an active DrMCQ Premium subscription. Use the 10-question preview or subscribe to unlock the year."
+    }, 402);
   }
 
   const now = new Date();

@@ -10,6 +10,9 @@ on:
       - "functions/api/firebase-config.js"
       - "functions/api/question-banks.js"
       - "functions/api/progress.js"
+      - "functions/api/payments.js"
+      - "payments.js"
+      - "payments.css"
       - "functions/_shared/**"
       - "firestore.rules"
       - "functions/api/ask-explanation.js"
@@ -27,6 +30,9 @@ on:
       - "functions/api/firebase-config.js"
       - "functions/api/question-banks.js"
       - "functions/api/progress.js"
+      - "functions/api/payments.js"
+      - "payments.js"
+      - "payments.css"
       - "functions/_shared/**"
       - "firestore.rules"
       - "functions/api/ask-explanation.js"
@@ -66,6 +72,8 @@ jobs:
           node --check --input-type=module < functions/api/ask-explanation.js
           node --check --input-type=module < functions/api/question-banks.js
           node --check --input-type=module < functions/api/progress.js
+          node --check --input-type=module < functions/api/payments.js
+          node --check --input-type=module < payments.js
           node --check --input-type=module < functions/_shared/security.js
           node --check --input-type=module < firebase-auth.js
 

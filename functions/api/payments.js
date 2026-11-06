@@ -1,0 +1,566 @@
+import { authorizeRegisteredRequest, firestoreFetch, json } from "../_shared/security.js";
+
+const MAX_BODY_CHARS = 16000;
+const MAX_REFERENCE_LENGTH = 120;
+const MAX_NAME_LENGTH = 100;
+const SETTINGS_PATH = "paymentSettings/default";
+const TIMESTAMP_FIELDS = new Set(["createdAt", "updatedAt", "reviewedAt", "startedAt", "expiresAt"]);
+
+function decodeValue(value) {
+  if (!value || typeof value !== "object") return undefined;
+  if (Object.prototype.hasOwnProperty.call(value, "nullValue")) return null;
+  if (typeof value.stringValue === "string") return value.stringValue;
+  if (typeof value.booleanValue === "boolean") return value.booleanValue;
+  if (value.integerValue !== undefined) return Number(value.integerValue);
+  if (value.doubleValue !== undefined) return Number(value.doubleValue);
+  if (typeof value.timestampValue === "string") return value.timestampValue;
+  if (value.mapValue?.fields) return decodeFields(value.mapValue.fields);
+  if (Array.isArray(value.arrayValue?.values)) return value.arrayValue.values.map(decodeValue);
+  return undefined;
+}
+function decodeFields(fields = {}) {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [key, decodeValue(value)]));
+}
+function decodeDocument(document) {
+  return { id: String(document?.name || "").split("/").pop(), ...decodeFields(document?.fields) };
+}
+function encodeValue(value) {
+  if (value === null || value === undefined) return { nullValue: null };
+  if (typeof value === "string") return { stringValue: value };
+  if (typeof value === "boolean") return { booleanValue: value };
+  if (typeof value === "number") return Number.isInteger(value) ? { integerValue: String(value) } : { doubleValue: value };
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(encodeValue) } };
+  if (typeof value === "object") return { mapValue: { fields: encodeFields(value) } };
+  return { stringValue: String(value) };
+}
+function encodeFields(fields) {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => [
+    key,
+    TIMESTAMP_FIELDS.has(key) && typeof value === "string" ? { timestampValue: value } : encodeValue(value)
+  ]));
+}
+function documentName(env, path) {
+  const projectId = env.FIREBASE_PROJECT_ID || "drmcq-fe509";
+  return "projects/" + projectId + "/databases/(default)/documents/" + path;
+}
+function safeError() {
+  return "The DrMCQ payment service could not complete this request. Please retry.";
+}
+async function getDocument(env, path) {
+  try { return await firestoreFetch(env, path); }
+  catch (error) { if (error?.status === 404) return null; throw error; }
+}
+async function queryDocuments(env, structuredQuery) {
+  const rows = await firestoreFetch(env, ":runQuery", { method: "POST", body: { structuredQuery } });
+  return (Array.isArray(rows) ? rows : []).filter(row => row.document).map(row => row.document);
+}
+async function listCollection(env, path, limit = 100) {
+  const rows = [];
+  let pageToken = "";
+  do {
+    const params = new URLSearchParams({ pageSize: String(Math.min(100, Math.max(1, limit))) });
+    if (pageToken) params.set("pageToken", pageToken);
+    const page = await firestoreFetch(env, path + "?" + params.toString());
+    rows.push(...(page?.documents || []));
+    pageToken = page?.nextPageToken || "";
+  } while (pageToken && rows.length < limit);
+  return rows.slice(0, limit).map(decodeDocument);
+}
+async function isAdmin(env, user) {
+  const allowedEmails = String(env.DRMCQ_ADMIN_EMAILS || "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
+  if (user.email && user.emailVerified === true && allowedEmails.includes(user.email.toLowerCase())) return true;
+  const doc = await getDocument(env, "admins/" + encodeURIComponent(user.uid));
+  if (!doc) return false;
+  const record = decodeFields(doc.fields);
+  return record.role === "admin" && record.active === true;
+}
+async function requireAdmin(env, user) {
+  if (!(await isAdmin(env, user))) return json({ error: "ADMIN_REQUIRED", message: "This account is not authorized to manage DrMCQ payments." }, 403);
+  return null;
+}
+async function readBody(request) {
+  const raw = await request.text();
+  if (raw.length > MAX_BODY_CHARS) throw Object.assign(new Error("REQUEST_TOO_LARGE"), { status: 413 });
+  try {
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("INVALID_JSON");
+    return value;
+  } catch {
+    throw Object.assign(new Error("INVALID_JSON"), { status: 400 });
+  }
+}
+async function getPaymentSettings(env) {
+  const doc = await getDocument(env, SETTINGS_PATH);
+  const stored = decodeFields(doc?.fields || {});
+  const legacyAmount = Number(stored.amountNPR ?? 0);
+  const validPrice = value => Number.isSafeInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 1000000;
+  const prices = {
+    "1m": validPrice(stored.prices?.["1m"]) ? Number(stored.prices["1m"]) : (validPrice(stored.price1MonthNPR) ? Number(stored.price1MonthNPR) : legacyAmount),
+    "6m": validPrice(stored.prices?.["6m"]) ? Number(stored.prices["6m"]) : (validPrice(stored.price6MonthsNPR) ? Number(stored.price6MonthsNPR) : legacyAmount),
+    "12m": validPrice(stored.prices?.["12m"]) ? Number(stored.prices["12m"]) : (validPrice(stored.price12MonthsNPR) ? Number(stored.price12MonthsNPR) : legacyAmount)
+  };
+  const valid = stored.pricingConfigured === true && Object.values(prices).every(validPrice);
+  return {
+    configured: valid,
+    planId: "premium",
+    planName: String(stored.planName || env.DRMCQ_PREMIUM_PLAN_NAME || "DrMCQ Premium").slice(0, 80),
+    prices,
+    amountNPR: prices["1m"],
+    durationDays: 30,
+    premiumRequired: typeof stored.premiumRequired === "boolean" ? stored.premiumRequired : true
+  };
+}
+function addCalendarMonths(isoDate, months) {
+  const date = new Date(isoDate);
+  const day = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(day, lastDay));
+  return date.toISOString();
+}
+function activeEntitlements(userFields) {
+  const modern = Array.isArray(userFields?.subscriptions) ? userFields.subscriptions : [];
+  const legacy = userFields?.subscription && !modern.length ? [userFields.subscription] : [];
+  const now = Date.now();
+  return [...modern, ...legacy].filter(item =>
+    item && item.status === "active" &&
+    Number.isFinite(Date.parse(item.expiresAt || "")) &&
+    Date.parse(item.expiresAt) > now
+  );
+}
+function hasScopeEntitlement(entitlements, program, year) {
+  return entitlements.some(item =>
+    String(item.program || "") === String(program || "") &&
+    String(item.year || "") === String(year || "")
+  );
+}
+async function getCoupon(env, code) {
+  if (!code) return null;
+  if (!/^[A-Z0-9-]{4,24}$/.test(code)) return null;
+  const doc = await getDocument(env, "paymentCoupons/" + encodeURIComponent(code));
+  return doc ? { doc, record: decodeFields(doc.fields) } : null;
+}
+function couponDiscount(coupon, baseAmount) {
+  let discount = 0;
+  if (!coupon) return discount;
+  if (coupon.discountType === "free") discount = baseAmount;
+  else if (coupon.discountType === "percent") discount = Math.round(baseAmount * Math.min(100, Math.max(0, Number(coupon.discountValue) || 0)) / 100);
+  else if (coupon.discountType === "fixed") discount = Math.min(baseAmount, Math.max(0, Number(coupon.discountValue) || 0));
+  return Math.min(baseAmount, Math.max(0, discount));
+}
+function validateCoupon(record) {
+  if (!record || record.active !== true) return "This coupon is unavailable or has been disabled.";
+  if (record.expiresAt && Date.parse(record.expiresAt) <= Date.now()) return "This coupon has expired.";
+  if (Number(record.maxRedemptions) > 0 && Number(record.redemptions || 0) >= Number(record.maxRedemptions)) return "This coupon has reached its redemption limit.";
+  return "";
+}
+async function buildQuote(env, couponCode = "", planCode = "1m") {
+  const settings = await getPaymentSettings(env);
+  const months = { "1m": 1, "6m": 6, "12m": 12 };
+  if (!Object.prototype.hasOwnProperty.call(months, planCode)) {
+    return { error: "INVALID_PLAN", message: "Choose a 1-, 6- or 12-month subscription." };
+  }
+  const baseAmountNPR = Number(settings.prices[planCode]);
+  let coupon = null;
+  if (couponCode) {
+    const found = await getCoupon(env, couponCode);
+    if (!found) return { error: "COUPON_NOT_FOUND", message: "That coupon code was not found." };
+    const problem = validateCoupon(found.record);
+    if (problem) return { error: "COUPON_NOT_AVAILABLE", message: problem };
+    coupon = { ...found.record, id: couponCode };
+  }
+  const discountNPR = coupon ? couponDiscount(coupon, baseAmountNPR) : 0;
+  return {
+    settings,
+    planCode,
+    durationMonths: months[planCode],
+    baseAmountNPR,
+    discountNPR,
+    payableAmountNPR: Math.max(0, baseAmountNPR - discountNPR),
+    coupon: coupon ? { code: coupon.id, title: coupon.title || coupon.id, discountType: coupon.discountType, discountValue: coupon.discountValue } : null
+  };
+}
+async function getMySubscription(env, uid) {
+  const userDoc = await getDocument(env, "users/" + encodeURIComponent(uid));
+  const fields = decodeFields(userDoc?.fields || {});
+  const subscriptions = activeEntitlements(fields);
+  const subscription = subscriptions.length
+    ? subscriptions.sort((a, b) => String(b.expiresAt).localeCompare(String(a.expiresAt)))[0]
+    : fields.subscription || null;
+  return { subscription, subscriptions, isActive: subscriptions.length > 0 };
+}
+async function makeSubscriptionWrite(env, uid, requestRecord, requestId, now) {
+  const userPath = "users/" + encodeURIComponent(uid);
+  const userDoc = await getDocument(env, userPath);
+  const userFields = decodeFields(userDoc?.fields || {});
+  const existing = Array.isArray(userFields.subscriptions)
+    ? userFields.subscriptions
+    : (userFields.subscription ? [userFields.subscription] : []);
+  const program = String(requestRecord.program || "");
+  const year = String(requestRecord.year || "");
+  const months = Math.max(1, Math.min(12, Number(requestRecord.durationMonths) || 1));
+  const previous = existing.find(item =>
+    String(item.program || "") === program && String(item.year || "") === year &&
+    item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
+  );
+  const renewalBase = previous ? previous.expiresAt : now;
+  const expiresAt = addCalendarMonths(renewalBase, months);
+  const entitlement = {
+    status: "active",
+    program,
+    year: Number(year),
+    planId: String(requestRecord.planId || "premium"),
+    planCode: String(requestRecord.planCode || "1m"),
+    planName: String(requestRecord.planName || "DrMCQ Premium"),
+    amountNPR: Number(requestRecord.payableAmountNPR ?? requestRecord.amountNPR) || 0,
+    durationMonths: months,
+    paymentMethod: String(requestRecord.method || ""),
+    transactionReference: String(requestRecord.transactionReference || ""),
+    couponCode: String(requestRecord.couponCode || ""),
+    paymentRequestId: requestId,
+    startedAt: now,
+    expiresAt
+  };
+  const retained = existing.filter(item =>
+    !(String(item.program || "") === program && String(item.year || "") === year)
+  );
+  const subscriptions = [...retained, entitlement];
+  return {
+    update: {
+      name: documentName(env, userPath),
+      fields: encodeFields({ subscriptions, subscription: entitlement })
+    },
+    updateMask: { fieldPaths: ["subscriptions", "subscription"] },
+    currentDocument: userDoc ? { updateTime: userDoc.updateTime } : { exists: false }
+  };
+}
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+async function handleGet(request, env, user) {
+  const url = new URL(request.url);
+  const action = url.searchParams.get("action") || "";
+  if (action === "config") {
+    const settings = await getPaymentSettings(env);
+    return json({ ...settings, adminContactConfigured: Boolean(env.DRMCQ_ADMIN_EMAILS) });
+  }
+  if (action === "admin-status") return json({ isAdmin: await isAdmin(env, user) });
+  if (action === "mine") {
+    const [rows, subscription] = await Promise.all([
+      queryDocuments(env, {
+        from: [{ collectionId: "paymentRequests" }],
+        where: { fieldFilter: { field: { fieldPath: "userUid" }, op: "EQUAL", value: { stringValue: user.uid } } },
+        limit: 1000
+      }),
+      getMySubscription(env, user.uid)
+    ]);
+    const requests = rows.map(decodeDocument).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).slice(0, 10);
+    return json({ requests, ...subscription });
+  }
+  if (action === "quote") {
+    const code = String(url.searchParams.get("coupon") || "").trim().toUpperCase();
+    const planCode = String(url.searchParams.get("plan") || "1m");
+    const quote = await buildQuote(env, code, planCode);
+    if (quote.error) return json({ error: quote.error, message: quote.message }, 400);
+    return json({
+      planCode: quote.planCode,
+      durationMonths: quote.durationMonths,
+      baseAmountNPR: quote.baseAmountNPR,
+      discountNPR: quote.discountNPR,
+      payableAmountNPR: quote.payableAmountNPR,
+      planName: quote.settings.planName,
+      coupon: quote.coupon
+    });
+  }
+  if (action === "admin-list") {
+    const denied = await requireAdmin(env, user);
+    if (denied) return denied;
+    return json({ requests: await listCollection(env, "paymentRequests", 100) });
+  }
+  if (action === "admin-coupons") {
+    const denied = await requireAdmin(env, user);
+    if (denied) return denied;
+    return json({ coupons: await listCollection(env, "paymentCoupons", 100) });
+  }
+  return json({ error: "INVALID_ACTION" }, 400);
+}
+async function createPaymentRequest(env, user, body) {
+  const couponCode = String(body.couponCode || "").trim().toUpperCase();
+  const program = String(body.program || "").trim();
+  const year = Number(body.year);
+  const planCode = String(body.planCode || "1m");
+  const supportedPrograms = ["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"];
+  const maxYear = ({ MBBS: 5, BDS: 5, BSC_NURSING: 4, BMLT: 4, BPT: 4 })[program] || 0;
+  if (!supportedPrograms.includes(program) || !Number.isInteger(year) || year < 1 || year > maxYear) {
+    return json({ error: "INVALID_SUBSCRIPTION_SCOPE", message: "Choose a valid course and academic year before subscribing." }, 400);
+  }
+  const quote = await buildQuote(env, couponCode, planCode);
+  if (quote.error) return json({ error: quote.error, message: quote.message }, 400);
+  const settings = quote.settings;
+  if (!settings.configured) {
+    return json({ error: "PAYMENT_NOT_CONFIGURED", message: "The administrator must set and save the actual 1-, 6- and 12-month subscription prices before accepting payments." }, 503);
+  }
+  const payerName = String(body.payerName || user.email || "Student").trim().slice(0, MAX_NAME_LENGTH);
+  const payerPhone = String(body.payerPhone || "").trim().slice(0, 24);
+  const payable = quote.payableAmountNPR;
+  const isCouponOnly = payable === 0 && Boolean(couponCode);
+  const method = isCouponOnly ? "coupon" : String(body.method || "").toLowerCase();
+  const reference = String(body.transactionReference || "").trim().slice(0, MAX_REFERENCE_LENGTH);
+  if (payerName.length < 2 || (!isCouponOnly && !["esewa", "khalti"].includes(method)) || (!isCouponOnly && (reference.length < 4 || reference.length > MAX_REFERENCE_LENGTH))) {
+    return json({ error: "INVALID_PAYMENT_DETAILS", message: isCouponOnly ? "Enter your name before redeeming this coupon." : "Choose a wallet, enter your payer name, and provide the transaction reference." }, 400);
+  }
+  let referenceLockId = "";
+  if (!isCouponOnly) {
+    referenceLockId = await sha256Hex(method + ":" + reference.toUpperCase());
+    if (await getDocument(env, "paymentReferenceLocks/" + referenceLockId)) {
+      return json({ error: "REFERENCE_ALREADY_USED", message: "This transaction reference has already been submitted. Check the reference or contact the administrator." }, 409);
+    }
+  }
+
+  let couponDoc = null;
+  let couponRecord = null;
+  if (couponCode) {
+    const found = await getCoupon(env, couponCode);
+    if (!found) return json({ error: "COUPON_NOT_FOUND", message: "That coupon code was not found." }, 400);
+    const problem = validateCoupon(found.record);
+    if (problem) return json({ error: "COUPON_NOT_AVAILABLE", message: problem }, 400);
+    couponDoc = found.doc;
+    couponRecord = found.record;
+  }
+
+  const id = crypto.randomUUID().replace(/-/g, "");
+  const now = new Date().toISOString();
+  const autoApproved = isCouponOnly;
+  const fields = {
+    userUid: user.uid,
+    userEmail: String(user.email || "").slice(0, 254),
+    payerName,
+    payerPhone,
+    method,
+    planId: settings.planId,
+    program,
+    year,
+    planName: settings.planName + " · " + quote.durationMonths + (quote.durationMonths === 1 ? " month" : " months"),
+    planCode,
+    durationMonths: quote.durationMonths,
+    amountNPR: quote.baseAmountNPR,
+    discountNPR: quote.discountNPR,
+    payableAmountNPR: payable,
+    durationDays: quote.durationMonths * 30,
+    couponCode,
+    transactionReference: reference,
+    referenceLockId,
+    status: autoApproved ? "approved" : "pending",
+    createdAt: now,
+    updatedAt: now,
+    ...(autoApproved ? { reviewedAt: now, reviewedBy: "coupon-redemption" } : {})
+  };
+  const writes = [{
+    update: { name: documentName(env, "paymentRequests/" + id), fields: encodeFields(fields) },
+    currentDocument: { exists: false }
+  }];
+  if (referenceLockId) {
+    writes.push({
+      update: {
+        name: documentName(env, "paymentReferenceLocks/" + referenceLockId),
+        fields: encodeFields({ requestId: id, method, reference, createdAt: now })
+      },
+      currentDocument: { exists: false }
+    });
+  }
+  if (couponDoc) {
+    writes.push({
+      update: {
+        name: couponDoc.name,
+        fields: encodeFields({ redemptions: Number(couponRecord.redemptions || 0) + 1, updatedAt: now })
+      },
+      updateMask: { fieldPaths: ["redemptions", "updatedAt"] },
+      currentDocument: { updateTime: couponDoc.updateTime }
+    });
+  }
+  if (autoApproved) writes.push(await makeSubscriptionWrite(env, user.uid, fields, id, now));
+
+  try {
+    await firestoreFetch(env, ":commit", { method: "POST", body: { writes } });
+  } catch (error) {
+    if (error?.status === 409 || error?.status === 400) {
+      return json({ error: couponDoc ? "COUPON_OR_PAYMENT_CONFLICT" : "PAYMENT_REFERENCE_CONFLICT", message: "This coupon or transaction was just used by another request. Refresh and try again." }, 409);
+    }
+    throw error;
+  }
+  return json({ id, ...fields, autoApproved }, 201);
+}
+async function createCoupon(env, user, body) {
+  const title = String(body.title || "").trim().slice(0, 80);
+  let code = String(body.code || "").trim().toUpperCase();
+  if (!code) code = "DRMCQ-" + Array.from(crypto.getRandomValues(new Uint8Array(5)), b => (b % 36).toString(36)).join("").toUpperCase();
+  if (!/^[A-Z0-9-]{4,24}$/.test(code) || !title) return json({ error: "INVALID_COUPON", message: "Enter a coupon title and a code of 4–24 letters, numbers or hyphens." }, 400);
+  const discountType = String(body.discountType || "").toLowerCase();
+  const discountValue = discountType === "free" ? 100 : Number(body.discountValue);
+  const maxRedemptions = Number(body.maxRedemptions || 0);
+  if (!["percent", "fixed", "free"].includes(discountType) ||
+      !Number.isSafeInteger(discountValue) || discountValue < 1 ||
+      (discountType === "percent" && discountValue > 100) ||
+      (discountType === "fixed" && discountValue > 1000000) ||
+      !Number.isSafeInteger(maxRedemptions) || maxRedemptions < 0 || maxRedemptions > 1000000) {
+    return json({ error: "INVALID_COUPON", message: "Check the discount and redemption limit." }, 400);
+  }
+  let expiresAt = "";
+  if (body.expiresAt) {
+    const parsed = new Date(String(body.expiresAt).length === 10 ? String(body.expiresAt) + "T23:59:59.999+05:45" : body.expiresAt);
+    if (!Number.isFinite(parsed.getTime()) || parsed.getTime() <= Date.now()) return json({ error: "INVALID_COUPON_EXPIRY", message: "Coupon expiry must be a future date." }, 400);
+    expiresAt = parsed.toISOString();
+  }
+  const now = new Date().toISOString();
+  const fields = {
+    code, title, discountType, discountValue, maxRedemptions, redemptions: 0,
+    expiresAt: expiresAt || null, active: true, createdAt: now, updatedAt: now,
+    createdBy: user.uid
+  };
+  try {
+    await firestoreFetch(env, "paymentCoupons?documentId=" + encodeURIComponent(code), { method: "POST", body: { fields: encodeFields(fields) } });
+  } catch (error) {
+    if (error?.status === 409) return json({ error: "COUPON_CODE_EXISTS", message: "That coupon code already exists. Choose another code." }, 409);
+    throw error;
+  }
+  return json(fields, 201);
+}
+async function setCouponActive(env, body) {
+  const code = String(body.code || "").trim().toUpperCase();
+  if (!/^[A-Z0-9-]{4,24}$/.test(code)) return json({ error: "INVALID_COUPON_CODE" }, 400);
+  const doc = await getDocument(env, "paymentCoupons/" + encodeURIComponent(code));
+  if (!doc) return json({ error: "COUPON_NOT_FOUND" }, 404);
+  const active = body.active === true;
+  await firestoreFetch(env, "paymentCoupons/" + encodeURIComponent(code) + "?updateMask.fieldPaths=active&updateMask.fieldPaths=updatedAt", {
+    method: "PATCH",
+    body: { fields: encodeFields({ active, updatedAt: new Date().toISOString() }) }
+  });
+  return json({ code, active });
+}
+async function saveSettings(env, body) {
+  const prices = {
+    "1m": Number(body.price1MonthNPR),
+    "6m": Number(body.price6MonthsNPR),
+    "12m": Number(body.price12MonthsNPR)
+  };
+  const durationDays = 30;
+  const planName = String(body.planName || "DrMCQ Premium").trim().slice(0, 80);
+  if (!Object.values(prices).every(value => Number.isSafeInteger(value) && value >= 1 && value <= 1000000) || !planName) {
+    return json({ error: "INVALID_PAYMENT_SETTINGS", message: "Set all three prices between NPR 1 and NPR 1,000,000 and enter a plan name." }, 400);
+  }
+  if (typeof body.premiumRequired !== "boolean") return json({ error: "INVALID_PAYMENT_SETTINGS", message: "Choose whether Premium access is required." }, 400);
+  const existing = await getDocument(env, SETTINGS_PATH);
+  const now = new Date().toISOString();
+  const fields = {
+    prices,
+    amountNPR: prices["1m"],
+    price1MonthNPR: prices["1m"],
+    price6MonthsNPR: prices["6m"],
+    price12MonthsNPR: prices["12m"],
+    durationDays,
+    planName,
+    premiumRequired: body.premiumRequired,
+    pricingConfigured: true,
+    updatedAt: now,
+    updatedBy: String(body.updatedBy || "").slice(0, 254)
+  };
+  if (existing) {
+    await firestoreFetch(env, SETTINGS_PATH + "?updateMask.fieldPaths=prices&updateMask.fieldPaths=amountNPR&updateMask.fieldPaths=price1MonthNPR&updateMask.fieldPaths=price6MonthsNPR&updateMask.fieldPaths=price12MonthsNPR&updateMask.fieldPaths=durationDays&updateMask.fieldPaths=planName&updateMask.fieldPaths=premiumRequired&updateMask.fieldPaths=pricingConfigured&updateMask.fieldPaths=updatedAt", {
+      method: "PATCH", body: { fields: encodeFields(fields) }
+    });
+  } else {
+    await firestoreFetch(env, "paymentSettings?documentId=default", { method: "POST", body: { fields: encodeFields(fields) } });
+  }
+  return json({ prices, planName, premiumRequired: body.premiumRequired });
+}
+async function reviewPayment(env, user, body) {
+  const denied = await requireAdmin(env, user);
+  if (denied) return denied;
+  const id = String(body.requestId || "");
+  const decision = String(body.decision || "").toLowerCase();
+  if (!/^[A-Za-z0-9_-]{12,80}$/.test(id) || !["approved", "rejected"].includes(decision)) {
+    return json({ error: "INVALID_REVIEW", message: "Choose a valid payment request and approval decision." }, 400);
+  }
+  const requestDoc = await getDocument(env, "paymentRequests/" + encodeURIComponent(id));
+  if (!requestDoc) return json({ error: "PAYMENT_REQUEST_NOT_FOUND" }, 404);
+  const requestRecord = decodeFields(requestDoc.fields);
+  if (requestRecord.status !== "pending") return json({ error: "PAYMENT_ALREADY_REVIEWED", message: "This payment request is no longer pending." }, 409);
+
+  const now = new Date().toISOString();
+  const requestWrite = {
+    update: {
+      name: requestDoc.name,
+      fields: encodeFields({
+        status: decision, reviewedAt: now, reviewedBy: user.uid,
+        reviewedByEmail: String(user.email || "").slice(0, 254), updatedAt: now
+      })
+    },
+    updateMask: { fieldPaths: ["status", "reviewedAt", "reviewedBy", "reviewedByEmail", "updatedAt"] },
+    currentDocument: { updateTime: requestDoc.updateTime }
+  };
+  const writes = [requestWrite];
+  if (decision === "approved") {
+    writes.push(await makeSubscriptionWrite(env, requestRecord.userUid, requestRecord, id, now));
+  } else {
+    if (requestRecord.couponCode) {
+      const couponDoc = await getDocument(env, "paymentCoupons/" + encodeURIComponent(requestRecord.couponCode));
+      if (couponDoc) {
+        const coupon = decodeFields(couponDoc.fields);
+        writes.push({
+          update: {
+            name: couponDoc.name,
+            fields: encodeFields({ redemptions: Math.max(0, Number(coupon.redemptions || 0) - 1), updatedAt: now })
+          },
+          updateMask: { fieldPaths: ["redemptions", "updatedAt"] },
+          currentDocument: { updateTime: couponDoc.updateTime }
+        });
+      }
+    }
+    if (requestRecord.referenceLockId) {
+      const lock = await getDocument(env, "paymentReferenceLocks/" + encodeURIComponent(requestRecord.referenceLockId));
+      if (lock) writes.push({ delete: lock.name, currentDocument: { updateTime: lock.updateTime } });
+    }
+  }
+  try {
+    await firestoreFetch(env, ":commit", { method: "POST", body: { writes } });
+  } catch (error) {
+    if (error?.status === 409) {
+      return json({ error: "PAYMENT_REVIEW_CONFLICT", message: "The payment request changed while you were reviewing it. Refresh the queue and try again." }, 409);
+    }
+    if (error?.status === 400) {
+      const detail = error?.data?.error?.message || error?.data?.message || "Firestore rejected the approval write.";
+      return json({ error: "PAYMENT_REVIEW_WRITE_REJECTED", message: detail }, 502);
+    }
+    throw error;
+  }
+  return json({ id, status: decision });
+}
+async function handlePost(request, env, user) {
+  let body;
+  try { body = await readBody(request); }
+  catch (error) { return json({ error: error.message, message: "Send a valid payment request." }, error.status || 400); }
+  const action = String(body.action || "");
+  if (action === "create-request") return createPaymentRequest(env, user, body);
+  const denied = await requireAdmin(env, user);
+  if (denied) return denied;
+  if (action === "review") return reviewPayment(env, user, body);
+  if (action === "create-coupon") return createCoupon(env, user, body);
+  if (action === "set-coupon-active") return setCouponActive(env, body);
+  if (action === "save-settings") return saveSettings(env, body);
+  return json({ error: "INVALID_ACTION" }, 400);
+}
+async function authorizeAndRun({ request, env }, handler) {
+  const auth = await authorizeRegisteredRequest(request, env);
+  if (auth.response) return auth.response;
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured for payments." }, 503);
+  try { return await handler(request, env, auth.user); }
+  catch (error) { return json({ error: "PAYMENT_SERVICE_UNAVAILABLE", message: safeError() }, 502); }
+}
+export async function onRequestGet(context) {
+  return authorizeAndRun(context, handleGet);
+}
+export async function onRequestPost(context) {
+  return authorizeAndRun(context, handlePost);
+}

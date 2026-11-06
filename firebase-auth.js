@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut,
+  getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
@@ -340,11 +340,22 @@ function msg(text, error = false) {
   message.classList.toggle("error", Boolean(error));
 }
 function explain(error) {
+  const code = error?.code || "";
+  if (code === "auth/unauthorized-domain") {
+    const host = location.hostname;
+    return "Firebase has not authorized this website (" + host + "). In Firebase Console → Authentication → Settings → Authorized domains, add that exact hostname, save, and retry.";
+  }
   const map = {
-    "auth/popup-closed-by-user": "Google sign-in was cancelled. Try again when ready.",
-    "auth/popup-blocked": "The browser blocked the Google sign-in window. Allow pop-ups for this site and try again.",
-    "auth/unauthorized-domain": "This hostname is not authorized. Add it in Firebase Console → Authentication → Settings → Authorized domains.",
-    "auth/operation-not-allowed": "Enable Google and Email/Password providers in Firebase Console → Authentication → Sign-in method.",
+    "auth/popup-closed-by-user": "The Google sign-in window was closed before sign-in completed. Retry and finish the Google step.",
+    "auth/popup-blocked": "The browser blocked the Google sign-in window. Allow pop-ups for this DrMCQ site and retry.",
+    "auth/popup-timeout": "Google sign-in did not respond. Check Brave Shields or your popup blocker, allow pop-ups for this site, then retry. If the error code is unauthorized-domain, add this Preview hostname to Firebase Authorized domains.",
+    "auth/cancelled-popup-request": "Another Google sign-in popup is already active. Close any open Google sign-in window and retry.",
+    "auth/web-storage-unsupported": "This browser is blocking the storage Firebase Auth needs. Allow site data for this DrMCQ preview and retry.",
+    "auth/operation-not-allowed": "Google sign-in is disabled in Firebase. Enable Google under Firebase Console → Authentication → Sign-in method.",
+    "auth/invalid-api-key": "The Preview Firebase API key is invalid. Check FIREBASE_WEB_CONFIG_JSON and FIREBASE_API_KEY in the Cloudflare Preview environment.",
+    "auth/api-key-not-valid": "The Preview Firebase API key is invalid or restricted. Check the Firebase Web config and API-key website restrictions.",
+    "auth/network-request-failed": "Firebase could not reach its authentication service. Check the connection and Brave Shields/network filters, then retry.",
+    "auth/internal-error": "Firebase returned an internal authentication error. Check the Preview Firebase project configuration and retry.",
     "auth/invalid-email": "Enter a valid email address.",
     "auth/weak-password": "Choose a stronger password with at least 8 characters.",
     "auth/email-already-in-use": "An account already exists with this email. Sign in instead, or reset the password.",
@@ -352,10 +363,9 @@ function explain(error) {
     "auth/wrong-password": "That email/password combination was not accepted. Check your password or reset it.",
     "auth/invalid-credential": "That email/password combination was not accepted. Check your details or reset your password.",
     "auth/too-many-requests": "Firebase temporarily limited sign-in attempts. Wait before trying again.",
-    "auth/network-request-failed": "A network request failed. Check your connection and try again.",
     "permission-denied": "Your account is signed in, but Firestore denied this request. Check the published Firestore rules and the signed-in UID."
   };
-  return map[error?.code] || error?.message || "Authentication failed. Please try again.";
+  return map[code] || error?.message || "Authentication failed. Please try again.";
 }
 function busy(button, isBusy, label) {
   if (!button) return;
@@ -473,6 +483,16 @@ async function loadBankQuestions(bankId) {
   requireTrustedDevice();
   if (!bankId) throw new Error("Question bank connection is not ready.");
   const data = await protectedApiRequest("/api/question-banks?action=questions&bankId=" + encodeURIComponent(bankId));
+  return Array.isArray(data.questions) ? data.questions : [];
+}
+async function previewYearQuestions(program, year) {
+  requireTrustedDevice();
+  const params = new URLSearchParams({
+    action: "preview-year",
+    program: String(program),
+    year: String(year)
+  });
+  const data = await protectedApiRequest("/api/question-banks?" + params.toString());
   return Array.isArray(data.questions) ? data.questions : [];
 }
 async function loadBankQuestionById(bankId, questionId) {
@@ -621,17 +641,18 @@ dialog.addEventListener("click", event => {
 
 $("#googleSignInBtn").addEventListener("click", async event => {
   const button = event.currentTarget;
-  busy(button, true, "Connecting to Google…");
-  msg("");
+  busy(button, true, "Redirecting to Google…");
+  msg("You will be taken to Google in this tab. Choose your account there; DrMCQ will reopen automatically.");
   try {
-    if (!auth) throw new Error("Firebase setup is incomplete. Check firebase-config.js.");
+    if (!auth) throw new Error("Firebase setup is incomplete. Check the Preview Firebase configuration.");
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    await signInWithPopup(auth, provider);
-    dialog.close();
+    // Use a full-page redirect rather than a popup. This avoids popup window.closed
+    // polling that can conflict with Cross-Origin-Opener-Policy in some browsers.
+    await signInWithRedirect(auth, provider);
   } catch (error) {
-    msg(explain(error), true);
-  } finally {
+    const code = error?.code ? " [" + error.code + "]" : "";
+    msg(explain(error) + code, true);
     busy(button, false);
   }
 });
@@ -701,7 +722,14 @@ async function initializeDrMCQAuth() {
     }
     const app = initializeApp(firebaseConfig);
     auth = getAuth(app);
-    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
+    // Complete a redirect-based Google sign-in when the browser cannot use popups.
+    getRedirectResult(auth).then(result => {
+      if (result?.user) dialog.close();
+    }).catch(error => {
+      const suffix = error?.code ? " [" + error.code + "]" : "";
+      msg(explain(error) + suffix, true);
+    });
+    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
     window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult };
     window.drmcqAuth = {
       getCurrentUser: () => auth?.currentUser || null,
