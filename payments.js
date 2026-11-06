@@ -145,20 +145,20 @@ function renderHistory(requests = []) {
   });
 }
 function currentPlanPrice() {
-  return Number(planConfig?.prices?.[selectedPlanCode] || planConfig?.amountNPR || 1);
+  return Number(planConfig?.prices?.[selectedPlanCode] ?? planConfig?.amountNPR ?? 0);
 }
 function durationLabel(code) {
   return ({ "1m": "1 month", "6m": "6 months", "12m": "12 months" })[code] || "1 month";
 }
 function renderPlanCards() {
-  const prices = planConfig?.prices || { "1m": 1, "6m": 1, "12m": 1 };
+  const prices = planConfig?.prices || { "1m": 0, "6m": 0, "12m": 0 };
   document.querySelectorAll("[data-plan-code]").forEach(button => {
     const code = button.dataset.planCode;
-    const price = Number(prices[code] || 1);
+    const price = Number(prices[code] || 0);
     button.classList.toggle("is-selected", code === selectedPlanCode);
     button.setAttribute("aria-pressed", code === selectedPlanCode ? "true" : "false");
     const priceNode = button.querySelector("[data-plan-price]");
-    if (priceNode) priceNode.textContent = formatNPR(price);
+    if (priceNode) priceNode.textContent = price > 0 ? formatNPR(price) : "Not set";
   });
 }
 function renderPlan() {
@@ -198,6 +198,9 @@ function renderPlan() {
         : quote.discountNPR
           ? "Coupon applied. Pay the reduced amount shown; access starts after the administrator verifies the wallet payment."
           : "Pay the exact amount shown. Approval unlocks only " + selectedProgram + " Year " + selectedYear + " for " + durationLabel(selectedPlanCode) + ".";
+  if (!configured) {
+    warning.textContent = "Subscription checkout is not active yet. The administrator must enter and save the actual prices for all three plans.";
+  }
   $("#paymentSubmitBtn").disabled = !configured || !scopeReady || !quoteIsCurrent;
 }
 function createWhatsAppLinks(request) {
@@ -297,9 +300,10 @@ async function applyCoupon() {
 function renderAdminSettings() {
   if (!planConfig) return;
   $("#adminPlanName").value = planConfig.planName || "DrMCQ Premium";
-  $("#adminPrice1Month").value = String(planConfig.prices?.["1m"] || 1);
-  $("#adminPrice6Months").value = String(planConfig.prices?.["6m"] || 1);
-  $("#adminPrice12Months").value = String(planConfig.prices?.["12m"] || 1);
+  const pricesSaved = planConfig.pricingConfigured === true && planConfig.configured === true;
+  $("#adminPrice1Month").value = pricesSaved ? String(planConfig.prices?.["1m"] ?? "") : "";
+  $("#adminPrice6Months").value = pricesSaved ? String(planConfig.prices?.["6m"] ?? "") : "";
+  $("#adminPrice12Months").value = pricesSaved ? String(planConfig.prices?.["12m"] ?? "") : "";
   $("#adminPremiumRequired").checked = planConfig.premiumRequired !== false;
 }
 async function refreshAdminSettings() {
