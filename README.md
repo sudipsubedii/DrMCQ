@@ -156,3 +156,8 @@ For every DrMCQ Pages hostname used for sign-in, add that hostname under Firebas
 - `https://feature-personal-qr-payments.drmcq.pages.dev/__/auth/handler`
 
 Keep the existing `https://drmcq-fe509.firebaseapp.com/__/auth/handler` URI as well. Preview aliases with different hostnames need their own callback URI. The Firebase Web config stored in Cloudflare must continue to contain the original Firebase `authDomain` (for the upstream proxy); the Pages Function overrides only the browser-facing config response. See Firebase's redirect best-practices guide for the cross-origin storage issue and proxy setup.
+
+
+## Production launch safety for Premium pricing
+
+Subscription checkout remains disabled until an administrator explicitly enters and saves all three live prices (1, 6 and 12 months) in Payment requests → Subscription settings. Existing Preview/test prices are not treated as production-approved prices. The backend enforces this with `pricingConfigured=true`; payment requests and coupon redemption cannot activate an entitlement until the administrator saves pricing. Do not leave test prices such as NPR 1 in a live configuration.
