@@ -3201,7 +3201,11 @@ async function startQuiz(program,year,subject,topic){
  try{await loadCloudForTopic(program,String(year),subject,topic)}catch(error){console.error("DrMCQ failed to load this topic:",error);showToast("Could not load published questions. Check Firestore rules and refresh.");}
  if(topicKey(path.program,String(path.year),path.subject,path.topic)!==target)return;
  const pool=getQuestions(program,String(year),subject,topic);
- activeQuestions=randomSample(pool,10);
+ // Active Premium entitlement, admin access, or globally enabled access receives the
+ // complete published topic bank. Only the demo preview is intentionally capped at 10.
+ const hasFullAccess=window.drmcqPayments?.hasAccess?.(program,String(year))===true;
+ activeQuestions=hasFullAccess?[...pool]:randomSample(pool,10);
+ $("#quizMeta").textContent=`${program} · Year ${year} · ${subject} · ${activeQuestions.length} questions`;
  if(!activeQuestions.length){
   $("#questionText").textContent="No questions are available in this topic yet. Import a JSON file with the correct programme, year, subject and topic.";
   $("#options").replaceChildren();$("#questionCount").textContent="NO QUESTIONS";$("#progressBar").style.width="0%";
