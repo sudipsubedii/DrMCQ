@@ -92,14 +92,14 @@ async function readBody(request) {
 async function getPaymentSettings(env) {
   const doc = await getDocument(env, SETTINGS_PATH);
   const stored = decodeFields(doc?.fields || {});
-  const legacyAmount = Number(stored.amountNPR ?? 1);
+  const legacyAmount = Number(stored.amountNPR ?? 0);
   const validPrice = value => Number.isSafeInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 1000000;
   const prices = {
     "1m": validPrice(stored.prices?.["1m"]) ? Number(stored.prices["1m"]) : (validPrice(stored.price1MonthNPR) ? Number(stored.price1MonthNPR) : legacyAmount),
     "6m": validPrice(stored.prices?.["6m"]) ? Number(stored.prices["6m"]) : (validPrice(stored.price6MonthsNPR) ? Number(stored.price6MonthsNPR) : legacyAmount),
     "12m": validPrice(stored.prices?.["12m"]) ? Number(stored.prices["12m"]) : (validPrice(stored.price12MonthsNPR) ? Number(stored.price12MonthsNPR) : legacyAmount)
   };
-  const valid = Object.values(prices).every(validPrice);
+  const valid = stored.pricingConfigured === true && Object.values(prices).every(validPrice);
   return {
     configured: valid,
     planId: "premium",
@@ -299,6 +299,9 @@ async function createPaymentRequest(env, user, body) {
   const quote = await buildQuote(env, couponCode, planCode);
   if (quote.error) return json({ error: quote.error, message: quote.message }, 400);
   const settings = quote.settings;
+  if (!settings.configured) {
+    return json({ error: "PAYMENT_NOT_CONFIGURED", message: "The administrator must set and save the actual 1-, 6- and 12-month subscription prices before accepting payments." }, 503);
+  }
   const payerName = String(body.payerName || user.email || "Student").trim().slice(0, MAX_NAME_LENGTH);
   const payerPhone = String(body.payerPhone || "").trim().slice(0, 24);
   const payable = quote.payableAmountNPR;
@@ -459,11 +462,12 @@ async function saveSettings(env, body) {
     durationDays,
     planName,
     premiumRequired: body.premiumRequired,
+    pricingConfigured: true,
     updatedAt: now,
     updatedBy: String(body.updatedBy || "").slice(0, 254)
   };
   if (existing) {
-    await firestoreFetch(env, SETTINGS_PATH + "?updateMask.fieldPaths=prices&updateMask.fieldPaths=amountNPR&updateMask.fieldPaths=price1MonthNPR&updateMask.fieldPaths=price6MonthsNPR&updateMask.fieldPaths=price12MonthsNPR&updateMask.fieldPaths=durationDays&updateMask.fieldPaths=planName&updateMask.fieldPaths=premiumRequired&updateMask.fieldPaths=updatedAt", {
+    await firestoreFetch(env, SETTINGS_PATH + "?updateMask.fieldPaths=prices&updateMask.fieldPaths=amountNPR&updateMask.fieldPaths=price1MonthNPR&updateMask.fieldPaths=price6MonthsNPR&updateMask.fieldPaths=price12MonthsNPR&updateMask.fieldPaths=durationDays&updateMask.fieldPaths=planName&updateMask.fieldPaths=premiumRequired&updateMask.fieldPaths=pricingConfigured&updateMask.fieldPaths=updatedAt", {
       method: "PATCH", body: { fields: encodeFields(fields) }
     });
   } else {
