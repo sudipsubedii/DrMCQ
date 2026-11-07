@@ -6,9 +6,70 @@ const MAX_FILES=30,MAX_FILE_BYTES=20*1024*1024,MAX_TOTAL_BYTES=100*1024*1024;
 function programLabel(p){return ({MBBS:"MBBS",BDS:"BDS",BSC_NURSING:"B.Sc. Nursing",BMLT:"BMLT / B.Sc. Laboratory Medicine",BPT:"BPT"})[p]||p;}
 function normalizeProgram(v){const raw=String(v||"").trim().toUpperCase();if(/B\.?\s*SC\.?\s*NURSING/.test(raw)||raw.replace(/[^A-Z]/g,"")==="BSCNURSING")return "BSC_NURSING";const p=raw.replace(/[.\s-]+/g,"_");return p==="BSCNURSING"?"BSC_NURSING":p;}
 function setAdminTab(tab){
- const upload=tab==="upload";ctx.$("#adminUploadPanel").classList.toggle("hidden",!upload);ctx.$("#adminManagerPanel").classList.toggle("hidden",upload);
- ctx.$$("#adminTabButtons [data-admin-tab]").forEach(b=>{const active=b.dataset.adminTab===tab;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});
- if(!upload)renderUploadedFiles();
+ const valid=["upload","manager","ai-library"].includes(tab)?tab:"upload";
+ ctx.$("#adminUploadPanel").classList.toggle("hidden",valid!=="upload");
+ ctx.$("#adminManagerPanel").classList.toggle("hidden",valid!=="manager");
+ ctx.$("#adminAiLibraryPanel").classList.toggle("hidden",valid!=="ai-library");
+ ctx.$("#adminTabButtons [data-admin-tab]").forEach(b=>{const active=b.dataset.adminTab===valid;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});
+ if(valid==="manager")renderUploadedFiles();
+ if(valid==="ai-library")renderAiLibrary();
+}
+async function renderAiLibrary(){
+ const host=ctx.$("#aiLibraryList");
+ if(!host)return;
+ host.replaceChildren();
+ const loading=document.createElement("div");loading.className="empty-state";loading.textContent="Loading shared explanations…";host.append(loading);
+ const status=ctx.$("#aiLibraryStatusFilter")?.value||"unreviewed";
+ const query=ctx.$("#aiLibrarySearch")?.value||"";
+ try{
+  const result=await ctx.listAiExplanations({status,query,limit:30});
+  const summary=result.summary||{};
+  [["#aiCountTotal","total"],["#aiCountPending","unreviewed"],["#aiCountApproved","approved"],["#aiCountRejected","rejected"]].forEach(([selector,key])=>{const node=ctx.$(selector);if(node)node.textContent=String(Number(summary[key])||0)});
+  host.replaceChildren();
+  const rows=Array.isArray(result.explanations)?result.explanations:[];
+  if(!rows.length){
+   const empty=document.createElement("div");empty.className="empty-state";
+   empty.textContent=query?"No explanations match this search.":"No explanations in this category yet. New shared explanations will appear here after a student requests them.";
+   host.append(empty);return;
+  }
+  rows.forEach(item=>{
+   const card=document.createElement("article");card.className="ai-explanation-card";card.dataset.explanationId=item.explanationId;
+   const header=document.createElement("div");header.className="ai-explanation-card-head";
+   const identity=document.createElement("div");identity.className="ai-explanation-identity";
+   const scope=document.createElement("small");scope.textContent=[programLabel(item.program), "Year "+item.year,item.subject,item.topic].filter(Boolean).join(" · ");
+   const model=document.createElement("small");model.textContent=String(item.model||"Workers AI")+" · "+String(item.createdAt||"").replace("T"," ").slice(0,16);
+   identity.append(scope,model);
+   const badge=document.createElement("span");badge.className="ai-review-badge";badge.dataset.status=item.verificationStatus;
+   badge.textContent=item.verificationStatus==="approved"?"Approved":item.verificationStatus==="rejected"?"Rejected":"Awaiting review";
+   header.append(identity,badge);
+   const question=document.createElement("h4");question.className="ai-explanation-question";question.textContent=item.question||"Question text unavailable.";
+   const options=document.createElement("ol");options.className="ai-explanation-options";
+   (Array.isArray(item.options)?item.options:[]).forEach((option,index)=>{
+    const optionRow=document.createElement("li");optionRow.textContent=String.fromCharCode(65+index)+". "+option;
+    if(index===Number(item.correctOption))optionRow.classList.add("is-correct");
+    options.append(optionRow);
+   });
+   const answer=document.createElement("p");answer.className="ai-explanation-correct";answer.textContent="Stored answer: "+(item.correctAnswer||"Option "+String.fromCharCode(65+(Number(item.correctOption)||0)));
+   const explanation=document.createElement("div");explanation.className="ai-explanation-content";explanation.textContent=item.text||"No explanation text was saved.";
+   const footer=document.createElement("div");footer.className="ai-explanation-card-footer";
+   const fingerprint=document.createElement("small");fingerprint.textContent="Question fingerprint: "+String(item.questionHash||"").slice(0,16)+"…";
+   footer.append(fingerprint);
+   if(item.verificationStatus!=="rejected"){
+    const actions=document.createElement("div");actions.className="ai-explanation-review-actions";
+    if(item.verificationStatus!=="approved"){
+     const approve=document.createElement("button");approve.type="button";approve.className="button button-primary";approve.dataset.aiReview="approved";approve.textContent="Approve";
+     actions.append(approve);
+    }
+    const reject=document.createElement("button");reject.type="button";reject.className="button button-outline";reject.dataset.aiReview="rejected";reject.textContent="Reject";
+    actions.append(reject);footer.append(actions);
+   }
+   card.append(header,question,options,answer,explanation,footer);host.append(card);
+  });
+ }catch(error){
+  host.replaceChildren();
+  const empty=document.createElement("div");empty.className="empty-state";empty.textContent=error.message||"Could not load the AI explanation library.";
+  host.append(empty);
+ }
 }
 function bindAdminEvents(){
  if(adminEventsBound)return;adminEventsBound=true;
@@ -45,6 +106,30 @@ function bindAdminEvents(){
   if(isUploading)return;
   for(let i=importQueue.length-1;i>=0;i--)if(importQueue[i].status==="published")importQueue.splice(i,1);
   renderUploadQueue();
+ });
+ const aiSearch=ctx.$("#aiLibrarySearch");
+ const aiFilter=ctx.$("#aiLibraryStatusFilter");
+ let aiSearchTimer=null;
+ aiSearch?.addEventListener("input",()=>{
+  clearTimeout(aiSearchTimer);
+  aiSearchTimer=setTimeout(()=>renderAiLibrary(),250);
+ });
+ aiFilter?.addEventListener("change",renderAiLibrary);
+ ctx.$("#refreshAiLibrary")?.addEventListener("click",renderAiLibrary);
+ ctx.$("#aiLibraryList")?.addEventListener("click",async event=>{
+  const button=event.target.closest("[data-ai-review]");
+  if(!button)return;
+  const card=button.closest("[data-explanation-id]");
+  const explanationId=card?.dataset.explanationId;
+  const status=button.dataset.aiReview;
+  if(!explanationId||!["approved","rejected"].includes(status))return;
+  if(status==="rejected"&&!confirm("Reject this shared explanation? It will no longer be shown to students."))return;
+  button.disabled=true;button.textContent=status==="approved"?"Approving…":"Rejecting…";
+  try{
+   await ctx.reviewAiExplanation(explanationId,status);
+   ctx.showToast(status==="approved"?"Explanation approved and marked as reviewed.":"Explanation rejected and hidden from students.");
+   await renderAiLibrary();
+  }catch(error){ctx.showToast(error.message||"Could not update this explanation.");button.disabled=false;button.textContent=status==="approved"?"Approve":"Reject";}
  });
  const aiCheckButton=ctx.$("#checkAiLibraryBtn");
  const aiStatus=ctx.$("#aiLibraryStatus");
