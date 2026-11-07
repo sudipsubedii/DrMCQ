@@ -806,7 +806,8 @@ const adminContext = {
   loadCloudBank: loadCloudBank,
   updateStats: updateStats,
   renderTopics: renderTopics,
-  showToast: showToast
+  showToast: showToast,
+  checkAiLibrary: () => window.drmcqFirestore?.checkAiLibrary()
 };
 let adminModulePromise;
 function loadAdminModule(){
