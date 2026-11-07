@@ -54,45 +54,99 @@ export async function onRequestGet({ request, env }) {
   const url = new URL(request.url);
   const action = url.searchParams.get("action") || "health";
 
-  if (action === "list") {
-    if (!env.DB || typeof env.DB.prepare !== "function") return json({ error: "D1_BINDING_MISSING" }, 503);
+  if (action === "folders" || action === "list") {
     const status = url.searchParams.get("status") || "all";
     const allowedStatuses = ["all", "unreviewed", "approved", "rejected"];
     if (!allowedStatuses.includes(status)) return json({ error: "INVALID_STATUS" }, 400);
     const search = String(url.searchParams.get("q") || "").trim().slice(0, 120);
-    const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit")) || 30));
+    const where = [];
+    const binds = [];
+    if (status !== "all") {
+      where.push("e.verification_status = ?");
+      binds.push(status);
+    }
+    if (search) {
+      where.push("(LOWER(q.question_text) LIKE ? OR LOWER(q.subject) LIKE ? OR LOWER(q.topic) LIKE ? OR LOWER(q.program) LIKE ?)");
+      const term = "%" + search.toLocaleLowerCase("en").replace(/[%_\\]/g, value => "\\" + value) + "%";
+      binds.push(term, term, term, term);
+    }
+
+    const summaryRows = (await env.DB.prepare(
+      "SELECT verification_status, COUNT(*) AS total FROM ai_explanations GROUP BY verification_status"
+    ).all())?.results || [];
+    const summary = { unreviewed: 0, approved: 0, rejected: 0, total: 0 };
+    for (const row of summaryRows) {
+      const key = String(row.verification_status || "");
+      const count = Math.max(0, Number(row.total) || 0);
+      if (Object.prototype.hasOwnProperty.call(summary, key) && key !== "total") summary[key] = count;
+      summary.total += count;
+    }
+
+    if (action === "folders") {
+      try {
+        const clause = where.length ? "WHERE " + where.join(" AND ") : "";
+        const rows = await env.DB.prepare(\`
+          SELECT q.program, q.academic_year, q.subject, q.topic,
+            COUNT(*) AS total,
+            SUM(CASE WHEN e.verification_status = 'unreviewed' THEN 1 ELSE 0 END) AS unreviewed,
+            SUM(CASE WHEN e.verification_status = 'approved' THEN 1 ELSE 0 END) AS approved,
+            SUM(CASE WHEN e.verification_status = 'rejected' THEN 1 ELSE 0 END) AS rejected
+          FROM ai_explanations e
+          INNER JOIN questions q ON q.question_hash = e.question_hash
+          \${clause}
+          GROUP BY q.program, q.academic_year, q.subject, q.topic
+          ORDER BY LOWER(q.program), CAST(q.academic_year AS INTEGER), LOWER(q.subject), LOWER(q.topic)
+        \`).bind(...binds).all();
+        const folders = (rows?.results || []).map(row => ({
+          program: String(row.program || ""),
+          year: Number(row.academic_year) || 0,
+          subject: String(row.subject || ""),
+          topic: String(row.topic || ""),
+          total: Math.max(0, Number(row.total) || 0),
+          unreviewed: Math.max(0, Number(row.unreviewed) || 0),
+          approved: Math.max(0, Number(row.approved) || 0),
+          rejected: Math.max(0, Number(row.rejected) || 0)
+        }));
+        return json({ ok: true, folders, summary, status, query: search });
+      } catch (error) {
+        console.error("DrMCQ AI explanation folders failed:", error);
+        return json({ error: "Could not load AI explanation folders." }, 502);
+      }
+    }
+
+    const program = String(url.searchParams.get("program") || "").trim();
+    const year = Number(url.searchParams.get("year"));
+    const subject = String(url.searchParams.get("subject") || "").trim();
+    const topic = String(url.searchParams.get("topic") || "").trim();
+    if (!program || !Number.isInteger(year) || year < 1 || !subject || !topic) {
+      return json({ error: "TOPIC_REQUIRED", message: "Open a programme, year, subject and topic folder before loading explanations." }, 400);
+    }
+    where.push("q.program = ?", "q.academic_year = ?", "q.subject = ?", "q.topic = ?");
+    binds.push(program, year, subject, topic);
+    const clause = "WHERE " + where.join(" AND ");
+    const limit = Math.max(1, Math.min(30, Number(url.searchParams.get("limit")) || 30));
+    const offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
     try {
-      const where = [];
-      const binds = [];
-      if (status !== "all") { where.push("e.verification_status = ?"); binds.push(status); }
-      if (search) {
-        where.push("(q.question_text LIKE ? OR q.subject LIKE ? OR q.topic LIKE ? OR q.program LIKE ?)");
-        const term = "%" + search.replace(/[\\%_]/g, value => "\\" + value) + "%";
-        binds.push(term, term, term, term);
-      }
-      const clause = where.length ? "WHERE " + where.join(" AND ") : "";
-      const rows = await env.DB.prepare(`
-        SELECT e.explanation_id, e.question_hash, e.model_id, e.prompt_version,
-          e.explanation_json, e.verification_status, e.reviewed_by_uid,
-          e.reviewed_at, e.created_at,
-          q.program, q.academic_year, q.subject, q.topic, q.question_text,
-          q.options_json, q.correct_option_index
-        FROM ai_explanations e
-        INNER JOIN questions q ON q.question_hash = e.question_hash
-        ${clause}
-        ORDER BY e.created_at DESC
-        LIMIT ?
-      `).bind(...binds, limit).all();
-      const counts = await env.DB.prepare(
-        "SELECT verification_status, COUNT(*) AS total FROM ai_explanations GROUP BY verification_status"
-      ).all();
-      const summary = { unreviewed: 0, approved: 0, rejected: 0, total: 0 };
-      for (const row of counts?.results || []) {
-        const key = String(row.verification_status || "");
-        const count = Math.max(0, Number(row.total) || 0);
-        if (Object.prototype.hasOwnProperty.call(summary, key) && key !== "total") summary[key] = count;
-        summary.total += count;
-      }
+      const [rows, totalRow] = await Promise.all([
+        env.DB.prepare(\`
+          SELECT e.explanation_id, e.question_hash, e.model_id, e.prompt_version,
+            e.explanation_json, e.verification_status, e.reviewed_by_uid,
+            e.reviewed_at, e.created_at,
+            q.program, q.academic_year, q.subject, q.topic, q.question_text,
+            q.options_json, q.correct_option_index
+          FROM ai_explanations e
+          INNER JOIN questions q ON q.question_hash = e.question_hash
+          \${clause}
+          ORDER BY e.created_at DESC
+          LIMIT ? OFFSET ?
+        \`).bind(...binds, limit, offset).all(),
+        env.DB.prepare(\`
+          SELECT COUNT(*) AS total
+          FROM ai_explanations e
+          INNER JOIN questions q ON q.question_hash = e.question_hash
+          \${clause}
+        \`).bind(...binds).first()
+      ]);
       const explanations = (rows?.results || []).map(row => {
         let explanation = {};
         try { explanation = JSON.parse(row.explanation_json || "{}"); } catch {}
@@ -117,13 +171,17 @@ export async function onRequestGet({ request, env }) {
           createdAt: row.created_at
         };
       });
-      return json({ ok: true, explanations, summary, limit });
+      const total = Math.max(0, Number(totalRow?.total) || 0);
+      return json({
+        ok: true, explanations, summary, total, limit, offset,
+        hasMore: offset + explanations.length < total,
+        folder: { program, year, subject, topic }, status
+      });
     } catch (error) {
-      console.error("DrMCQ AI explanation list failed:", error);
-      return json({ error: "Could not load the AI explanation library." }, 502);
+      console.error("DrMCQ AI explanation topic list failed:", error);
+      return json({ error: "Could not load explanations in this topic." }, 502);
     }
   }
-
   if (action !== "health") return json({ error: "INVALID_ACTION" }, 400);
 
   try {
