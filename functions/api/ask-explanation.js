@@ -221,7 +221,8 @@ function secondsUntilNepalMidnight(now) {
 
 const MODEL = "@cf/zai-org/glm-4.7-flash";
 const PROMPT_VERSION = "drmcq-shared-medical-explanation-v1";
-const DAILY_USER_GENERATION_LIMIT = 5;
+const FREE_DAILY_GENERATION_LIMIT = 5;
+const PREMIUM_DAILY_GENERATION_LIMIT = 100;
 const SAFE_DAILY_NEURON_CEILING = 9000;
 const RESERVED_NEURONS_PER_GENERATION = 40;
 let quotaMigrationPromise = null;
@@ -290,15 +291,15 @@ async function findSharedExplanation(db, fingerprint) {
   return parseExplanationRow(row);
 }
 
-async function readUserDailyUsage(db, date, uid) {
+async function readUserDailyUsage(db, date, uid, limit) {
   const row = await db.prepare(
     "SELECT request_count FROM ai_user_daily_usage WHERE usage_date = ? AND user_id = ?"
   ).bind(date, uid).first();
   const used = Math.max(0, Number(row?.request_count) || 0);
-  return { used, remaining: Math.max(0, DAILY_USER_GENERATION_LIMIT - used) };
+  return { used, remaining: Math.max(0, limit - used) };
 }
 
-async function reserveUserGeneration(db, date, uid) {
+async function reserveUserGeneration(db, date, uid, limit) {
   return db.prepare(`
     INSERT INTO ai_user_daily_usage (usage_date, user_id, request_count, updated_at)
     VALUES (?, ?, 1, CURRENT_TIMESTAMP)
@@ -307,7 +308,7 @@ async function reserveUserGeneration(db, date, uid) {
       updated_at = CURRENT_TIMESTAMP
     WHERE ai_user_daily_usage.request_count < ?
     RETURNING request_count
-  `).bind(date, uid, DAILY_USER_GENERATION_LIMIT).first();
+  `).bind(date, uid, limit).first();
 }
 
 async function refundUserGeneration(db, date, uid) {
@@ -510,7 +511,6 @@ export async function onRequestPost({ request, env }) {
   }
   const fingerprint = await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program, year, subject, topic });
   const kathmanduDate = nepalDateParts(new Date());
-  const daily = await readUserDailyUsage(env.DB, kathmanduDate, user.uid).catch(() => ({ used: 0, remaining: DAILY_USER_GENERATION_LIMIT }));
   if (cached?.rejected) {
     return json({ error: "This explanation has been flagged for review. Please contact the DrMCQ administrator." }, 409);
   }
@@ -520,22 +520,23 @@ export async function onRequestPost({ request, env }) {
       cached: true,
       verificationStatus: cached.verificationStatus,
       model: cached.model,
-      remaining: daily.remaining,
-      limit: DAILY_USER_GENERATION_LIMIT,
       shared: true
     });
   }
 
-  const entitlementAllowed = await hasActiveCourseYearAccess({
-    env, uid: user.uid, email: user.email, emailVerified: user.emailVerified,
-    program, year
-  }).catch(() => false);
-  if (!entitlementAllowed) {
-    return json({
-      error: "PREMIUM_REQUIRED",
-      message: "No saved explanation exists for this question yet. Unlock this course and year with DrMCQ Premium to generate a new shared explanation."
-    }, 402);
+  let premiumAccess = false;
+  try {
+    premiumAccess = await hasActiveCourseYearAccess({
+      env, uid: user.uid, email: user.email, emailVerified: user.emailVerified,
+      program, year
+    });
+  } catch (error) {
+    console.error("DrMCQ AI entitlement verification failed:", error);
+    return json({ error: "Could not verify your DrMCQ plan. Please try again shortly." }, 503);
   }
+  const dailyLimit = premiumAccess ? PREMIUM_DAILY_GENERATION_LIMIT : FREE_DAILY_GENERATION_LIMIT;
+  const daily = await readUserDailyUsage(env.DB, kathmanduDate, user.uid, dailyLimit)
+    .catch(() => ({ used: 0, remaining: dailyLimit }));
 
   const options = body.options.map(option => option.trim());
   const correctOption = verifiedAnswer.correctOption;
@@ -597,19 +598,22 @@ export async function onRequestPost({ request, env }) {
     if (Number(lock?.meta?.changes) < 1) {
       const appeared = await findSharedExplanation(env.DB, fingerprint);
       if (appeared && !appeared.rejected) {
-        return json({ explanation: appeared.explanation, cached: true, verificationStatus: appeared.verificationStatus, model: appeared.model, remaining: daily.remaining, limit: DAILY_USER_GENERATION_LIMIT, shared: true });
+        return json({ explanation: appeared.explanation, cached: true, verificationStatus: appeared.verificationStatus, model: appeared.model, remaining: daily.remaining, limit: dailyLimit, shared: true });
       }
       return json({ status: "processing", message: "Another student is generating this shared explanation. DrMCQ will reuse the saved result as soon as it is ready.", retryAfterMs: 1200 }, 202);
     }
 
-    const userReservation = await reserveUserGeneration(env.DB, kathmanduDate, user.uid);
+    const userReservation = await reserveUserGeneration(env.DB, kathmanduDate, user.uid, dailyLimit);
     if (!userReservation) {
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "queued", "Per-account daily generation limit reached.");
       return json({
         error: "DAILY_LIMIT_REACHED",
-        message: "You have used your five new AI explanations for today. Previously saved shared explanations remain available without using this allowance.",
+        message: premiumAccess
+          ? "You have used your 100 new Premium AI explanations for today. Saved shared explanations remain available without using this allowance."
+          : "You have used your five free AI explanations for today. Upgrade to Premium for up to 100 new explanations per day. Saved shared explanations remain free.",
+        upgradeRequired: !premiumAccess,
         remaining: 0,
-        limit: DAILY_USER_GENERATION_LIMIT
+        limit: dailyLimit
       }, 429);
     }
 
@@ -627,8 +631,8 @@ export async function onRequestPost({ request, env }) {
       return json({
         error: "FREE_AI_QUOTA_GUARD",
         message: "DrMCQ has reached its daily free AI generation budget. Existing shared explanations still work; new explanations can be generated after the daily reset.",
-        remaining: userReservation.request_count ? Math.max(0, DAILY_USER_GENERATION_LIMIT - Number(userReservation.request_count)) : daily.remaining,
-        limit: DAILY_USER_GENERATION_LIMIT
+        remaining: userReservation.request_count ? Math.max(0, dailyLimit - Number(userReservation.request_count)) : daily.remaining,
+        limit: dailyLimit
       }, 429);
     }
 
@@ -654,8 +658,8 @@ export async function onRequestPost({ request, env }) {
       await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
       return json({
         error: "Workers AI could not generate this explanation. No explanation was saved and your daily new-generation allowance was restored. Please retry later; saved explanations remain available.",
-        remaining: Math.max(0, DAILY_USER_GENERATION_LIMIT - Number(userReservation.request_count || 0) + 1),
-        limit: DAILY_USER_GENERATION_LIMIT
+        remaining: Math.max(0, dailyLimit - Number(userReservation.request_count || 0) + 1),
+        limit: dailyLimit
       }, 503);
     }
 
@@ -680,8 +684,8 @@ export async function onRequestPost({ request, env }) {
       await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
       return json({
         error: "Workers AI did not return visible answer text. No explanation was saved and your daily new-generation allowance was restored. Please retry; if it repeats, contact the administrator.",
-        remaining: Math.max(0, DAILY_USER_GENERATION_LIMIT - Number(userReservation.request_count || 0) + 1),
-        limit: DAILY_USER_GENERATION_LIMIT,
+        remaining: Math.max(0, dailyLimit - Number(userReservation.request_count || 0) + 1),
+        limit: dailyLimit,
         diagnosticId: String(modelResult?.id || modelResult?.result?.id || "").slice(0, 80)
       }, 502);
     }
@@ -713,8 +717,8 @@ export async function onRequestPost({ request, env }) {
       await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
       return json({
         error: "The explanation could not be saved to the shared library. Your daily new-generation allowance was restored.",
-        remaining: Math.max(0, DAILY_USER_GENERATION_LIMIT - Number(userReservation.request_count || 0) + 1),
-        limit: DAILY_USER_GENERATION_LIMIT
+        remaining: Math.max(0, dailyLimit - Number(userReservation.request_count || 0) + 1),
+        limit: dailyLimit
       }, 503);
     }
 
@@ -730,8 +734,8 @@ export async function onRequestPost({ request, env }) {
       cached: false,
       verificationStatus: saved.verificationStatus,
       model: saved.model,
-      remaining: Math.max(0, DAILY_USER_GENERATION_LIMIT - Number(userReservation.request_count || 0)),
-      limit: DAILY_USER_GENERATION_LIMIT,
+      remaining: Math.max(0, dailyLimit - Number(userReservation.request_count || 0)),
+      limit: dailyLimit,
       shared: true,
       message: "Saved to the shared DrMCQ AI explanation library."
     });
