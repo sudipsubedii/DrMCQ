@@ -256,7 +256,7 @@ function renderYears(program){
   makeBreadcrumbs($("#breadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)}]);
   $("#browseEyebrow").textContent=program+" CURRICULUM";
   $("#browseTitle").textContent="Choose a year";
-  $("#browseSubtitle").textContent="Continue with an unlocked year, or try a short demo first.";
+  $("#browseSubtitle").textContent="Browse any year, subject and topic for free. Preview 10 questions before unlocking the full question bank.";
   $("#backBtn").textContent="← Home";$("#backBtn").onclick=goHome;
   const grid=document.createElement("div");grid.className="year-grid";
   const years=Object.keys(curriculum[program]||{}).sort((a,b)=>Number(a)-Number(b));
