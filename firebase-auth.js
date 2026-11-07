@@ -534,6 +534,23 @@ async function checkAiLibrary() {
   requireTrustedDevice();
   return protectedApiRequest("/api/ai-library?action=health");
 }
+async function listAiExplanations({status="all",query="",limit=30}={}) {
+  requireTrustedDevice();
+  const params = new URLSearchParams({
+    action: "list",
+    status: String(status),
+    q: String(query).slice(0,120),
+    limit: String(Math.max(1,Math.min(50,Number(limit)||30)))
+  });
+  return protectedApiRequest("/api/ai-library?" + params.toString());
+}
+async function reviewAiExplanation(explanationId, status) {
+  requireTrustedDevice();
+  return protectedApiRequest("/api/ai-library", {
+    method: "POST",
+    body: { explanationId: String(explanationId), status: String(status) }
+  });
+}
 async function loadBankQuestionById(bankId, questionId) {
   requireTrustedDevice();
   if (!bankId || !questionId) throw new Error("Saved question reference is incomplete.");
@@ -768,7 +785,7 @@ async function initializeDrMCQAuth() {
       const suffix = error?.code ? " [" + error.code + "]" : "";
       msg(explain(error) + suffix, true);
     });
-    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, checkAiLibrary, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
+    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, checkAiLibrary, listAiExplanations, reviewAiExplanation, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
     async function saveBookmark(bookmark) { return protectedApiRequest("/api/bookmarks", { method: "POST", body: { action: "save", bookmark } }); }
 async function listMyBookmarks() { const data = await protectedApiRequest("/api/bookmarks"); return Array.isArray(data.bookmarks) ? data.bookmarks : []; }
 async function deleteMyBookmark(bookmarkId) { await protectedApiRequest("/api/bookmarks?bookmarkId=" + encodeURIComponent(bookmarkId), { method: "DELETE" }); return true; }
