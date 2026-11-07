@@ -109,7 +109,7 @@ body.dark .answer-feedback strong{color:#eef6ef}
 .bookmark-row-copy strong{font-size:12px;line-height:1.5;font-weight:650}
 .bookmark-row-copy small{font-size:10px;color:var(--muted)}
 .bookmark-list{display:grid;gap:8px;max-height:45dvh;overflow:auto}
-.bookmark-playlist-card{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;padding:15px;border:1px solid var(--line);border-radius:13px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer}
+.bookmark-playlist-select-row{display:flex;align-items:center;gap:10px}.bookmark-playlist-select-row>input{width:17px;height:17px;flex:0 0 auto;accent-color:var(--green)}.bookmark-playlist-select-row .bookmark-playlist-card{flex:1;min-width:0}.bookmark-playlist-card{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;padding:15px;border:1px solid var(--line);border-radius:13px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer}
 .bookmark-playlist-card:hover{border-color:var(--green);background:var(--green-pale)}
 .bookmark-playlist-details{display:grid;gap:4px;min-width:0}
 .bookmark-playlist-details strong{font-size:11px}
@@ -1178,7 +1178,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
     </form>
     <div class="modal-body">
       <p id="examSetupDescription" class="exam-setup-description">All topics are selected by default. Choose the topics to include in this exam.</p>
-      <section class="exam-topic-picker" aria-labelledby="examTopicHeading">
+      <section id="examTopicPicker" class="exam-topic-picker" aria-labelledby="examTopicHeading">
         <div class="exam-topic-heading">
           <div><strong id="examTopicHeading">Topics included</strong><small>Select one, multiple, or all topics.</small></div>
           <label class="exam-select-all"><input id="examSelectAllTopics" type="checkbox" checked> Select all</label>
@@ -1202,8 +1202,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
     <form method="dialog" class="modal-head"><div><span class="eyebrow">YOUR STUDY LIBRARY</span><h2 id="bookmarkDialogTitle">Bookmarked questions</h2><p id="bookmarkDialogSubtitle" class="exam-setup-description"></p></div><button class="icon-btn" aria-label="Close bookmarks">×</button></form>
     <div class="modal-body">
       <div id="bookmarkDialogToolbar" class="bookmark-toolbar hidden"><button class="button button-outline" type="button" id="bookmarkBackBtn">← All playlists</button><label class="bookmark-select-all"><input id="bookmarkSelectAll" type="checkbox"> Select all</label><span id="bookmarkSelectionCount">0 selected</span></div>
+      <div id="bookmarkPlaylistToolbar" class="bookmark-toolbar"><label class="bookmark-select-all"><input id="bookmarkPlaylistSelectAll" type="checkbox"> Select all playlists</label><span id="bookmarkPlaylistSelectionCount">0 selected</span></div>
       <div id="bookmarkQuestionList" class="bookmark-list"></div>
-      <div class="modal-actions"><button class="button button-outline" type="button" id="closeBookmarkDialog">Close</button><button class="button button-primary" id="startBookmarkedExamBtn" type="button" disabled>Add to Exam Mode →</button></div>
+      <div class="modal-actions"><button class="button button-outline" type="button" id="closeBookmarkDialog">Close</button><button class="button button-primary hidden" id="startBookmarkedExamBtn" type="button" disabled>Start exam →</button><button class="button button-primary" id="startBookmarkPlaylistsExamBtn" type="button" disabled>Start exam from playlists →</button></div>
     </div>
   </dialog>
   <dialog id="noteDialog" class="modal small-modal">
