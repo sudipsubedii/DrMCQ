@@ -196,6 +196,190 @@ async function checkBankReadAccess(env, uid, bankId, userEmail = null, emailVeri
   return { bank };
 }
 
+
+const DEMO_PREVIEW_LIMIT = 10;
+const DEMO_PROGRAMS = ["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"];
+function demoRecordPath(uid, program, year) {
+  return "users/" + encodeURIComponent(uid) + "/demoAccess/" + program + "_" + year;
+}
+async function getDemoRecord(env, uid, program, year) {
+  try { return await firestoreFetch(env, demoRecordPath(uid, program, year)); }
+  catch (error) { if (error?.status === 404) return null; throw error; }
+}
+function validDemoScope(program, year) {
+  return DEMO_PROGRAMS.includes(program) && Number.isInteger(year) && year >= 1 && year <= 5;
+}
+function normalizeDemoRefs(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  const refs = [];
+  for (const item of value) {
+    const bankId = String(item?.bankId || "");
+    const questionId = String(item?.questionId || "");
+    const subject = String(item?.subject || "").slice(0, 120);
+    const topic = String(item?.topic || "").slice(0, 160);
+    const key = bankId + "::" + questionId;
+    if (!MAX_BANK_ID.test(bankId) || !MAX_QUESTION_ID.test(questionId) || !subject || !topic || seen.has(key)) continue;
+    seen.add(key);
+    refs.push({ bankId, questionId, subject, topic });
+    if (refs.length >= DEMO_PREVIEW_LIMIT) break;
+  }
+  return refs;
+}
+async function loadDemoQuestions(env, program, year, refs) {
+  const rows = await Promise.all(refs.map(async ref => {
+    try {
+      const bankDocument = await getBank(env, ref.bankId);
+      if (!bankDocument) return null;
+      const bank = decodeFields(bankDocument.fields || {});
+      if (bank.published !== true || String(bank.program) !== program || Number(bank.year) !== year) return null;
+      const document = await firestoreFetch(env,
+        "questionBanks/" + encodeURIComponent(ref.bankId) + "/questions/" + encodeURIComponent(ref.questionId)
+      );
+      return {
+        ...decodeDocument(document),
+        bankId: ref.bankId,
+        questionId: ref.questionId,
+        program,
+        year,
+        subject: ref.subject || bank.subject,
+        topic: ref.topic || bank.topic
+      };
+    } catch (error) {
+      if (error?.status === 404) return null;
+      throw error;
+    }
+  }));
+  return rows.filter(Boolean);
+}
+async function demoPreviewPayload(env, uid, program, year, document = null) {
+  const fields = decodeFields(document?.fields || {});
+  const refs = normalizeDemoRefs(fields.questionRefs);
+  const questions = await loadDemoQuestions(env, program, year, refs);
+  return {
+    program,
+    year,
+    limit: DEMO_PREVIEW_LIMIT,
+    usedCount: refs.length,
+    remainingCount: Math.max(0, DEMO_PREVIEW_LIMIT - refs.length),
+    questions
+  };
+}
+function shufflePreviewRefs(items) {
+  const output = [...items];
+  for (let i = output.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [output[i], output[j]] = [output[j], output[i]];
+  }
+  return output;
+}
+function isDemoWriteConflict(error) {
+  const status = String(error?.data?.error?.status || error?.data?.status || "");
+  return error?.status === 409 || ["ABORTED", "FAILED_PRECONDITION", "ALREADY_EXISTS"].includes(status);
+}
+async function getPreviewStatus(env, uid, program, year) {
+  const document = await getDemoRecord(env, uid, program, year);
+  return demoPreviewPayload(env, uid, program, year, document);
+}
+async function issueDemoPreview(env, user, body) {
+  const program = String(body.program || "");
+  const year = Number(body.year);
+  if (!validDemoScope(program, year)) {
+    return json({ error: "INVALID_SUBSCRIPTION_SCOPE", message: "Choose a valid course and year." }, 400);
+  }
+  const selectedTopics = Array.isArray(body.topics) ? body.topics : [];
+  if (selectedTopics.length > 100) {
+    return json({ error: "TOO_MANY_TOPICS", message: "Select up to 100 topics at a time." }, 400);
+  }
+  const normalizedTopics = [];
+  const topicKeys = new Set();
+  for (const entry of selectedTopics) {
+    const subject = String(entry?.subject || "").trim().slice(0, 120);
+    const topic = String(entry?.topic || "").trim().slice(0, 160);
+    if (!subject || !topic) return json({ error: "INVALID_TOPIC_SELECTION", message: "Each selected topic must include a subject and topic name." }, 400);
+    const key = subject + "::" + topic;
+    if (!topicKeys.has(key)) {
+      topicKeys.add(key);
+      normalizedTopics.push({ subject, topic });
+    }
+  }
+
+  const entitlements = await getUserEntitlements(env, user.uid);
+  if (hasScopeEntitlement(entitlements, program, year)) {
+    return json({ error: "PREMIUM_ACTIVE", message: "This course and year already have Premium access. Open the full question bank instead of using the free preview." }, 409);
+  }
+
+  const path = demoRecordPath(user.uid, program, year);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const existingDocument = await getDemoRecord(env, user.uid, program, year);
+    const existingFields = decodeFields(existingDocument?.fields || {});
+    const currentRefs = normalizeDemoRefs(existingFields.questionRefs);
+    const capacity = Math.max(0, DEMO_PREVIEW_LIMIT - currentRefs.length);
+    let newRefs = [];
+
+    if (capacity > 0 && normalizedTopics.length > 0) {
+      const selected = new Set(normalizedTopics.map(item => item.subject + "::" + item.topic));
+      const banks = (await listCollection(env, "questionBanks"))
+        .map(decodeDocument)
+        .filter(bank => bank.published === true && String(bank.program) === program &&
+          Number(bank.year) === year && selected.has(String(bank.subject) + "::" + String(bank.topic)));
+      const known = new Set(currentRefs.map(item => item.bankId + "::" + item.questionId));
+      const candidates = [];
+      for (const bank of banks) {
+        const docs = await listCollection(env, "questionBanks/" + encodeURIComponent(bank.id) + "/questions");
+        for (const document of docs) {
+          const questionId = String(document?.name || "").split("/").pop();
+          const key = bank.id + "::" + questionId;
+          if (!MAX_QUESTION_ID.test(questionId) || known.has(key)) continue;
+          known.add(key);
+          candidates.push({
+            bankId: bank.id,
+            questionId,
+            subject: String(bank.subject),
+            topic: String(bank.topic)
+          });
+        }
+      }
+      newRefs = shufflePreviewRefs(candidates).slice(0, capacity);
+    }
+
+    if (!newRefs.length) {
+      const current = await demoPreviewPayload(env, user.uid, program, year, existingDocument);
+      return json(current);
+    }
+
+    const now = new Date().toISOString();
+    const nextRefs = currentRefs.concat(newRefs).slice(0, DEMO_PREVIEW_LIMIT);
+    const record = {
+      program,
+      year,
+      limit: DEMO_PREVIEW_LIMIT,
+      questionsUsed: nextRefs.length,
+      questionRefs: nextRefs,
+      createdAt: existingFields.createdAt || now,
+      updatedAt: now
+    };
+    const documentName = firestoreDocumentName(env, path);
+    const write = {
+      update: { name: documentName, fields: encodeFields(record) },
+      updateMask: { fieldPaths: ["program", "year", "limit", "questionsUsed", "questionRefs", "createdAt", "updatedAt"] },
+      currentDocument: existingDocument ? { updateTime: existingDocument.updateTime } : { exists: false }
+    };
+    try {
+      await commitWrites(env, [write]);
+      const savedDocument = { fields: encodeFields(record) };
+      return json(await demoPreviewPayload(env, user.uid, program, year, savedDocument));
+    } catch (error) {
+      if (isDemoWriteConflict(error) && attempt < 2) continue;
+      if (isDemoWriteConflict(error)) {
+        return json({ error: "DEMO_PREVIEW_BUSY", message: "Your preview is being updated on another device. Refresh the preview and try again." }, 409);
+      }
+      throw error;
+    }
+  }
+  return json({ error: "DEMO_PREVIEW_BUSY", message: "Your preview is being updated. Try again." }, 409);
+}
+
 async function handleGet(request, env, user) {
   const url = new URL(request.url);
   const action = url.searchParams.get("action") || "published";
@@ -226,31 +410,10 @@ async function handleGet(request, env, user) {
   if (action === "preview-year") {
     const program = String(url.searchParams.get("program") || "");
     const year = Number(url.searchParams.get("year"));
-    if (!["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"].includes(program) || !Number.isInteger(year) || year < 1 || year > 5) {
+    if (!validDemoScope(program, year)) {
       return json({ error: "INVALID_SUBSCRIPTION_SCOPE", message: "Choose a valid course and year." }, 400);
     }
-    const banks = (await listCollection(env, "questionBanks"))
-      .filter(bank => bank.published === true && bank.program === program && Number(bank.year) === year);
-    const questions = [];
-    for (const bank of banks) {
-      if (questions.length >= 10) break;
-      const remaining = 10 - questions.length;
-      const page = await firestoreFetch(env,
-        "questionBanks/" + encodeURIComponent(bank.id) + "/questions?pageSize=" + remaining + "&orderBy=order"
-      );
-      for (const document of page?.documents || []) {
-        questions.push({ ...decodeDocument(document), bankId: bank.id, program, year, subject: bank.subject, topic: bank.topic });
-        if (questions.length >= 10) break;
-      }
-    }
-    questions.sort((a, b) => String(a.subject).localeCompare(String(b.subject)) || String(a.topic).localeCompare(String(b.topic)) || (Number(a.order) || 0) - (Number(b.order) || 0));
-    return json({
-      program,
-      year,
-      previewOnly: true,
-      limit: 10,
-      questions: questions.slice(0, 10)
-    });
+    return json(await getPreviewStatus(env, user.uid, program, year));
   }
 
   const bankId = url.searchParams.get("bankId") || "";
@@ -313,6 +476,7 @@ async function handlePost(request, env, user) {
   try { body = await readJson(request); }
   catch (error) { return json({ error: error.message, message: error.status === 413 ? "This request is too large. Upload a smaller question batch." : "Send a valid JSON request." }, error.status || 400); }
   const action = body.action;
+  if (action === "preview-year") return issueDemoPreview(env, user, body);
 
   if (["create-bank", "upload-questions", "publish", "set-published", "delete"].includes(action)) {
     const denied = await requireAdmin(env, user.uid, user.email, user.emailVerified);
