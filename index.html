@@ -152,6 +152,14 @@
         <p class="json-format-hint">Required per question: <code>question</code>, <code>options</code> (array), and <code>correct_option</code> (zero-based integer). <code>explanation</code> and <code>difficulty</code> are optional. One JSON file maps to one topic; split files that contain multiple topic labels.</p>
       </section>
       <section id="adminManagerPanel" class="admin-panel hidden" role="tabpanel">
+        <section class="ai-library-status-card" aria-labelledby="aiLibraryHeading">
+          <div class="ai-library-status-copy">
+            <span class="eyebrow">AI INFRASTRUCTURE</span>
+            <strong id="aiLibraryHeading">Shared AI explanation library</strong>
+            <p id="aiLibraryStatus" role="status" aria-live="polite">Check whether this Preview deployment can read the D1 database and all six tables.</p>
+          </div>
+          <button class="button button-outline" id="checkAiLibraryBtn" type="button">Test D1 connection</button>
+        </section>
         <div class="uploaded-manager-head"><div><strong>Question bank manager</strong><small>Browse by course → year → subject → topic → files. Manage each published or unpublished JSON bank inside its topic.</small></div><button class="button button-outline" id="refreshUploads" type="button">Refresh</button></div>
         <label class="manager-search"><span>⌕</span><input id="managerSearch" type="search" placeholder="Search course, subject, topic or filename…"></label>
         <div id="uploadedFilesList" class="uploaded-files-list"><div class="empty-state">Loading question banks…</div></div>
