@@ -104,7 +104,7 @@ async function beginExam(){
  }
  const startButton=ctx.$("#startExamBtn");startButton.disabled=true;startButton.textContent="Loading questions…";
  try{
-  await ctx.loadCloudForSubject(program,String(year),subject);
+  if(!ctx.examBookmarkOnly)await ctx.loadCloudForSubject(program,String(year),subject);
  }catch(error){
   console.error("DrMCQ exam question loading failed:",error);
   ctx.$("#examSetupMessage").textContent="Could not load questions from Firebase. Check Firestore rules and retry.";
