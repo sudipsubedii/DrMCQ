@@ -326,8 +326,11 @@ async function issueDemoPreview(env, user, body) {
       const known = new Set(currentRefs.map(item => item.bankId + "::" + item.questionId));
       const candidates = [];
       for (const bank of banks) {
-        const docs = await listCollection(env, "questionBanks/" + encodeURIComponent(bank.id) + "/questions");
-        for (const document of docs) {
+        const pageSize = DEMO_PREVIEW_LIMIT * 2;
+        const page = await firestoreFetch(env,
+          "questionBanks/" + encodeURIComponent(bank.id) + "/questions?pageSize=" + pageSize + "&orderBy=order"
+        );
+        for (const document of page?.documents || []) {
           const questionId = String(document?.name || "").split("/").pop();
           const key = bank.id + "::" + questionId;
           if (!MAX_QUESTION_ID.test(questionId) || known.has(key)) continue;
