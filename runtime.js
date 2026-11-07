@@ -73,10 +73,15 @@ export function installGlobalErrorHandlers(notify = () => {}) {
   };
   window.addEventListener("error", event => {
     if (event.target && event.target !== window) {
+      console.error("DrMCQ resource load failed:", event.target?.src || event.target?.href || event.target);
       report("Some content could not be loaded. Check your connection and retry.");
       return;
     }
-    report("Something went wrong. Your saved progress is unchanged. Please refresh and try again.");
+    console.error("DrMCQ runtime error:", event.error || event.message, {
+      filename: event.filename, line: event.lineno, column: event.colno
+    });
+    const detail = event.error?.message || event.message || "";
+    report(detail ? "DrMCQ error: " + detail : "DrMCQ encountered an error. Check the browser console for details.");
   });
   window.addEventListener("unhandledrejection", event => {
     console.error("Unhandled DrMCQ promise rejection:", event.reason);

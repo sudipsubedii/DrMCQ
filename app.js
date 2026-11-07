@@ -43,7 +43,7 @@ let selectedBookmarkIds = new Set();
 let activeBookmarkPlaylistKey = null;
 let autoNextTimer = null;
 let autoNextToken = 0;
-let activeBookmarkPlaylistKey = null;
+
 let examBookmarkQuestions = [];
 
 function readBank(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"{}")}catch{return {}}}
@@ -113,11 +113,11 @@ async function loadCloudBank(bank){
  try{await job}finally{cloudBankLoading.delete(bank.id)}
 }
 async function loadCloudForTopic(p,y,s,t){
- for(const bank of cloudBanksForTopic(p,y,s,t))await loadCloudBank(bank);
+ await Promise.all(cloudBanksForTopic(p,y,s,t).map(loadCloudBank));
 }
 async function loadCloudForSubject(p,y,s){
  const banks=cloudBanks.filter(b=>String(b.program||"")===String(p)&&String(b.year||"")===String(y)&&String(b.subject||"")===String(s));
- for(const bank of banks)await loadCloudBank(bank);
+ await Promise.all(banks.map(loadCloudBank));
 }
 async function refreshCloudBanks({rerender=false}={}){
  const api=window.drmcqFirestore;if(!api)return;
@@ -429,6 +429,28 @@ async function askChatGPTExplanation(){
  }catch(error){panel.textContent=error.message||"Could not generate an explanation. Please try again."}
  finally{aiRequestPending=false;aiButton.disabled=false;aiButton.innerHTML='<span aria-hidden="true">✦</span> Ask ChatGPT'}
 }
+function showFeedback(){
+ const q=activeQuestions[questionIndex];if(!q)return;
+ const host=$("#feedback");if(!host)return;
+ const hasSelection=Number.isInteger(chosenIndex)&&chosenIndex>=0;
+ const isCorrect=hasSelection&&chosenIndex===q.correct_option;
+ const heading=document.createElement("strong");
+ heading.textContent=hasSelection?(isCorrect?"Correct!":"Not quite — review the correct answer"):"Correct answer";
+ const answer=document.createElement("p");
+ const correctIndex=Number.isInteger(q.correct_option)?q.correct_option:-1;
+ answer.textContent=correctIndex>=0&&correctIndex<q.options.length
+  ? "Correct answer: "+String.fromCharCode(65+correctIndex)+". "+q.options[correctIndex]
+  : "The correct answer is not available for this question.";
+ host.replaceChildren(heading,answer);
+ if(q.explanation){
+  const explanation=document.createElement("p");
+  explanation.textContent=q.explanation;
+  host.append(explanation);
+ }
+ host.classList.remove("hidden");
+ host.setAttribute("role","status");
+ host.setAttribute("aria-live","polite");
+}
 function selectOption(i){
  if(!examMode&&answered)return;
  cancelAutoNext();
@@ -441,12 +463,12 @@ function selectOption(i){
  chosenIndex=i;answered=true;
  const q=activeQuestions[questionIndex];const correct=i===q.correct_option;if(correct)score++;
  $$(".option").forEach((b,j)=>{b.classList.toggle("selected",j===i);if(j===q.correct_option)b.classList.add("correct");if(j===i&&!correct)b.classList.add("incorrect")});
- showFeedback(correct);updateQuizStats();
+ showFeedback();updateQuizStats();
  $("#examReviewTools").classList.remove("hidden");
  const status=$("#reviewAnswerStatus");status.className="review-answer-status";status.textContent=correct?"Your selected answer · Correct":"Your selected answer · Incorrect";status.classList.add(correct?"correct-text":"incorrect-text");
  $("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";
  const canExplain=Boolean(q.bankId&&q.questionId);$("#askChatGPT").disabled=!canExplain||aiRequestPending;$("#aiAllowanceText").textContent=canExplain?"5 quick explanations per day":"AI explanations require a published Firebase question bank.";
- if($("#autoNextToggle")?.checked){screenLifecycle.timeout("auto-next",()=>{if($("#autoNextToggle")?.checked&&!examReviewMode&&!isExamResult&&answered){nextQuestion()}},1400)}
+ if($("#autoNextToggle")?.checked)scheduleAutoNext();
 }
 function nextQuestion(){
  cancelAutoNext();
@@ -506,6 +528,10 @@ async function openBookmarks(){
 }
 function bookmarkPlaylistKey(item){return [item.program,String(item.year),item.subject].join("::")}
 function renderBookmarkPlaylists(){
+ activeBookmarkPlaylistKey=null;
+ $("#bookmarkDialogToolbar").classList.add("hidden");
+ $("#bookmarkDialogTitle").textContent="My bookmark playlists";
+ $("#bookmarkDialogSubtitle").textContent="Each course, year and subject has its own saved-question playlist.";
  const host=$("#bookmarkQuestionList");host.replaceChildren();
  const groups=new Map();
  bookmarkRecords.forEach(item=>{
@@ -656,7 +682,7 @@ $("#options").addEventListener("click",event=>{const button=event.target.closest
 $("#browseContent").addEventListener("click",event=>{
  const card=event.target.closest("[data-search-program]");if(!card)return;
  startQuiz(card.dataset.searchProgram,card.dataset.searchYear,card.dataset.searchSubject,card.dataset.searchTopic);
-});$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#includeBookmarksToggle").addEventListener("change",()=>refreshExamTopicSelection());$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback(true)};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");screenLifecycle.clear("search-debounce");const value=e.target.value;screenLifecycle.timeout("search-debounce",()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$("#adminDialog[open],#noteDialog[open],#bookmarkDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
+});$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#includeBookmarksToggle").addEventListener("change",()=>refreshExamTopicSelection());$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback()}$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");screenLifecycle.clear("search-debounce");const value=e.target.value;screenLifecycle.timeout("search-debounce",()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$("#adminDialog[open],#noteDialog[open],#bookmarkDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
 window.addEventListener("drmcq-device-access-ready",()=>{loadMyBookmarks({force:true}).then(()=>{if(!$("#quizSection").classList.contains("hidden"))renderQuestion()}).catch(error=>console.warn("DrMCQ bookmarks could not be loaded:",error))});
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rerender:true}));
