@@ -9,7 +9,7 @@ const dist = path.join(root, "dist");
 const generated = path.join(dist, "assets", "build");
 const publicFiles = [
   "index.html", "privacy.html", "terms.html", "offline.html", "manifest.webmanifest", "json-import-worker.js",
-  "_headers", "sw.js", "payments.css", "app.css", "app-enhancements.css", "curriculum.json", "service-worker-register.js", "assets"
+  "_headers", "sw.js", "payments.css", "app.css", "app-enhancements.css", "curriculum.json", "service-worker-register.js", "functions", "assets"
 ];
 
 await rm(dist, { recursive: true, force: true });
