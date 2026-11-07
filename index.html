@@ -940,6 +940,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(pointer:coarse){button,[role="button"],input,select,textarea{min-height:44px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 @media(max-width:360px){.container,.page-container{padding-left:12px;padding-right:12px}}
+
+/* The premium crown must obey its JavaScript-controlled hidden state. */
+.study-premium-badge.hidden{display:none!important}
 </style>
   <link rel="stylesheet" href="./payments.css?v=premium-account-glyph-gold-20261105-1">
 </head>
