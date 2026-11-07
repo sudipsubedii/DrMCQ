@@ -1100,9 +1100,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
       <section class="quiz-section hidden" id="quizSection">
         <div class="breadcrumbs" id="quizBreadcrumbs"></div>
-        <div class="quiz-topline"><div><span class="eyebrow">PRACTICE MODE</span><h2 id="quizTitle">Topic practice</h2><p id="quizMeta"></p></div><button class="button button-outline" id="exitQuiz">✕ Exit</button></div>
+        <div class="quiz-topline"><div><span class="eyebrow">PRACTICE MODE</span><h2 id="quizTitle">Topic practice</h2><p id="quizMeta"></p></div><div class="quiz-topline-actions"><button class="button button-outline hidden" id="bulkReviewBtn" type="button">Bulk review</button><button class="button button-outline" id="exitQuiz">✕ Exit</button></div></div>
         <div class="progress-line"><span id="progressBar"></span></div>
-        <div class="quiz-layout">
+        <div class="quiz-layout" id="quizLayout">
           <article class="question-card">
             <div class="question-meta"><span class="quiz-type">✣ MULTIPLE CHOICE</span><span id="questionCount">QUESTION 1 / 10</span><span id="examTimerPill" class="exam-timer hidden" aria-live="polite">30:00</span><label class="auto-next-label"><input type="checkbox" id="autoNextToggle"> Auto next question</label><button class="bookmark-btn" id="bookmarkQuestionBtn" type="button" title="Save this question">☆ Bookmark</button><span class="difficulty" id="difficulty">Standard</span></div>
             <h3 id="questionText">Upload a question set to begin.</h3>
@@ -1113,6 +1113,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
           </article>
           <aside class="quiz-side"><div class="side-stat"><span class="stat-icon">✓</span><div><strong id="scoreText">0 / 0</strong><small>Correct answers</small></div></div><div class="side-stat"><span class="stat-icon pale">◷</span><div><strong id="remainingText">0</strong><small>Questions in this set</small></div></div><div class="study-note"><strong>Study tip</strong><p>Choose an answer first, then read the explanation to reinforce your understanding.</p></div></aside>
         </div>
+        <section class="bulk-review-view hidden" id="bulkReviewView" aria-label="Bulk question and answer review">
+          <div class="bulk-review-toolbar">
+            <div><strong id="bulkReviewTitle">Question & answer sheet</strong><p id="bulkReviewMeta"></p></div>
+            <div class="bulk-review-actions"><button class="button button-outline" id="bulkPrintBtn" type="button">Print / Save PDF</button><button class="button button-primary" id="bulkReturnBtn" type="button">Single-question view</button></div>
+          </div>
+          <div class="bulk-review-list" id="bulkReviewList"></div>
+        </section>
       </section>
 
       <section class="stats-row" id="statsRow">
@@ -2878,3 +2885,51 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 <script type="module" src="./service-worker-register.js"></script>
 </body>
 </html>
+<style>
+
+/* PDF-style bulk answer sheet */
+.quiz-topline-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bulk-review-view{margin-top:18px}
+.bulk-review-toolbar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:15px 17px;border:1px solid var(--line);border-radius:16px;background:var(--surface);margin-bottom:14px}
+.bulk-review-toolbar>div:first-child{min-width:0}
+.bulk-review-toolbar strong{font-size:14px}
+.bulk-review-toolbar p{margin:5px 0 0;color:var(--muted);font-size:11px}
+.bulk-review-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bulk-review-actions .button{white-space:nowrap}
+.bulk-review-list{display:grid;gap:14px}
+.bulk-question-card{padding:clamp(18px,3vw,25px);background:var(--surface);border:1px solid var(--line);border-radius:17px;box-shadow:0 5px 20px rgba(20,50,30,.045);break-inside:avoid}
+.bulk-question-heading{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px}
+.bulk-question-heading strong{font-size:12px;color:var(--green-dark)}
+.bulk-question-heading span{font-size:10px;color:var(--muted);text-align:right}
+.bulk-question-prompt{margin:0 0 14px;font-size:16px;line-height:1.55;letter-spacing:-.02em;white-space:pre-wrap}
+.bulk-question-options{display:grid;gap:7px}
+.bulk-question-option{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:12px;line-height:1.5}
+.bulk-question-option.is-correct{border-color:#9bd9ae;background:#effaf2}
+.bulk-question-option.is-selected.is-incorrect{border-color:#e7a3a5;background:#fff1f1}
+.bulk-option-letter{flex:0 0 22px;color:var(--muted)}
+.bulk-option-marker{margin-left:auto;flex:0 0 auto;font-size:9px;font-weight:800;color:var(--green-dark)}
+.bulk-question-option.is-selected.is-incorrect .bulk-option-marker{color:#b4232b}
+.bulk-correct-answer{margin-top:12px;padding:11px 13px;border-radius:10px;background:var(--green-pale);color:var(--green-dark);font-size:12px;font-weight:800;line-height:1.5}
+.bulk-review-status{margin:9px 0 0;color:var(--muted);font-size:11px;font-weight:700}
+.bulk-explanation{margin-top:10px;padding:12px 13px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.bulk-explanation strong{font-size:11px}
+.bulk-explanation p{margin:6px 0 0;font-size:12px;line-height:1.65;white-space:pre-wrap}
+@media(max-width:650px){.quiz-topline{align-items:flex-start;flex-direction:column}.quiz-topline-actions{width:100%}.quiz-topline-actions .button{flex:1}.bulk-review-toolbar{align-items:stretch;flex-direction:column}.bulk-review-actions{display:grid;grid-template-columns:1fr 1fr}.bulk-review-actions .button{white-space:normal;font-size:11px;padding:10px 8px}}
+@media print{
+ @page{size:auto;margin:14mm}
+ body{background:#fff!important;color:#111!important}
+ .app-shell{max-width:none!important;padding:0!important}
+ .topbar,.site-footer,.quiz-topline,#quizBreadcrumbs,.progress-line,.quiz-layout,.bulk-review-actions,#statsRow{display:none!important}
+ #quizSection{display:block!important;padding:0!important;min-height:0!important}
+ #bulkReviewView,#bulkReviewView.hidden{display:block!important}
+ .bulk-review-toolbar{padding:0 0 12px;border:0;border-bottom:1px solid #bbb;border-radius:0;background:#fff;margin-bottom:12px}
+ .bulk-review-toolbar p{color:#444!important}
+ .bulk-question-card{box-shadow:none!important;border:1px solid #bbb!important;border-radius:0!important;padding:13px!important;margin:0 0 12px!important;break-inside:avoid-page;background:#fff!important}
+ .bulk-question-prompt{font-family:Georgia,"Times New Roman",serif;color:#111!important}
+ .bulk-question-option{background:#fff!important;color:#111!important}
+ .bulk-question-option.is-correct,.bulk-correct-answer{background:#eef7ee!important;color:#164d25!important;border-color:#9ab99f!important}
+ .bulk-explanation{background:#fff!important}
+ .bulk-explanation p,.bulk-explanation strong,.bulk-question-option,.bulk-question-heading span{color:#111!important}
+}
+
+</style>
