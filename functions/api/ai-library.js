@@ -35,6 +35,13 @@ const REQUIRED_TABLES = [
 export async function onRequestGet({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
+  let admin = false;
+  try { admin = await isAdmin(env, auth.user); }
+  catch (error) {
+    console.error("DrMCQ AI library admin check failed:", error);
+    return json({ error: "ADMIN_CHECK_UNAVAILABLE", message: "Could not verify administrator access." }, 503);
+  }
+  if (!admin) return json({ error: "ADMIN_REQUIRED", message: "An active DrMCQ administrator account is required." }, 403);
 
   if (!env.DB || typeof env.DB.prepare !== "function") {
     return json({
