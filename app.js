@@ -315,8 +315,10 @@ function renderTopics(program,year,subject){
 function goHome(){searchRunId++;screenLifecycle.clear("search-debounce");screenLifecycle.clear("auto-next");if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false}examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
 async function startQuiz(program,year,subject,topic){
  searchRunId++;screenLifecycle.clear("search-debounce");screenLifecycle.clear("auto-next");
- if(window.drmcqPayments?.hasAccess && !window.drmcqPayments.hasAccess(program,String(year))){
-  window.drmcqPayments.openSubscription({program,year:String(year)});
+ const hasPremiumAccess=window.drmcqPayments?.hasAccess?.(program,String(year))===true;
+ if(!hasPremiumAccess){
+  if(window.drmcqPayments?.openSubscription)window.drmcqPayments.openSubscription({program,year:String(year)});
+  else showToast("Subscription status is not ready. Refresh DrMCQ and try again.");
   return;
  }
  screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;$("#remainingText").nextElementSibling.textContent="Questions in this set";$(".persistent-search").classList.remove("hidden");
@@ -330,7 +332,7 @@ async function startQuiz(program,year,subject,topic){
  try{await loadCloudForTopic(program,String(year),subject,topic)}catch(error){console.error("DrMCQ failed to load this topic:",error);showToast("Could not load published questions. Check Firestore rules and refresh.");}
  if(topicKey(path.program,String(path.year),path.subject,path.topic)!==target)return;
  const pool=getQuestions(program,String(year),subject,topic);
- activeQuestions=randomSample(pool,10);
+ activeQuestions=randomSample(pool,pool.length);$("#quizMeta").textContent=`${program} · Year ${year} · ${subject} · ${activeQuestions.length} questions`;
  if(!activeQuestions.length){
   $("#questionText").textContent="No questions are available in this topic yet. Import a JSON file with the correct programme, year, subject and topic.";
   $("#options").replaceChildren();$("#questionCount").textContent="NO QUESTIONS";$("#progressBar").style.width="0%";
@@ -355,7 +357,7 @@ function renderQuestion(){
    $("#questionCount").textContent="EXAM COMPLETE";$("#questionText").textContent=examEndReason==="time expired"?"Time is up — exam submitted":"Exam submitted";
    $("#options").innerHTML=`<div class="exam-results"><div class="exam-result-stat"><strong>${score}/${total}</strong><span>Correct answers</span></div><div class="exam-result-stat"><strong>${answeredCount}</strong><span>Answered</span></div><div class="exam-result-stat"><strong>${unanswered}</strong><span>Unanswered</span></div></div><div class="exam-review-note">Review your submitted choices below. Only your selected answer is highlighted: green if correct and red if incorrect.</div><div class="exam-result-actions"><button class="button button-primary" id="reviewExamBtn" type="button">See your answers →</button></div>`;
    $("#difficulty").textContent="Complete";$("#reviewExamBtn").onclick=()=>{if(reviewAnswerCorrectness.length!==activeQuestions.length)reviewAnswerCorrectness=activeQuestions.map((q,i)=>Object.prototype.hasOwnProperty.call(examAnswers,i)?examAnswers[i]===q.correct_option:null);examReviewMode=true;questionIndex=0;renderQuestion()};
-  }else{$("#questionCount").textContent="SET COMPLETE";$("#questionText").textContent=activeQuestions.length?"You’ve reached the end of this question set.":"No questions available yet";$("#options").innerHTML=`<div class="empty-state">${activeQuestions.length?`Your score: ${score} out of ${activeQuestions.length}. Choose another topic to continue practising.`:"Ask the administrator to import a valid JSON question bank for this topic. Each quiz randomly selects up to 10 questions from the imported pool."}</div>`;}
+  }else{$("#questionCount").textContent="SET COMPLETE";$("#questionText").textContent=activeQuestions.length?"You’ve reached the end of this question set.":"No questions available yet";$("#options").innerHTML=`<div class="empty-state">${activeQuestions.length?`Your score: ${score} out of ${activeQuestions.length}. Choose another topic to continue practising.`:"Ask the administrator to import a valid JSON question bank for this topic. Premium practice loads the complete published topic bank. Only the free year preview is limited to 10 sample questions."}</div>`;}
   updateQuizStats();return;
  }
  if(examMode||reviewActive){chosenIndex=Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null;answered=chosenIndex!==null}else{chosenIndex=null;answered=false}
