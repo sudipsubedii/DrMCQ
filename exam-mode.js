@@ -116,8 +116,8 @@ async function beginExam(){
  ctx.renderQuestion();startExamTimer();
 }
 function startExamTimer(){
- clearInterval(ctx.examTimerInterval);updateExamTimer();
- ctx.examTimerInterval=setInterval(()=>{if(!ctx.examMode){clearInterval(ctx.examTimerInterval);return}updateExamTimer();if(Date.now()>=ctx.examDeadline)finishExam("time expired")},1000);
+ ctx.screenLifecycle.clear("exam-countdown");updateExamTimer();
+ ctx.examTimerInterval=ctx.screenLifecycle.interval("exam-countdown",()=>{if(!ctx.examMode){ctx.screenLifecycle.clear("exam-countdown");return}updateExamTimer();if(Date.now()>=ctx.examDeadline)finishExam("time expired")},1000);
 }
 function updateExamTimer(){
  const remaining=Math.max(0,Math.ceil((ctx.examDeadline-Date.now())/1000));
@@ -126,7 +126,7 @@ function updateExamTimer(){
 }
 function finishExam(reason="submitted"){
  if(!ctx.examMode)return;
- clearInterval(ctx.examTimerInterval);ctx.examTimerInterval=null;
+ ctx.screenLifecycle.clear("exam-countdown");ctx.examTimerInterval=null;
  ctx.examEndReason=reason;
  ctx.score=ctx.activeQuestions.reduce((n,q,i)=>n+(ctx.examAnswers[i]===q.correct_option?1:0),0);
  ctx.activeExamResultId=null;ctx.examSavePromise=persistExamResult(reason,ctx.score);
@@ -190,7 +190,7 @@ async function deleteSavedExam(resultId){
 }
 function previousQuestion(){if((ctx.examMode||ctx.examReviewMode)&&ctx.questionIndex>0){ctx.questionIndex--;ctx.renderQuestion()}}
 function cancelCurrentExam(){
- clearInterval(ctx.examTimerInterval);ctx.examTimerInterval=null;ctx.examMode=false;ctx.isExamResult=false;ctx.$(".persistent-search").classList.remove("hidden");
+ ctx.screenLifecycle.clear("exam-countdown");ctx.examTimerInterval=null;ctx.examMode=false;ctx.isExamResult=false;ctx.$(".persistent-search").classList.remove("hidden");
  ctx.$("#quizSection").classList.remove("exam-running");ctx.$("#examTimerPill").classList.add("hidden");
  ctx.$(".auto-next-label").classList.remove("hidden");ctx.renderTopics(ctx.path.program,ctx.path.year,ctx.path.subject);
 }

@@ -1,4 +1,4 @@
-import { installGlobalErrorHandlers } from "./runtime.js";
+import { installGlobalErrorHandlers, screenLifecycle } from "./runtime.js";
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const STORE_KEY = "drmcq.questions.v1";
@@ -19,7 +19,6 @@ const loadedCloudBankIds = new Set();
 const cloudBankLoading = new Map();
 let examHistoryCache = [];
 let examStartedAt = null;
-let autoNextTimer = null;
 let searchRunId = 0;
 let searchMode = false;
 let examMode = false;
@@ -160,7 +159,8 @@ const examContext = {
   renderTopics: renderTopics,
   renderQuestion: renderQuestion,
   normalizeQuestion: normalizeQuestion,
-  showToast: showToast
+  showToast: showToast,
+  screenLifecycle: screenLifecycle
 };
 let examModeModulePromise;
 let examModeApi;
@@ -187,7 +187,7 @@ function openSavedExam(...args){return loadExamMode().then(api=>api.openSavedExa
 function deleteSavedExam(...args){return loadExamMode().then(api=>api.deleteSavedExam(...args))}
 function previousQuestion(...args){return loadExamMode().then(api=>api.previousQuestion(...args))}
 function cancelCurrentExam(...args){return loadExamMode().then(api=>api.cancelCurrentExam(...args))}
-function setActive(section){["hero","browse","quizSection"].forEach(id=>$("#"+id).classList.toggle("hidden",id!==section));$("#statsRow").classList.toggle("hidden",section==="quizSection");window.scrollTo({top:0,behavior:"smooth"})}
+function setActive(section){screenLifecycle.enter(section);["hero","browse","quizSection"].forEach(id=>$("#"+id).classList.toggle("hidden",id!==section));$("#statsRow").classList.toggle("hidden",section==="quizSection");window.scrollTo({top:0,behavior:"smooth"})}
 function updateThemeLogoAndIcon(){
  const dark=document.body.classList.contains("dark");
  const icon=$("#themeIcon");
@@ -256,11 +256,11 @@ function renderYears(program){
   $("#browseContent").replaceChildren(grid);updateStats();
 }
 async function startYearPreview(program,year){
- searchRunId++;clearTimeout(doSearch.timer);clearTimeout(autoNextTimer);autoNextTimer=null;
+ searchRunId++;screenLifecycle.clear("search-debounce");screenLifecycle.clear("auto-next");
  if(!window.drmcqAuth?.isDeviceAuthorized?.()){
   $("#authDialog")?.showModal();showToast("Sign in and verify this device to start the 10-question preview.");return;
  }
- clearInterval(examTimerInterval);examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;
+ screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;
  $(".persistent-search").classList.remove("hidden");$("#quizSection").classList.remove("exam-running");
  $("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");
  $("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").onclick=previousQuestion;
@@ -312,14 +312,14 @@ function renderTopics(program,year,subject){
  if(!grid.children.length)grid.innerHTML='<div class="empty-state">No topics added for this subject yet.</div>';
  $("#browseContent").replaceChildren(toolbar,grid);updateStats();
 }
-function goHome(){searchRunId++;clearTimeout(doSearch.timer);clearTimeout(autoNextTimer);autoNextTimer=null;if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;clearInterval(examTimerInterval);examTimerInterval=null;examMode=false}examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
+function goHome(){searchRunId++;screenLifecycle.clear("search-debounce");screenLifecycle.clear("auto-next");if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false}examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
 async function startQuiz(program,year,subject,topic){
- searchRunId++;clearTimeout(doSearch.timer);clearTimeout(autoNextTimer);autoNextTimer=null;
+ searchRunId++;screenLifecycle.clear("search-debounce");screenLifecycle.clear("auto-next");
  if(window.drmcqPayments?.hasAccess && !window.drmcqPayments.hasAccess(program,String(year))){
   window.drmcqPayments.openSubscription({program,year:String(year)});
   return;
  }
- clearInterval(examTimerInterval);examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;$("#remainingText").nextElementSibling.textContent="Questions in this set";$(".persistent-search").classList.remove("hidden");
+ screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;$("#remainingText").nextElementSibling.textContent="Questions in this set";$(".persistent-search").classList.remove("hidden");
  $("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").onclick=previousQuestion;
  path={program,year:String(year),subject,topic};const target=topicKey(program,String(year),subject,topic);
  questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];setActive("quizSection");
@@ -375,7 +375,7 @@ async function askChatGPTExplanation(){
  if(examMode){showToast("AI explanations are disabled during Exam Mode.");return}
  if(!isExamResult&&!answered){showToast("Choose an answer first to get an explanation.");return}
  if(aiRequestPending)return;
- clearTimeout(autoNextTimer);autoNextTimer=null;
+ screenLifecycle.clear("auto-next");
  const q=activeQuestions[questionIndex];if(!q)return;const selected=isExamResult?(Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null):chosenIndex;const cacheKey=`${questionIndex}:${q.question}:${selected}`;
  if(aiExplanationCache.has(cacheKey)){$("#aiExplanation").classList.remove("hidden");$("#aiExplanation").textContent=aiExplanationCache.get(cacheKey);return}
  const aiButton=$("#askChatGPT"),panel=$("#aiExplanation");
@@ -407,7 +407,7 @@ function selectOption(i){
  const status=$("#reviewAnswerStatus");status.className="review-answer-status";status.textContent=correct?"Your selected answer · Correct":"Your selected answer · Incorrect";status.classList.add(correct?"correct-text":"incorrect-text");
  $("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";
  const canExplain=Boolean(q.bankId&&q.questionId);$("#askChatGPT").disabled=!canExplain||aiRequestPending;$("#aiAllowanceText").textContent=canExplain?"5 quick explanations per day":"AI explanations require a published Firebase question bank.";
- if($("#autoNextToggle")?.checked){clearTimeout(autoNextTimer);autoNextTimer=setTimeout(nextQuestion,1400)}
+ if($("#autoNextToggle")?.checked){screenLifecycle.clear("auto-next");screenLifecycle.timeout("auto-next",nextQuestion,1400)}
 }
 function nextQuestion(){
  if(examMode){if(questionIndex<activeQuestions.length-1){questionIndex++;renderQuestion()}else{finishExam("submitted")}return}
@@ -511,7 +511,7 @@ async function init(){try{curriculum=JSON.parse(document.getElementById("curricu
 $("#browseContent").addEventListener("click",event=>{
  const card=event.target.closest("[data-search-program]");if(!card)return;
  startQuiz(card.dataset.searchProgram,card.dataset.searchYear,card.dataset.searchSubject,card.dataset.searchTopic);
-});$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback(true)};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");clearTimeout(doSearch.timer);const value=e.target.value;doSearch.timer=setTimeout(()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
+});$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback(true)};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");screenLifecycle.clear("search-debounce");const value=e.target.value;screenLifecycle.timeout("search-debounce",()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-payments-ready",()=>{if(path?.program)renderYears(path.program);updateStats()});

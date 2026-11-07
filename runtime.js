@@ -82,3 +82,43 @@ export function installGlobalErrorHandlers(notify = () => {}) {
     report("Connection restored. Retry any action that did not finish.");
   });
 }
+
+export const screenLifecycle = (() => {
+  let screen = "";
+  let controller = new AbortController();
+  const timers = new Map();
+  function clear(name) {
+    const entry = timers.get(name);
+    if (!entry) return;
+    if (entry.kind === "interval") clearInterval(entry.id);
+    else clearTimeout(entry.id);
+    timers.delete(name);
+  }
+  function clearAll() { for (const name of [...timers.keys()]) clear(name); }
+  return {
+    enter(nextScreen) {
+      if (screen === nextScreen) return;
+      controller.abort();
+      controller = new AbortController();
+      clearAll();
+      screen = nextScreen;
+    },
+    timeout(name, callback, delay) {
+      clear(name);
+      const id = setTimeout(() => { timers.delete(name); callback(); }, delay);
+      timers.set(name, { id, kind: "timeout" });
+      return id;
+    },
+    interval(name, callback, delay) {
+      clear(name);
+      const id = setInterval(callback, delay);
+      timers.set(name, { id, kind: "interval" });
+      return id;
+    },
+    clear,
+    listen(target, type, listener, options = {}) {
+      target.addEventListener(type, listener, { ...options, signal: controller.signal });
+    },
+    get activeScreen() { return screen; }
+  };
+})();
