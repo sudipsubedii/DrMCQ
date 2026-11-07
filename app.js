@@ -621,6 +621,11 @@ async function askChatGPTExplanation(){
    window.drmcqPayments?.openSubscription(path.program,String(path.year));
    return;
   }
+  if(response.status===429&&data.error==="DAILY_LIMIT_REACHED"&&data.upgradeRequired===true){
+   panel.textContent=data.message||"You've used your free daily AI allowance. Premium includes up to 100 new explanations per day.";
+   window.drmcqPayments?.openSubscription(path.program,String(path.year));
+   return;
+  }
   if(!response.ok)throw new Error(data.message||data.error||"AI explanation could not be generated. Please try again.");
   const explanation=String(data.explanation||"").trim();
   if(!explanation)throw new Error("The shared explanation service returned an empty result. Please try again.");
@@ -674,7 +679,7 @@ function selectOption(i){
  $("#examReviewTools").classList.remove("hidden");
  const status=$("#reviewAnswerStatus");status.className="review-answer-status";status.textContent=correct?"Your selected answer · Correct":"Your selected answer · Incorrect";status.classList.add(correct?"correct-text":"incorrect-text");
  $("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";
- const canExplain=Boolean(q.bankId&&q.questionId);$("#askChatGPT").disabled=!canExplain||aiRequestPending;$("#aiAllowanceText").textContent=canExplain?"5 quick explanations per day":"AI explanations require a published Firebase question bank.";
+ const canExplain=Boolean(q.bankId&&q.questionId);$("#askChatGPT").disabled=!canExplain||aiRequestPending;$("#aiAllowanceText").textContent=canExplain?"Free: 5 new AI explanations/day · Premium: 100/day · saved answers free":"AI explanations require a published Firebase question bank.";
  if($("#autoNextToggle")?.checked)scheduleAutoNext();
 }
 function nextQuestion(){
