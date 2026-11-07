@@ -83,15 +83,10 @@ function suggestTopic(file,subject){
  let name=file.name.replace(/\.json$/i,"").replace(/[_-]+/g," ").trim();
  name=name.replace(/\b(MBBS|BDS|BMLT|BPT|BSC NURSING|BSCNURSING)\b/ig," ");
  name=name.replace(/\b(?:YEAR\s*)?Y?\s*[1-9]\b/ig," ");
- if(subject){const escaped=subject.replace(/[.*+?^$()|[\]\\]/g,"\\function suggestTopic(file,subject){
- let name=file.name.replace(/\.json$/i,"").replace(/[_-]+/g," ").trim();
- name=name.replace(/\b(MBBS|BDS|BMLT|BPT|BSC NURSING|BSCNURSING)\b/ig," ");
- name=name.replace(/\b(?:YEAR\s*)?Y?\s*[1-9]\b/ig," ");
- if(subject){const escaped=subject.replace(/[.*+?^$()|[\]\\]/g,"\\$&");name=name.replace(new RegExp(escaped,"ig")," ");}
+ const subjectName=String(subject||"").trim();
+ if(subjectName){const lower=name.toLowerCase(),needle=subjectName.toLowerCase(),at=lower.indexOf(needle);if(at>=0)name=name.slice(0,at)+" "+name.slice(at+needle.length);}
+ name=name.replace(/\s+\d+\s*(?:MCQs?|QUESTIONS?)?$/i," ");
  name=name.replace(/\s+/g," ").replace(/^[\s_-]+|[\s_-]+$/g,"").trim();
- return name||file.name.replace(/\.json$/i,"");
-}");name=name.replace(new RegExp(escaped,"ig")," ");}
- name=name.replace(/\s+(?:\d+\s*)?(?:MCQ|MCQs|QUESTIONS?)?$/i," ").replace(/\s+/g," ").replace(/^[\s_-]+|[\s_-]+$/g,"").trim();
  return name||file.name.replace(/\.json$/i,"");
 }
 function defaultRoute(){return {program:ctx.$("#uploadProgram").value,year:ctx.$("#uploadYear").value,subject:ctx.$("#uploadSubject").value,topic:""};}
