@@ -534,14 +534,24 @@ async function checkAiLibrary() {
   requireTrustedDevice();
   return protectedApiRequest("/api/ai-library?action=health");
 }
-async function listAiExplanations({status="all",query="",limit=30}={}) {
+async function listAiExplanations({
+  status="all",query="",limit=30,offset=0,program="",year="",subject="",topic=""
+}={}) {
   requireTrustedDevice();
+  const isTopic = Boolean(program && year && subject && topic);
   const params = new URLSearchParams({
-    action: "list",
+    action: isTopic ? "list" : "folders",
     status: String(status),
-    q: String(query).slice(0,120),
-    limit: String(Math.max(1,Math.min(50,Number(limit)||30)))
+    q: String(query).slice(0,120)
   });
+  if (isTopic) {
+    params.set("program",String(program));
+    params.set("year",String(year));
+    params.set("subject",String(subject));
+    params.set("topic",String(topic));
+    params.set("limit",String(Math.max(1,Math.min(30,Number(limit)||30))));
+    params.set("offset",String(Math.max(0,Number(offset)||0)));
+  }
   return protectedApiRequest("/api/ai-library?" + params.toString());
 }
 async function reviewAiExplanation(explanationId, status) {
