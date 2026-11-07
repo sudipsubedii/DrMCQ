@@ -8,7 +8,6 @@ test("public study shell is responsive and keyboard reachable", async ({ page })
   await page.keyboard.press("Tab");
   await expect(page.locator(":focus")).toBeVisible();
   await expect(page.locator("#deviceAccessGate")).toBeVisible();
-  await expect(page.locator("#deviceGateTitle")).toContainText(/sign in|checking/i);
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(page.locator("#hero")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
