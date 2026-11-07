@@ -54,10 +54,12 @@ export async function onRequestPost({request,env}) {
   const program=String(b.program||"").slice(0,20),year=String(b.year||"").slice(0,8),subject=String(b.subject||"").slice(0,120),topic=String(b.topic||"").slice(0,160);
   const question=String(b.question||"").trim(),options=Array.isArray(b.options)?b.options.slice(0,8).map(x=>String(x).slice(0,500)):[];
   const correct=Number(b.correct_option);
+  const bankId=String(b.bankId||'').trim(),questionId=String(b.questionId||'').trim();
+  if(!bankId||!questionId||bankId.length>160||questionId.length>160)return json({error:'INVALID_BOOKMARK_SOURCE',message:'Only questions from a published question bank can be bookmarked.'},400);
   if(!["MBBS","BDS","BSC_NURSING","BMLT","BPT"].includes(program)||!year||!subject||!topic||!question||question.length>4000||options.length<2||!Number.isInteger(correct)||correct<0||correct>=options.length)
     return json({error:"INVALID_BOOKMARK",message:"The question data is incomplete or invalid."},400);
   const id=crypto.randomUUID().replace(/-/g,"");
-  const record={program,year,subject,topic,question,options,correct_option:correct,explanation:String(b.explanation||"").slice(0,4000),difficulty:String(b.difficulty||"Standard").slice(0,40),bankId:String(b.bankId||"").slice(0,160),questionId:String(b.questionId||"").slice(0,160),createdAt:new Date().toISOString()};
+  const record={program,year,subject,topic,question,options,correct_option:correct,explanation:String(b.explanation||"").slice(0,4000),difficulty:String(b.difficulty||"Standard").slice(0,40),bankId,questionId,createdAt:new Date().toISOString()};
   try {
     await firestoreFetch(env,`users/${encodeURIComponent(auth.user.uid)}/bookmarks?documentId=${encodeURIComponent(id)}`,{method:"POST",body:{fields:encodeFields(record)}});
     return json({id,...record},201);

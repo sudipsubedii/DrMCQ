@@ -1109,7 +1109,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
     <div class="modal-body">
       <div id="bookmarkQuestionList" class="bookmark-list"></div>
       <div class="bookmark-selection-meta"><span id="bookmarkSelectionCount">0 selected</span><label>Time limit (minutes) <input id="bookmarkExamMinutes" type="number" min="1" max="240" value="30" style="width:72px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)"></label></div>
-      <div class="modal-actions"><button class="button button-outline" type="button" onclick="document.getElementById('bookmarkDialog').close()">Close</button><button class="button button-primary" id="startBookmarkedExamBtn" type="button" disabled>Start selected exam →</button></div>
+      <div class="modal-actions"><button class="button button-outline" type="button" id="closeBookmarkDialog" data-remove-inline="'bookmarkDialog').close()">Close</button><button class="button button-primary" id="startBookmarkedExamBtn" type="button" disabled>Start selected exam →</button></div>
     </div>
   </dialog>
   <dialog id="noteDialog" class="modal small-modal">
