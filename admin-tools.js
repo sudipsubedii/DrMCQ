@@ -210,11 +210,32 @@ function bindAdminEvents(){
  let aiSearchTimer=null;
  aiSearch?.addEventListener("input",()=>{
   clearTimeout(aiSearchTimer);
-  aiSearchTimer=setTimeout(()=>renderAiLibrary(),250);
+  aiSearchTimer=setTimeout(()=>{resetAiLibraryFolders();renderAiLibrary();},250);
  });
- aiFilter?.addEventListener("change",renderAiLibrary);
- ctx.$("#refreshAiLibrary")?.addEventListener("click",renderAiLibrary);
+ aiFilter?.addEventListener("change",()=>{resetAiLibraryFolders();renderAiLibrary();});
+ ctx.$("#refreshAiLibrary")?.addEventListener("click",()=>renderAiLibrary());
  ctx.$("#aiLibraryList")?.addEventListener("click",async event=>{
+  const crumb=event.target.closest("[data-ai-crumb]");
+  if(crumb){
+   const level=crumb.dataset.aiCrumb;
+   if(level==="programmes")resetAiLibraryFolders();
+   else if(level==="years"){aiLibraryState.level="years";aiLibraryState.year=0;aiLibraryState.subject="";aiLibraryState.topic="";}
+   else if(level==="subjects"){aiLibraryState.level="subjects";aiLibraryState.subject="";aiLibraryState.topic="";}
+   else if(level==="topics"){aiLibraryState.level="topics";aiLibraryState.topic="";}
+   else if(level==="questions")aiLibraryState.level="questions";
+   aiLibraryState.offset=0;renderAiLibrary();return;
+  }
+  const folder=event.target.closest("[data-ai-folder]");
+  if(folder){
+   const key=folder.dataset.aiFolder;
+   if(aiLibraryState.level==="programmes"){aiLibraryState.program=key;aiLibraryState.level="years";}
+   else if(aiLibraryState.level==="years"){aiLibraryState.year=Number(key);aiLibraryState.level="subjects";}
+   else if(aiLibraryState.level==="subjects"){aiLibraryState.subject=key;aiLibraryState.level="topics";}
+   else if(aiLibraryState.level==="topics"){aiLibraryState.topic=key;aiLibraryState.level="questions";}
+   aiLibraryState.offset=0;aiLibraryState.hasMore=false;renderAiLibrary();return;
+  }
+  const more=event.target.closest("[data-ai-load-more]");
+  if(more){more.disabled=true;more.textContent="Loading…";await renderAiLibrary({append:true});return;}
   const button=event.target.closest("[data-ai-review]");
   if(!button)return;
   const card=button.closest("[data-explanation-id]");
