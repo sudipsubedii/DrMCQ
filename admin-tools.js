@@ -133,6 +133,17 @@ async function renderAiLibrary({append=false}={}){
  const status=ctx.$("#aiLibraryStatusFilter")?.value||"unreviewed";
  const query=ctx.$("#aiLibrarySearch")?.value||"";
  renderAiLibraryBreadcrumbs();
+ const hint=ctx.$("#aiLibraryFolderHint");
+ if(hint){
+  const labels={
+   programmes:"Browse programmes. Open MBBS, BDS or another course to see its years.",
+   years:"Programme: "+programLabel(aiLibraryState.program)+" · Choose an academic year.",
+   subjects:programLabel(aiLibraryState.program)+" · Year "+aiLibraryState.year+" · Choose a subject.",
+   topics:programLabel(aiLibraryState.program)+" · Year "+aiLibraryState.year+" · "+aiLibraryState.subject+" · Choose a topic.",
+   questions:programLabel(aiLibraryState.program)+" · Year "+aiLibraryState.year+" · "+aiLibraryState.subject+" · "+aiLibraryState.topic
+  };
+  hint.textContent=labels[aiLibraryState.level]||labels.programmes;
+ }
  if(!append){
   host.replaceChildren();
   host.append(aiLibraryNode("div","empty-state",aiLibraryState.level==="questions"?"Loading explanations in this topic…":"Loading library folders…"));
