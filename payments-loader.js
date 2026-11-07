@@ -17,7 +17,7 @@
 
   const loadPayments = () => {
     if (!loading) {
-      loading = import("./payments.js?v=premium-account-glyph-gold-20261105-1")
+      loading = import("./payments.js")
         .then(() => {
           const api = window.drmcqPayments;
           if (!api || typeof api.hasAccess !== "function") {

@@ -9,7 +9,7 @@ const generated = path.join(dist, "assets", "build");
 const excluded = new Set([".git", "node_modules", "dist", "device-registry-worker", "scripts", ".github"]);
 const publicFiles = [
   "index.html", "privacy.html", "terms.html", "offline.html", "manifest.webmanifest",
-  "_headers", "sw.js", "payments.css", "assets"
+  "_headers", "sw.js", "payments.css", "service-worker-register.js", "assets"
 ];
 
 await rm(dist, { recursive: true, force: true });
