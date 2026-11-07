@@ -205,11 +205,19 @@ async function importFile(){
  if(isUploading)return;
  const ready=importQueue.filter(x=>x.status==="ready");
  if(!ready.length){ctx.$("#uploadMessage").textContent="Add valid JSON files to the queue first.";return;}
- let prepared;
- try{prepared=ready.map(item=>{validateRoute(item);return {item,questions:cleanQuestions(item)};});}
- catch(error){ctx.$("#uploadMessage").textContent=error.message;return;}
- isUploading=true;updatePublishButton();ctx.$("#uploadMessage").textContent="Publishing "+prepared.length+" file"+(prepared.length===1?"":"s")+"…";
- let cursor=0,successes=0,failures=0;
+ const prepared=[];
+ let successes=0,failures=0;
+ for(const item of ready){
+  try{validateRoute(item);prepared.push({item,questions:cleanQuestions(item)});}
+  catch(error){item.status="failed";item.message=error.message||"Validation failed.";failures++;}
+ }
+ renderUploadQueue();
+ if(!prepared.length){
+  ctx.$("#uploadMessage").textContent=failures+" file"+(failures===1?"":"s")+" need attention. Correct the destination or remove the invalid files, then retry.";
+  return;
+ }
+ isUploading=true;updatePublishButton();ctx.$("#uploadMessage").textContent="Publishing "+prepared.length+" valid file"+(prepared.length===1?"":"s")+"…";
+ let cursor=0;
  async function worker(){
   while(cursor<prepared.length){
    const entry=prepared[cursor++],item=entry.item;item.status="uploading";item.message="Publishing "+entry.questions.length+" questions…";renderUploadQueue();
@@ -228,7 +236,7 @@ async function importFile(){
   if(ctx.path.program&&ctx.path.year&&ctx.path.subject)ctx.renderTopics(ctx.path.program,String(ctx.path.year),ctx.path.subject);
   renderUploadedFiles();
  }
- ctx.$("#uploadMessage").textContent=successes+" file"+(successes===1?"":"s")+" published successfully"+(failures?"; "+failures+" failed. Their drafts remain unpublished and appear in Manager for cleanup.":"; all selected files completed.");
+ ctx.$("#uploadMessage").textContent=successes+" file"+(successes===1?"":"s")+" published successfully"+(failures?"; "+failures+" file"+(failures===1?" needs":"s need")+" attention. Failed uploads with an existing draft remain unpublished and can be deleted from Manager.":"; all selected files completed.");
  ctx.showToast(successes+" JSON file"+(successes===1?"":"s")+" published");renderUploadQueue();
 }
 function detailsBlock(title,meta,level,open=false){
