@@ -36,7 +36,9 @@ const result = await build({
   entryPoints: {
     app: "app.js",
     "firebase-auth": "firebase-auth.js",
-    "payments-loader": "payments-loader.js"
+    "payments-loader": "payments-loader.js",
+    "app-styles": "app.css",
+    "app-enhancements": "app-enhancements.css"
   },
   outdir: generated,
   entryNames: "[name]-[hash]",
@@ -59,6 +61,8 @@ const entryFile = name => {
   return "./" + path.relative(dist, path.join(root, item[0])).split(path.sep).join("/");
 };
 let html = await readFile(path.join(dist, "index.html"), "utf8");
+html = html.replace('<link rel="stylesheet" href="./app.css">', '<link rel="stylesheet" href="' + entryFile("app.css") + '">');
+html = html.replace('<link rel="stylesheet" href="./app-enhancements.css">', '<link rel="stylesheet" href="' + entryFile("app-enhancements.css") + '">');
 html = html.replace('<script type="module" src="./app.js"></script>',
   '<script type="module" src="' + entryFile("app.js") + '"></script>');
 html = html.replace('<script type="module" src="./firebase-auth.js?v=same-origin-auth-proxy-20261105-1"></script>',
@@ -80,7 +84,7 @@ for (const [file, meta] of Object.entries(outputs)) {
   if (meta.entryPoint) addStaticDependencies(file);
 }
 const appShell = [
-  "/", "/index.html", "/offline.html", "/manifest.webmanifest", "/payments.css", "/app.css", "/app-enhancements.css", "/curriculum.json",
+  "/", "/index.html", "/offline.html", "/manifest.webmanifest", "/payments.css", "/curriculum.json",
   ...[...precache].map(file => "/" + path.relative(dist, path.join(root, file)).split(path.sep).join("/"))
 ];
 const swPath = path.join(dist, "sw.js");
