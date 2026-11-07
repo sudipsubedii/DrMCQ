@@ -1,4 +1,4 @@
-import { fetchWithRetry } from "./runtime.js";
+import { fetchWithRetry, validateFormFields } from "./runtime.js";
 const $ = selector => document.querySelector(selector);
 const PAYMENT_METHODS = {
   esewa: {
@@ -301,6 +301,8 @@ async function applyCoupon() {
     setMessage($("#paymentCouponMessage"), error.message, true);
   } finally {
     button.disabled = false;
+    delete button.dataset.busy;
+    button.removeAttribute("aria-busy");
   }
 }
 function renderAdminSettings() {
@@ -342,6 +344,8 @@ async function saveAdminSettings() {
     setMessage($("#paymentSettingsMessage"), error.message, true);
   } finally {
     button.disabled = false;
+    delete button.dataset.busy;
+    button.removeAttribute("aria-busy");
   }
 }
 function couponDescription(coupon) {
@@ -424,6 +428,8 @@ async function createCouponCard() {
     setMessage($("#couponCreateMessage"), error.message, true);
   } finally {
     button.disabled = false;
+    delete button.dataset.busy;
+    button.removeAttribute("aria-busy");
   }
 }
 async function openPaymentDialog({ program = "", year = "" } = {}) {
@@ -599,6 +605,11 @@ async function initializePayments() {
     const payerPhone = $("#paymentPayerPhone").value.trim();
     const transactionReference = $("#paymentReference").value.trim();
     const button = $("#paymentSubmitBtn");
+    const couponRedemption = currentQuote?.payableAmountNPR === 0 && Boolean(currentQuote?.coupon);
+    if (!validateFormFields([
+      { element: $("#paymentPayerName"), validate: value => value.length < 2 ? "Enter your name (at least 2 characters)." : "" },
+      { element: $("#paymentReference"), validate: value => couponRedemption ? "" : value.length < 4 ? "Enter the wallet transaction reference (at least 4 characters)." : "" }
+    ])) return;
     if (button.dataset.busy === "true") return;
     button.dataset.busy = "true";
     button.disabled = true;
