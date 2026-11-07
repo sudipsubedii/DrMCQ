@@ -42,6 +42,11 @@ if (!askAiQuotaSource.includes("FREE_DAILY_GENERATION_LIMIT = 5") ||
 if (!askAiQuotaSource.includes("if (cached)") || askAiQuotaSource.indexOf("if (cached)") > askAiQuotaSource.indexOf("const dailyLimit")) {
   throw new Error("Saved AI explanations must be returned before applying new-generation quotas.");
 }
+const premiumModalMarkup = aiLibraryMarkup.slice(aiLibraryMarkup.indexOf('id="paymentDialog"'));
+if (!premiumModalMarkup.includes("Up to 100 new AI explanations per day") ||
+    !premiumModalMarkup.includes("shared free AI capacity")) {
+  throw new Error("Premium checkout must disclose its daily AI explanation allowance and shared free-capacity constraint.");
+}
 const aiLibraryMarkup = fs.readFileSync("index.html", "utf8");
 const aiLibraryFilterStart = aiLibraryMarkup.indexOf('id="aiLibraryStatusFilter"');
 const aiLibraryFilterEnd = aiLibraryMarkup.indexOf("</select>", aiLibraryFilterStart);
