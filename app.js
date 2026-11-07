@@ -616,6 +616,11 @@ async function askChatGPTExplanation(){
    await new Promise(resolve=>setTimeout(resolve,Math.max(700,Math.min(1800,Number(data.retryAfterMs)||1200))));
   }
   if(!response||response.status===202)throw new Error("This explanation is still being prepared. Please try again in a few seconds.");
+  if(response.status===402&&data.error==="PREMIUM_REQUIRED"){
+   panel.textContent=data.message||"Unlock this course and year with DrMCQ Premium to generate a new shared explanation.";
+   window.drmcqPayments?.openSubscription(path.program,String(path.year));
+   return;
+  }
   if(!response.ok)throw new Error(data.message||data.error||"AI explanation could not be generated. Please try again.");
   const explanation=String(data.explanation||"").trim();
   if(!explanation)throw new Error("The shared explanation service returned an empty result. Please try again.");
