@@ -25,6 +25,7 @@ let selectedProgram = "";
 let selectedYear = "";
 let selectedPlanCode = "1m";
 let isAdminUser = false;
+let paymentsInitialized = false;
 
 function setMessage(node, message, error = false) {
   if (!node) return;
@@ -544,8 +545,10 @@ async function reviewRequest(id, decision, button) {
   }
 }
 async function initializePayments() {
+  if (paymentsInitialized) return;
   const payButton = $("#paymentOpenBtn");
   if (!payButton) return;
+  paymentsInitialized = true;
   payButton.addEventListener("click", openPaymentDialog);
   $("#paymentAdminBtn")?.addEventListener("click", async () => {
     $("#paymentAdminDialog").showModal();
