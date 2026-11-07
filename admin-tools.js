@@ -46,6 +46,31 @@ function bindAdminEvents(){
   for(let i=importQueue.length-1;i>=0;i--)if(importQueue[i].status==="published")importQueue.splice(i,1);
   renderUploadQueue();
  });
+ const aiCheckButton=ctx.$("#checkAiLibraryBtn");
+ const aiStatus=ctx.$("#aiLibraryStatus");
+ aiCheckButton?.addEventListener("click",async()=>{
+  if(aiCheckButton.disabled)return;
+  aiCheckButton.disabled=true;aiCheckButton.textContent="Checking…";
+  aiStatus.textContent="Checking the Preview Worker, D1 binding and required tables…";
+  aiStatus.dataset.state="checking";
+  try{
+   const result=await ctx.checkAiLibrary();
+   if(result.ok){
+    aiStatus.textContent="Connected. D1 is reachable and all six AI library tables are present.";
+    aiStatus.dataset.state="success";
+    aiCheckButton.textContent="Connection verified";
+   }else{
+    const missing=Array.isArray(result.missingTables)?result.missingTables:[];
+    aiStatus.textContent=missing.length?"D1 is reachable, but tables are missing: "+missing.join(", "):"D1 responded, but its AI library configuration row is missing.";
+    aiStatus.dataset.state="warning";
+    aiCheckButton.textContent="Check again";
+   }
+  }catch(error){
+   aiStatus.textContent=error.message||"Could not verify the D1 connection. Check the Preview binding and registered-device access.";
+   aiStatus.dataset.state="error";
+   aiCheckButton.textContent="Retry connection";
+  }finally{aiCheckButton.disabled=false;}
+ });
  ctx.$("#managerSearch").addEventListener("input",renderUploadedFiles);
  ctx.$("#refreshUploads").addEventListener("click",async()=>{const button=ctx.$("#refreshUploads");button.disabled=true;button.textContent="Refreshing…";try{await ctx.refreshCloudBanks({rerender:false});renderUploadedFiles();}finally{button.disabled=false;button.textContent="Refresh";}});
 }
