@@ -9,7 +9,7 @@ const dist = path.join(root, "dist");
 const generated = path.join(dist, "assets", "build");
 const publicFiles = [
   "index.html", "privacy.html", "terms.html", "offline.html", "manifest.webmanifest", "json-import-worker.js",
-  "_headers", "sw.js", "payments.css", "service-worker-register.js", "assets"
+  "_headers", "sw.js", "payments.css", "app.css", "app-enhancements.css", "curriculum.json", "service-worker-register.js", "assets"
 ];
 
 await rm(dist, { recursive: true, force: true });
@@ -80,7 +80,7 @@ for (const [file, meta] of Object.entries(outputs)) {
   if (meta.entryPoint) addStaticDependencies(file);
 }
 const appShell = [
-  "/", "/index.html", "/offline.html", "/manifest.webmanifest", "/payments.css",
+  "/", "/index.html", "/offline.html", "/manifest.webmanifest", "/payments.css", "/app.css", "/app-enhancements.css", "/curriculum.json",
   ...[...precache].map(file => "/" + path.relative(dist, path.join(root, file)).split(path.sep).join("/"))
 ];
 const swPath = path.join(dist, "sw.js");
