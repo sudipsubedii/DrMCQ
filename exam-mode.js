@@ -180,11 +180,32 @@ async function persistExamResult(reason, correctCount){
   return null;
  }catch(error){console.warn("DrMCQ could not save exam history:",error);const permissionsDenied=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"");ctx.showToast(permissionsDenied?"Firestore blocked saving exam history. Publish the users/{UID}/examResults rule from GitHub main/firestore.rules in Firebase Console → Firestore Database → Rules, then try another exam.":"Exam finished, but progress could not be saved: "+(error.message||"check your connection and Firestore rules."));return null;}
 }
+function renderStudyProgressSummary(results){
+ const host=ctx.$("#studyProgressSummary");
+ if(!host)return;
+ const total=results.length;
+ const answered=results.reduce((sum,item)=>sum+(Number(item.answeredCount)||0),0);
+ const correct=results.reduce((sum,item)=>sum+(Number(item.correctCount)||0),0);
+ const accuracy=answered?Math.round(correct/answered*100):0;
+ const metrics=[
+  ["Exams saved",`${total}/10`],
+  ["Overall accuracy",total?`${accuracy}%`:"—"],
+  ["Questions answered",String(answered)]
+ ];
+ host.replaceChildren();
+ metrics.forEach(([label,value])=>{
+  const card=document.createElement("div");card.className="study-progress-metric";
+  const strong=document.createElement("strong");strong.textContent=value;
+  const caption=document.createElement("span");caption.textContent=label;
+  card.append(strong,caption);host.append(card);
+ });
+}
 async function loadExamHistory(){
  const host=ctx.$("#examHistoryList");host.innerHTML='<p class="history-empty">Loading your exam history…</p>';
  try{
   if(!window.drmcqProgress)throw new Error("Study progress is not ready. Refresh and try again.");
-  ctx.examHistoryCache=await window.drmcqProgress.listMyExamResults();
+  ctx.examHistoryCache=(await window.drmcqProgress.listMyExamResults()).slice(0,10);
+  renderStudyProgressSummary(ctx.examHistoryCache);
   if(!ctx.examHistoryCache.length){host.innerHTML='<p class="history-empty">No completed exams yet. Finish an Exam Mode session to build your history.</p>';return}
   host.replaceChildren();
   ctx.examHistoryCache.forEach(result=>{
@@ -199,7 +220,7 @@ async function loadExamHistory(){
    const remove=document.createElement("button");remove.className="button button-outline";remove.type="button";remove.textContent="Delete";remove.onclick=()=>deleteSavedExam(result.id);actions.append(remove);
    row.append(summary,actions);host.append(row);
   });
- }catch(error){host.replaceChildren();const p=document.createElement("p");p.className="history-empty";p.textContent=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"")?"Firestore blocked access to exam history. Publish the current firestore.rules from GitHub main in Firebase Console → Firestore Database → Rules, then click Publish and Refresh here.":(error.message||"Could not load exam history.");host.append(p)}
+ }catch(error){host.replaceChildren();renderStudyProgressSummary([]);const p=document.createElement("p");p.className="history-empty";p.textContent=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"")?"Firestore blocked access to exam history. Publish the current firestore.rules from the Preview branch in Firebase Console → Firestore Database → Rules, then click Publish and Refresh here.":(error.message||"Could not load exam history.");host.append(p)}
 }
 async function openSavedExam(resultId){
  const result=ctx.examHistoryCache.find(item=>item.id===resultId);if(!result||!result.reviewAvailable)return ctx.showToast("This saved result contains scores only; answer review is unavailable.");
