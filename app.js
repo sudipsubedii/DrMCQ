@@ -433,7 +433,7 @@ async function startDemoPreview(program,year,topics){
    showToast(result.remainingCount===0?"Your ten free preview questions are saved, but the selected topics have no saved questions. Choose a topic you previously previewed to revisit it.":"No published questions were found in the selected topics yet.");
    renderTopics(program,String(year),first.subject);return;
   }
-  $("#quizMeta").textContent=`${result.usedCount}/10 free questions used · ${result.remainingCount} remaining · ${topics.length} selected topic${topics.length===1?"":"s"}`;
+  $("#quizMeta").textContent=`Your saved preview set · ${result.usedCount}/10 used · ${result.remainingCount} remaining`;
   renderQuestion();
  }catch(error){console.error("DrMCQ free preview failed:",error);showToast(error.message||"Could not load your free preview.");renderTopics(program,String(year),first.subject);}
 }
