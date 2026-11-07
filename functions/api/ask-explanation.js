@@ -351,22 +351,40 @@ async function releaseGenerationLock(db, jobId, lockToken, status, errorMessage 
 
 function textFromContent(value) {
   if (typeof value === "string") return value.trim();
-  if (!Array.isArray(value)) return "";
-  return value.map(part => {
-    if (typeof part === "string") return part;
-    if (typeof part?.text === "string") return part.text;
-    if (typeof part?.content === "string") return part.content;
-    return "";
-  }).filter(Boolean).join("\\n").trim();
+  if (Array.isArray(value)) {
+    return value.map(part => {
+      if (typeof part === "string") return part;
+      if (part?.type === "thinking" || part?.type === "reasoning") return "";
+      if (typeof part?.text === "string") return part.text;
+      if (typeof part?.content === "string") return part.content;
+      if (Array.isArray(part?.content)) return textFromContent(part.content);
+      return "";
+    }).filter(Boolean).join("\n").trim();
+  }
+  if (value && typeof value === "object") {
+    if (value.type === "thinking" || value.type === "reasoning") return "";
+    if (typeof value.text === "string") return value.text.trim();
+    if (typeof value.content === "string") return value.content.trim();
+    if (Array.isArray(value.content)) return textFromContent(value.content);
+  }
+  return "";
 }
 
 function extractModelText(result) {
-  const roots = [result, result?.result, result?.response, result?.output];
+  const direct = textFromContent(result);
+  if (direct) return direct;
+  const roots = [result, result?.result, result?.response, result?.output, result?.data];
   for (const root of roots) {
+    const directRoot = textFromContent(root);
+    if (directRoot) return directRoot;
     if (!root || typeof root !== "object") continue;
+    const choice = root?.choices?.[0];
+    const message = choice?.message || choice?.delta || {};
     const candidates = [
-      root?.choices?.[0]?.message?.content,
-      root?.choices?.[0]?.text,
+      message.content,
+      message.text,
+      message.output_text,
+      choice?.text,
       root?.response,
       root?.output_text,
       root?.message?.content,
@@ -623,9 +641,10 @@ export async function onRequestPost({ request, env }) {
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }
         ],
-        max_tokens: 640,
         max_completion_tokens: 640,
         temperature: 0.2,
+        stream: false,
+        response_format: { type: "text" },
         chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
         user: user.uid
       });
@@ -642,11 +661,17 @@ export async function onRequestPost({ request, env }) {
     const explanation = extractModelText(modelResult).slice(0, 5000);
     if (!explanation) {
       const choice = modelResult?.choices?.[0] || modelResult?.result?.choices?.[0] || {};
+      const message = choice.message || choice.delta || {};
       const diagnostic = {
         topLevelKeys: Object.keys(modelResult || {}).slice(0, 20),
         wrappedKeys: Object.keys(modelResult?.result || {}).slice(0, 20),
+        choiceKeys: Object.keys(choice).slice(0, 20),
+        messageKeys: Object.keys(message).slice(0, 20),
+        contentType: Array.isArray(message.content) ? "array" : typeof message.content,
+        contentLength: typeof message.content === "string" ? message.content.length : Array.isArray(message.content) ? message.content.length : 0,
         finishReason: String(choice.finish_reason || choice.finishReason || "unknown").slice(0, 40),
-        hasReasoning: Boolean(choice.message?.reasoning_content || choice.message?.reasoning),
+        hasReasoning: Boolean(message.reasoning_content || message.reasoning),
+        reasoningLength: typeof message.reasoning_content === "string" ? message.reasoning_content.length : 0,
         hasError: Boolean(modelResult?.error || modelResult?.errors || modelResult?.result?.error)
       };
       console.error("DrMCQ Workers AI returned no visible text:", diagnostic);
