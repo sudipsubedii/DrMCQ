@@ -20,6 +20,18 @@ for (const file of selectorIterationFiles) {
     throw new Error(file + " calls .forEach() on the single-element $() selector. Use $$() for collections.");
   }
 }
+const aiLibraryApiSource = fs.readFileSync("functions/api/ai-library.js", "utf8");
+const aiLibraryAdminSource = fs.readFileSync("admin-tools.js", "utf8");
+const aiLibraryHtmlSource = fs.readFileSync("index.html", "utf8");
+if (!aiLibraryApiSource.includes('action === "folders"') ||
+    !aiLibraryApiSource.includes("GROUP BY q.program, q.academic_year, q.subject, q.topic") ||
+    !aiLibraryApiSource.includes("LIMIT ? OFFSET ?") ||
+    !aiLibraryAdminSource.includes('event.target.closest("[data-ai-folder]")') ||
+    !aiLibraryAdminSource.includes('ctx.$("#aiLibraryBreadcrumbs")?.addEventListener("click"') ||
+    !aiLibraryAdminSource.includes('event.target.closest("[data-ai-load-more]")') ||
+    !aiLibraryHtmlSource.includes('id="aiLibraryBreadcrumbs"')) {
+  throw new Error("The AI explanation library must use Programme > Year > Subject > Topic folders with paginated topic results and working breadcrumbs.");
+}
 const sharedAiSource = fs.readFileSync("functions/api/ask-explanation.js", "utf8");
 if (sharedAiSource.includes("OPENAI_API_KEY") || sharedAiSource.includes("api.openai.com")) {
   throw new Error("The shared DrMCQ AI route must not depend on a paid OpenAI API.");
