@@ -21,6 +21,7 @@ if (!checked) console.log("No inline JavaScript scripts remain; app.js syntax ch
 const appSource = fs.readFileSync("app.js", "utf8");
 const indexSource = fs.readFileSync("index.html", "utf8");
 const curriculumSource = fs.readFileSync("curriculum.json", "utf8");
+const curriculumData = JSON.parse(curriculumSource);
 const appCssSource = fs.readFileSync("app.css", "utf8");
 if (!appSource.includes("activeQuestions=randomSample(pool,pool.length)")) {
   throw new Error("Premium topic practice must load the complete question pool.");
@@ -41,6 +42,9 @@ if (!questionBankApi.includes("DEMO_PREVIEW_LIMIT = 10") ||
 }
 if (!appSource.includes("Review saved preview questions")) {
   throw new Error("Students must be able to reopen their saved preview questions.");
+}
+if (!["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"].every(program => curriculumData[program])) {
+  throw new Error("The external curriculum asset is missing one or more supported programmes.");
 }
 if (!indexSource.includes("./app.css") || !indexSource.includes("./app-enhancements.css") || !appSource.includes('fetch("./curriculum.json"') || curriculumSource.length < 1000) {
   throw new Error("Cacheable app styles and curriculum assets must be linked from the page.");
