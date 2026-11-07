@@ -1,6 +1,6 @@
 export function createExamMode(ctx) {
 function getSelectedExamTopics(){
- return ctx.$("#examTopicSelection [data-exam-topic]:checked").map(input=>input.value);
+ return ctx.$$("#examTopicSelection [data-exam-topic]:checked").map(input=>input.value);
 }
 function getSelectedExamPool(){
  const {program,year,subject}=ctx.examSelected;
