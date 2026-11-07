@@ -1,4 +1,27 @@
-import { authorizeRegisteredRequest, json } from "../_shared/security.js";
+import { authorizeRegisteredRequest, firestoreFetch, json } from "../_shared/security.js";
+
+
+function decodeFields(fields = {}) {
+  return Object.fromEntries(Object.entries(fields).map(([key, value]) => {
+    if (typeof value?.stringValue === "string") return [key, value.stringValue];
+    if (typeof value?.booleanValue === "boolean") return [key, value.booleanValue];
+    if (value?.integerValue !== undefined) return [key, Number(value.integerValue)];
+    return [key, undefined];
+  }));
+}
+async function isAdmin(env, user) {
+  const allowedEmails = String(env.DRMCQ_ADMIN_EMAILS || "")
+    .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+  if (user.emailVerified === true && user.email && allowedEmails.includes(user.email.toLowerCase())) return true;
+  try {
+    const document = await firestoreFetch(env, "admins/" + encodeURIComponent(user.uid));
+    const record = decodeFields(document?.fields);
+    return record.role === "admin" && record.active === true;
+  } catch (error) {
+    if (error?.status === 404) return false;
+    throw error;
+  }
+}
 
 const REQUIRED_TABLES = [
   "questions",
