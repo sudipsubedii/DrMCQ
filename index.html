@@ -109,6 +109,19 @@ body.dark .answer-feedback strong{color:#eef6ef}
 .bookmark-row-copy strong{font-size:12px;line-height:1.5;font-weight:650}
 .bookmark-row-copy small{font-size:10px;color:var(--muted)}
 .bookmark-list{display:grid;gap:8px;max-height:45dvh;overflow:auto}
+.bookmark-playlist-card{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;padding:15px;border:1px solid var(--line);border-radius:13px;background:var(--surface);color:var(--text);text-align:left;cursor:pointer}
+.bookmark-playlist-card:hover{border-color:var(--green);background:var(--green-pale)}
+.bookmark-playlist-details{display:grid;gap:4px;min-width:0}
+.bookmark-playlist-details strong{font-size:11px}
+.bookmark-playlist-details span{font-size:13px;font-weight:750}
+.bookmark-playlist-details small{font-size:10px;color:var(--muted)}
+.bookmark-playlist-arrow{font-size:20px;color:var(--green);flex:0 0 auto}
+.bookmark-toolbar{align-items:center;justify-content:space-between;margin-bottom:12px}
+.exam-bookmarks-toggle{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;margin:12px 0;background:var(--surface)}
+.exam-bookmarks-toggle input{accent-color:var(--green);width:16px;height:16px;flex:0 0 auto}
+.exam-bookmarks-toggle strong,.exam-bookmarks-toggle small{display:block}
+.exam-bookmarks-toggle strong{font-size:11px}
+.exam-bookmarks-toggle small{font-size:10px;color:var(--muted);margin-top:3px}
 .bookmark-selection-meta{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);margin:12px 0}
 .bookmark-toolbar{display:flex;gap:9px;flex-wrap:wrap}
 @media(max-width:560px){.bookmark-toolbar{width:100%}.bookmark-toolbar .button{flex:1}.exam-mode-bar{align-items:flex-start;flex-wrap:wrap}}
@@ -130,7 +143,7 @@ body.dark .exam-mode-bar{border-color:var(--line)}
 .quiz-section.exam-running .option.selected .option-letter{background:var(--green);color:white}
 .quiz-section.exam-running .question-actions{display:flex;flex-wrap:wrap}
 .quiz-section.exam-running #showAnswer{display:none!important}
-.quiz-section.exam-running .auto-next-label{display:none!important}
+
 .quiz-section.exam-running #difficulty{display:none}
 @media (min-width: 1450px){.app-shell{max-width:1360px}.persistent-search{max-width:900px}.hero{max-width:900px}}
 @media (max-width: 800px){
@@ -1092,6 +1105,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
         </div>
         <div id="examTopicSelection" class="exam-topic-options" aria-label="Select topics for this exam"></div>
       </section>
+      <label class="exam-bookmarks-toggle"><input id="includeBookmarksToggle" type="checkbox" disabled><span><strong>Include bookmarked questions</strong><small id="includeBookmarksCount">No playlist questions selected</small></span></label>
       <div class="form-grid">
         <label>Number of questions<input id="examQuestionCount" type="number" min="1" max="100" value="30" inputmode="numeric"></label>
         <label>Time limit (minutes)<input id="examDurationMinutes" type="number" min="1" max="240" value="30" inputmode="numeric"></label>
@@ -1107,9 +1121,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   <dialog id="bookmarkDialog" class="modal" aria-labelledby="bookmarkDialogTitle">
     <form method="dialog" class="modal-head"><div><span class="eyebrow">YOUR STUDY LIBRARY</span><h2 id="bookmarkDialogTitle">Bookmarked questions</h2><p id="bookmarkDialogSubtitle" class="exam-setup-description"></p></div><button class="icon-btn" aria-label="Close bookmarks">×</button></form>
     <div class="modal-body">
+      <div id="bookmarkDialogToolbar" class="bookmark-toolbar hidden"><button class="button button-outline" type="button" id="bookmarkBackBtn">← All playlists</button><span id="bookmarkSelectionCount">0 selected</span></div>
       <div id="bookmarkQuestionList" class="bookmark-list"></div>
-      <div class="bookmark-selection-meta"><span id="bookmarkSelectionCount">0 selected</span><label>Time limit (minutes) <input id="bookmarkExamMinutes" type="number" min="1" max="240" value="30" style="width:72px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)"></label></div>
-      <div class="modal-actions"><button class="button button-outline" type="button" id="closeBookmarkDialog">Close</button><button class="button button-primary" id="startBookmarkedExamBtn" type="button" disabled>Start selected exam →</button></div>
+      <div class="modal-actions"><button class="button button-outline" type="button" id="closeBookmarkDialog">Close</button><button class="button button-primary" id="startBookmarkedExamBtn" type="button" disabled>Add to Exam Mode →</button></div>
     </div>
   </dialog>
   <dialog id="noteDialog" class="modal small-modal">

@@ -5,7 +5,12 @@ function getSelectedExamTopics(){
 function getSelectedExamPool(){
  const {program,year,subject}=ctx.examSelected;
  const selected=new Set(getSelectedExamTopics());
- return ctx.getSubjectQuestionPool(program,year,subject).filter(question=>selected.has(question.topic));
+ const published=ctx.getSubjectQuestionPool(program,year,subject).filter(question=>selected.has(question.topic));
+ const includeBookmarks=ctx.$("#includeBookmarksToggle")?.checked===true;
+ if(!includeBookmarks||!ctx.examBookmarkQuestions.length)return published;
+ const known=new Set(published.map(q=>q.bankId+"::"+q.questionId));
+ const saved=ctx.examBookmarkQuestions.filter(q=>selected.has(q.topic)&&!known.has(q.bankId+"::"+q.questionId));
+ return published.concat(saved);
 }
 function refreshExamTopicSelection(){
  const {program,year,subject}=ctx.examSelected;
@@ -38,16 +43,18 @@ function refreshExamTopicSelection(){
   ctx.$("#examAvailable").textContent=`No questions are currently available across the ${selected.length} selected ${selected.length===1?"topic":"topics"}.`;
   ctx.$("#examSetupMessage").textContent="Upload question banks for at least one selected topic before starting this exam.";
  }else{
-  ctx.$("#examAvailable").textContent=`${pool.length} question${pool.length===1?"":"s"} available across ${selected.length} of ${allTopics.length} selected topics.`;
+  const bookmarkCount=ctx.$("#includeBookmarksToggle")?.checked?ctx.examBookmarkQuestions.filter(q=>selectedSet.has(q.topic)).length:0;
+  ctx.$("#examAvailable").textContent=`${pool.length} question${pool.length===1?"":"s"} available across ${selected.length} of ${allTopics.length} selected topics${bookmarkCount?` · includes ${bookmarkCount} bookmarked`:""}.`;
   if(!ctx.examSetupLoading)ctx.$("#examSetupMessage").textContent="";
  }
 }
-async function openExamSetup(program,year,subject){
+async function openExamSetup(program,year,subject,options={}){
  if(window.drmcqPayments?.hasAccess && !window.drmcqPayments.hasAccess(program,String(year))){
   window.drmcqPayments.openSubscription({program,year:String(year)});
   return;
  }
  const topics=ctx.curriculum[program]?.[String(year)]?.[subject]||[];
+ ctx.examBookmarkQuestions=Array.isArray(options.bookmarks)?options.bookmarks:[];
  ctx.examSelected={program,year:String(year),subject,topics:[...topics]};
  ctx.$("#examSetupDescription").textContent=`${program} · Year ${year} · ${subject}. All topics are included by default. Choose one, several, or keep the whole subject.`;
  ctx.$("#examAvailable").textContent="Loading published questions…";
@@ -61,6 +68,8 @@ async function openExamSetup(program,year,subject){
   label.append(input,name,count);topicHost.append(label);
  });
  ctx.$("#examSelectAllTopics").checked=true;ctx.$("#examSelectAllTopics").indeterminate=false;
+ const bookmarkToggle=ctx.$("#includeBookmarksToggle");bookmarkToggle.checked=ctx.examBookmarkQuestions.length>0;bookmarkToggle.disabled=ctx.examBookmarkQuestions.length===0;
+ ctx.$("#includeBookmarksCount").textContent=ctx.examBookmarkQuestions.length+" selected bookmark"+(ctx.examBookmarkQuestions.length===1?"":"s");
  ctx.examSetupLoading=true;refreshExamTopicSelection();
  ctx.$("#examSetupDialog").showModal();
  try{
@@ -90,7 +99,7 @@ async function beginExam(){
  }
  const selectedTopics=getSelectedExamTopics();
  const selectedSet=new Set(selectedTopics);
- const pool=ctx.getSubjectQuestionPool(program,year,subject).filter(question=>selectedSet.has(question.topic));
+ const pool=getSelectedExamPool();
  startButton.disabled=false;startButton.textContent="Start exam →";
  const count=Number(ctx.$("#examQuestionCount").value);
  const minutes=Number(ctx.$("#examDurationMinutes").value);
