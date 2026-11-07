@@ -20,6 +20,7 @@ if (!checked) console.log("No inline JavaScript scripts remain; app.js syntax ch
 
 const appSource = fs.readFileSync("app.js", "utf8");
 const indexSource = fs.readFileSync("index.html", "utf8");
+const curriculumSource = fs.readFileSync("curriculum.json", "utf8");
 if (!appSource.includes("activeQuestions=randomSample(pool,pool.length)")) {
   throw new Error("Premium topic practice must load the complete question pool.");
 }
@@ -39,6 +40,9 @@ if (!questionBankApi.includes("DEMO_PREVIEW_LIMIT = 10") ||
 }
 if (!appSource.includes("Review saved preview questions")) {
   throw new Error("Students must be able to reopen their saved preview questions.");
+}
+if (!indexSource.includes("./app.css") || !indexSource.includes("./app-enhancements.css") || !indexSource.includes("./curriculum.json") || curriculumSource.length < 1000) {
+  throw new Error("Cacheable app styles and curriculum assets must be linked from the page.");
 }
 if (!indexSource.includes(".study-premium-badge.hidden{display:none!important}")) {
   throw new Error("The premium crown hidden state must override its visible layout rule.");
