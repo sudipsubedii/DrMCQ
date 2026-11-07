@@ -8,6 +8,19 @@ for (const file of ["app.js", "exam-mode.js", "admin-tools.js", "payments-loader
   if (result.status !== 0) throw new Error("Syntax check failed for " + file + ": " + (result.stderr || result.stdout));
 }
 
+const sharedAiSource = fs.readFileSync("functions/api/ask-explanation.js", "utf8");
+if (sharedAiSource.includes("OPENAI_API_KEY") || sharedAiSource.includes("api.openai.com")) {
+  throw new Error("The shared DrMCQ AI route must not depend on a paid OpenAI API.");
+}
+if (!sharedAiSource.includes('const MODEL = "@cf/zai-org/glm-4.7-flash"') ||
+    !sharedAiSource.includes("env.AI.run(MODEL") ||
+    !sharedAiSource.includes("findSharedExplanation") ||
+    !sharedAiSource.includes("ai_explanations")) {
+  throw new Error("The shared explanation route must use Workers AI and the D1 answer library.");
+}
+if (sharedAiSource.indexOf("if (cached)") > sharedAiSource.indexOf("const entitlementAllowed")) {
+  throw new Error("Cached shared explanations must be returned before requiring Premium for new generation.");
+}
 let checked = 0;
 for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
   const attributes = match[1] || "";
