@@ -1,0 +1,69 @@
+const CACHE_NAME = "drmcq-static-v1";
+const APP_SHELL = [
+  "/",
+  "/index.html",
+  "/offline.html",
+  "/manifest.webmanifest",
+  "/payments.css?v=premium-account-glyph-gold-20261105-1",
+  "/firebase-auth.js?v=same-origin-auth-proxy-20261105-1",
+  "/payments.js?v=premium-account-glyph-gold-20261105-1",
+  "/firebase-config.js",
+  "/assets/logos/app-icon.svg"
+];
+
+self.addEventListener("install", event => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then(cache => cache.addAll(APP_SHELL))
+  );
+});
+
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key.startsWith("drmcq-static-") && key !== CACHE_NAME).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("message", event => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+self.addEventListener("fetch", event => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/") || url.pathname === "/sw.js") return;
+
+  if (request.mode === "navigate") {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response.ok) {
+          const cache = await caches.open(CACHE_NAME);
+          cache.put(request, response.clone());
+        }
+        return response;
+      } catch {
+        return (await caches.match(request)) || (await caches.match("/index.html")) || (await caches.match("/offline.html"));
+      }
+    })());
+    return;
+  }
+
+  const isStatic = ["script", "style", "image", "font"].includes(request.destination) ||
+    /\.(?:js|css|svg|png|jpe?g|webp|avif|woff2?)$/i.test(url.pathname);
+  if (!isStatic) return;
+
+  event.respondWith((async () => {
+    const cached = await caches.match(request);
+    const network = fetch(request).then(response => {
+      if (response.ok) {
+        caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone()));
+      }
+      return response;
+    }).catch(() => cached);
+    return cached || network;
+  })());
+});
