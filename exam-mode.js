@@ -127,7 +127,7 @@ async function beginExam(){
  ctx.examSelected.topics=selectedTopics;
  ctx.$("#examSetupDialog").close();
  const selectedPlaylistCount=ctx.examBookmarkOnly?(ctx.examBookmarkPlaylistCount||1):0;
- ctx.path={program:ctx.examBookmarkOnly?"Bookmark exam":program,year:ctx.examBookmarkOnly?"—":String(year),subject:ctx.examBookmarkOnly?"Bookmark playlists":subject,topic:null};
+ ctx.path={program,year:String(year),subject:ctx.examBookmarkOnly?"Bookmark Exam":subject,topic:null};
  const bookmarkedKeys=new Set(selectedBookmarks.map(q=>q.bankId+"::"+q.questionId));
  const regularPool=pool.filter(q=>!bookmarkedKeys.has(q.bankId+"::"+q.questionId));
  const remainingCount=count-selectedBookmarks.length;
@@ -176,7 +176,7 @@ async function persistExamResult(reason, correctCount){
   const compactAnswers=ctx.activeQuestions.map((q,i)=>({bankId:q.bankId||"",questionId:q.questionId||"",selectedOption:Object.prototype.hasOwnProperty.call(ctx.examAnswers,i)?ctx.examAnswers[i]:null,correct:Object.prototype.hasOwnProperty.call(ctx.examAnswers,i)?ctx.examAnswers[i]===q.correct_option:null}));
   const reviewAvailable=compactAnswers.length===total&&compactAnswers.every(a=>a.bankId&&a.questionId);
   const saved=await window.drmcqProgress?.saveExamResult?.({program:ctx.path.program,year:ctx.path.year,subject:ctx.path.subject,totalQuestions:total,answeredCount,correctCount,incorrectCount:Math.max(0,answeredCount-correctCount),unansweredCount,percent:Math.round(correctCount/Math.max(1,total)*100),endReason:reason,durationSeconds:ctx.examStartedAt?Math.round((Date.now()-ctx.examStartedAt)/1000):0,reviewAvailable,answers:reviewAvailable?compactAnswers:[]});
-  if(saved){ctx.activeExamResultId=saved.id;ctx.showToast("Exam result saved to your study history");return saved;}
+  if(saved){ctx.activeExamResultId=saved.id;if(saved.retentionApplied===false)ctx.showToast(saved.retentionWarning||"Exam saved, but older history could not be cleaned up yet.");else ctx.showToast("Exam saved. Your 10 most recent attempts are kept.");return saved;}
   return null;
  }catch(error){console.warn("DrMCQ could not save exam history:",error);const permissionsDenied=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"");ctx.showToast(permissionsDenied?"Firestore blocked saving exam history. Publish the users/{UID}/examResults rule from GitHub main/firestore.rules in Firebase Console → Firestore Database → Rules, then try another exam.":"Exam finished, but progress could not be saved: "+(error.message||"check your connection and Firestore rules."));return null;}
 }
@@ -189,7 +189,7 @@ function renderStudyProgressSummary(results){
  const accuracy=answered?Math.round(correct/answered*100):0;
  const metrics=[
   ["Exams saved",`${total}/10`],
-  ["Overall accuracy",total?`${accuracy}%`:"—"],
+  ["Accuracy (last 10)",total?`${accuracy}%`:"—"],
   ["Questions answered",String(answered)]
  ];
  host.replaceChildren();
