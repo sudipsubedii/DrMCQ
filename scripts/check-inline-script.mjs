@@ -9,9 +9,14 @@ for (const file of ["app.js", "exam-mode.js", "admin-tools.js", "payments-loader
 }
 
 const selectorIterationFiles = ["app.js", "admin-tools.js", "exam-mode.js", "payments.js", "firebase-auth.js"];
+const singleElementForEachPattern = /(?<!\$)(?:ctx\.)?\$\([^)]*\)\s*\.forEach\s*\(/;
+if (!singleElementForEachPattern.test('ctx.$("#tabs").forEach(run)') ||
+    singleElementForEachPattern.test('ctx.$$("#tabs").forEach(run)')) {
+  throw new Error("The selector regression check is not distinguishing $() from $$().");
+}
 for (const file of selectorIterationFiles) {
   const source = fs.readFileSync(file, "utf8");
-  if (/(?:ctx\\.)?\\$\\([^)]*\\)\\s*\\.forEach\\s*\\(/.test(source)) {
+  if (singleElementForEachPattern.test(source)) {
     throw new Error(file + " calls .forEach() on the single-element $() selector. Use $$() for collections.");
   }
 }
