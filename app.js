@@ -428,7 +428,7 @@ function selectOption(i){
  const status=$("#reviewAnswerStatus");status.className="review-answer-status";status.textContent=correct?"Your selected answer · Correct":"Your selected answer · Incorrect";status.classList.add(correct?"correct-text":"incorrect-text");
  $("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";
  const canExplain=Boolean(q.bankId&&q.questionId);$("#askChatGPT").disabled=!canExplain||aiRequestPending;$("#aiAllowanceText").textContent=canExplain?"5 quick explanations per day":"AI explanations require a published Firebase question bank.";
- if($("#autoNextToggle")?.checked){screenLifecycle.timeout("auto-next",nextQuestion,1400)}
+ if($("#autoNextToggle")?.checked){screenLifecycle.timeout("auto-next",()=>{if($("#autoNextToggle")?.checked&&!examMode&&!examReviewMode&&!isExamResult){nextQuestion()}},1400)}
 }
 function nextQuestion(){
  screenLifecycle.clear("auto-next");
