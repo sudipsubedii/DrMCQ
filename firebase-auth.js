@@ -22,7 +22,26 @@ function requireTrustedDevice() {
 function setDeviceGate(title, detail, { checking = false, retry = false, signOut = false } = {}) {
   const gate = $("#deviceAccessGate");
   if (!gate) return;
-  gate.classList.remove("hidden");
+  const statusId = "deviceVerificationStatus";
+  let status = document.getElementById(statusId);
+
+  if (checking) {
+    gate.classList.add("hidden");
+    if (!status) {
+      status = document.createElement("span");
+      status.id = statusId;
+      status.className = "device-verification-status";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      const topbar = document.querySelector(".topbar");
+      if (topbar) topbar.append(status);
+    }
+    if (status) status.textContent = "Verifying this device…";
+  } else {
+    status?.remove();
+    gate.classList.remove("hidden");
+  }
+
   $("#deviceGateTitle").textContent = title;
   $("#deviceGateMessage").textContent = detail;
   $("#deviceGateSpinner").classList.toggle("hidden", !checking);
@@ -32,6 +51,7 @@ function setDeviceGate(title, detail, { checking = false, retry = false, signOut
 }
 
 function releaseDeviceGate() {
+  $("#deviceVerificationStatus")?.remove();
   $("#deviceAccessGate")?.classList.add("hidden");
   document.documentElement.dataset.drmcqDeviceAccess = "trusted";
 }
