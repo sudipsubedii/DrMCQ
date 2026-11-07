@@ -3,6 +3,7 @@ const importQueue=[];
 let adminEventsBound=false;
 let isUploading=false;
 let aiLibraryState={level:"programmes",program:"",year:0,subject:"",topic:"",offset:0,hasMore:false};
+let aiLibraryRenderRun=0;
 const MAX_FILES=30,MAX_FILE_BYTES=20*1024*1024,MAX_TOTAL_BYTES=100*1024*1024;
 function programLabel(p){return ({MBBS:"MBBS",BDS:"BDS",BSC_NURSING:"B.Sc. Nursing",BMLT:"BMLT / B.Sc. Laboratory Medicine",BPT:"BPT"})[p]||p;}
 function normalizeProgram(v){const raw=String(v||"").trim().toUpperCase();if(/B\.?\s*SC\.?\s*NURSING/.test(raw)||raw.replace(/[^A-Z]/g,"")==="BSCNURSING")return "BSC_NURSING";const p=raw.replace(/[.\s-]+/g,"_");return p==="BSCNURSING"?"BSC_NURSING":p;}
@@ -130,6 +131,7 @@ function renderAiExplanationCard(item){
 async function renderAiLibrary({append=false}={}){
  const host=ctx.$("#aiLibraryList");
  if(!host)return;
+ const renderRun=++aiLibraryRenderRun;
  const status=ctx.$("#aiLibraryStatusFilter")?.value||"unreviewed";
  const query=ctx.$("#aiLibrarySearch")?.value||"";
  renderAiLibraryBreadcrumbs();
@@ -155,6 +157,7 @@ async function renderAiLibrary({append=false}={}){
    program:aiLibraryState.program,year:aiLibraryState.year,
    subject:aiLibraryState.subject,topic:aiLibraryState.topic
   });
+  if(renderRun!==aiLibraryRenderRun)return;
   const summary=result.summary||{};
   [["#aiCountTotal","total"],["#aiCountPending","unreviewed"],["#aiCountApproved","approved"],["#aiCountRejected","rejected"]].forEach(([selector,key])=>{const node=ctx.$(selector);if(node)node.textContent=String(Number(summary[key])||0)});
   if(!isTopic){
@@ -175,8 +178,15 @@ async function renderAiLibrary({append=false}={}){
    host.append(more);
   }
  }catch(error){
-  if(!append)host.replaceChildren();
-  host.append(aiLibraryNode("div","empty-state",error.message||"Could not load the AI explanation library."));
+  if(renderRun!==aiLibraryRenderRun)return;
+  if(!append){
+   host.replaceChildren();
+   host.append(aiLibraryNode("div","empty-state",error.message||"Could not load the AI explanation library."));
+  }else{
+   const more=host.querySelector("[data-ai-load-more]");
+   if(more){more.disabled=false;more.textContent="Retry loading more";}
+   host.append(aiLibraryNode("div","empty-state",error.message||"Could not load more explanations."));
+  }
  }
 }
 
