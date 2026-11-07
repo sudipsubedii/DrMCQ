@@ -66,8 +66,9 @@ if (!sharedAiSource.includes('const MODEL = "@cf/zai-org/glm-4.7-flash"') ||
     !sharedAiSource.includes("ai_explanations")) {
   throw new Error("The shared explanation route must use Workers AI and the D1 answer library.");
 }
-if (sharedAiSource.indexOf("if (cached)") > sharedAiSource.indexOf("const entitlementAllowed")) {
-  throw new Error("Cached shared explanations must be returned before requiring Premium for new generation.");
+if (!sharedAiSource.includes("premiumAccess = await hasActiveCourseYearAccess") ||
+    sharedAiSource.indexOf("if (cached)") > sharedAiSource.indexOf("premiumAccess = await hasActiveCourseYearAccess")) {
+  throw new Error("Cached shared explanations must be returned before verifying Premium for new generation.");
 }
 let checked = 0;
 for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
