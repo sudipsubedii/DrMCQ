@@ -224,7 +224,7 @@ const PROMPT_VERSION = "drmcq-shared-medical-explanation-v1";
 const FREE_DAILY_GENERATION_LIMIT = 5;
 const PREMIUM_DAILY_GENERATION_LIMIT = 100;
 const SAFE_DAILY_NEURON_CEILING = 9000;
-const RESERVED_NEURONS_PER_GENERATION = 40;
+const RESERVED_NEURONS_PER_GENERATION = 20;
 let quotaMigrationPromise = null;
 
 function normalizeForFingerprint(value) {
@@ -645,7 +645,7 @@ export async function onRequestPost({ request, env }) {
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }
         ],
-        max_completion_tokens: 640,
+        max_completion_tokens: 420,
         temperature: 0.2,
         stream: false,
         response_format: { type: "text" },
