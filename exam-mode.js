@@ -58,7 +58,7 @@ async function openExamSetup(program,year,subject,options={}){
  ctx.examSelected={program,year:String(year),subject,topics:[...topics]};
  ctx.$("#examSetupDescription").textContent=`${program} · Year ${year} · ${subject}. All topics are included by default. Choose one, several, or keep the whole subject.`;
  ctx.$("#examAvailable").textContent="Loading published questions…";
- ctx.$("#examQuestionCount").value="30";ctx.$("#examDurationMinutes").value="30";ctx.$("#examSetupMessage").textContent="";
+ ctx.$("#examQuestionCount").value=String(Math.max(1,Math.min(30,ctx.examBookmarkQuestions.length||30)));ctx.$("#examDurationMinutes").value="30";ctx.$("#examSetupMessage").textContent="";
  const topicHost=ctx.$("#examTopicSelection");topicHost.replaceChildren();
  topics.forEach(topic=>{
   const label=document.createElement("label");label.className="exam-topic-option";
@@ -100,17 +100,23 @@ async function beginExam(){
  const selectedTopics=getSelectedExamTopics();
  const selectedSet=new Set(selectedTopics);
  const pool=getSelectedExamPool();
+ const includeBookmarks=ctx.$("#includeBookmarksToggle")?.checked===true;
+ const selectedBookmarks=includeBookmarks?ctx.examBookmarkQuestions.filter(q=>selectedSet.has(q.topic)):[];
  startButton.disabled=false;startButton.textContent="Start exam →";
  const count=Number(ctx.$("#examQuestionCount").value);
  const minutes=Number(ctx.$("#examDurationMinutes").value);
  if(!selectedTopics.length){ctx.$("#examSetupMessage").textContent="Select at least one topic for this exam.";return}
  if(!pool.length){ctx.$("#examSetupMessage").textContent="No questions are available in the selected topics. Choose other topics or upload question banks first.";return}
  if(!Number.isInteger(count)||count<1||count>pool.length){ctx.$("#examSetupMessage").textContent=`Enter a question count from 1 to ${pool.length}, the number currently available in the selected topics.`;return}
+ if(count<selectedBookmarks.length){ctx.$("#examSetupMessage").textContent=`Your exam must include all ${selectedBookmarks.length} selected bookmarked questions. Increase the question count or remove some bookmarks.`;return}
  if(!Number.isFinite(minutes)||!Number.isInteger(minutes)||minutes<1||minutes>240){ctx.$("#examSetupMessage").textContent="Enter a whole-number time limit from 1 to 240 minutes.";return}
  ctx.examSelected.topics=selectedTopics;
  ctx.$("#examSetupDialog").close();
  ctx.path={program,year:String(year),subject,topic:null};
- ctx.activeQuestions=ctx.randomSample(pool,count);ctx.questionIndex=0;ctx.chosenIndex=null;ctx.answered=false;ctx.score=0;
+ const bookmarkedKeys=new Set(selectedBookmarks.map(q=>q.bankId+"::"+q.questionId));
+ const regularPool=pool.filter(q=>!bookmarkedKeys.has(q.bankId+"::"+q.questionId));
+ const remainingCount=count-selectedBookmarks.length;
+ ctx.activeQuestions=ctx.randomSample([...selectedBookmarks,...ctx.randomSample(regularPool,remainingCount)],count);ctx.questionIndex=0;ctx.chosenIndex=null;ctx.answered=false;ctx.score=0;
  ctx.examAnswers={};ctx.examMode=true;ctx.isExamResult=false;ctx.examReviewMode=false;ctx.activeExamResultId=null;ctx.examSavePromise=null;ctx.reviewAnswerCorrectness=[];ctx.examEndReason="submitted";ctx.examStartedAt=Date.now();ctx.examDeadline=Date.now()+minutes*60*1000;ctx.$("#remainingText").nextElementSibling.textContent="Remaining questions";
  ctx.setActive("quizSection");ctx.$(".persistent-search").classList.add("hidden");ctx.$("#quizSection").classList.add("exam-running");
  ctx.makeBreadcrumbs(ctx.$("#quizBreadcrumbs"),[{label:"Home",action:ctx.goHome},{label:program,action:()=>ctx.renderYears(program)},{label:"Year "+year,action:()=>ctx.renderSubjects(program,String(year))},{label:subject,action:()=>ctx.renderTopics(program,String(year),subject)},{label:"Exam Mode",action:()=>{}}]);
