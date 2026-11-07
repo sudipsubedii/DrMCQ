@@ -123,14 +123,16 @@ async function getPublishedQuestion({ env, bankId, questionId, questionText, opt
       correctOption,
       question: fields,
       program: firestoreValue(bankFields, "program"),
-      year: firestoreValue(bankFields, "year")
+      year: firestoreValue(bankFields, "year"),
+      subject: firestoreValue(bankFields, "subject"),
+      topic: firestoreValue(bankFields, "topic")
     };
   } catch {
     return null;
   }
 }
 
-async function getSubmittedExamAnswer({ env, uid, attemptId, bankId, questionId, selectedOption, questionText, options }) {
+async function getSubmittedExamAnswer({ env, uid, attemptId, bankId, questionId, selectedOption, questionText, options, program, year, subject }) {
   try {
     const document = await firestoreFetch(env, "users/" + encodeURIComponent(uid) + "/examResults/" + encodeURIComponent(attemptId));
     const fields = document?.fields;
@@ -146,6 +148,9 @@ async function getSubmittedExamAnswer({ env, uid, attemptId, bankId, questionId,
 
     const bank = await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId));
     if (firestoreValue(bank?.fields, "published") !== true) return null;
+    if (program && firestoreValue(bank?.fields, "program") !== program) return null;
+    if (subject && firestoreValue(bank?.fields, "subject") !== subject) return null;
+    if (year && Number(firestoreValue(bank?.fields, "year")) !== Number(year)) return null;
     const storedQuestion = await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions/" + encodeURIComponent(questionId));
     const questionFields = storedQuestion?.fields;
     const storedText = firestoreValue(questionFields, "question");
@@ -160,7 +165,9 @@ async function getSubmittedExamAnswer({ env, uid, attemptId, bankId, questionId,
       selectionCorrect: selectedOption === null ? null : typeof savedCorrectness === "boolean" ? savedCorrectness : null,
       correctOption,
       program: firestoreValue(bank?.fields, "program"),
-      year: firestoreValue(bank?.fields, "year")
+      year: firestoreValue(bank?.fields, "year"),
+      subject: firestoreValue(bank?.fields, "subject"),
+      topic: firestoreValue(bank?.fields, "topic")
     };
   } catch {
     return null;
@@ -420,7 +427,10 @@ export async function onRequestPost({ request, env }) {
       verifiedAnswer = await getSubmittedExamAnswer({
         env, uid: user.uid, attemptId: body.attemptId, bankId: body.bankId,
         questionId: body.questionId, selectedOption: body.selectedOption,
-        questionText: body.question, options: body.options
+        questionText: body.question, options: body.options,
+        program: typeof body.program === "string" ? body.program : "",
+        year: body.year,
+        subject: typeof body.subject === "string" ? body.subject : ""
       });
     } else {
       const publishedQuestion = await getPublishedQuestion({
@@ -442,9 +452,10 @@ export async function onRequestPost({ request, env }) {
     }, 403);
   }
 
-  const program = mode === "review" ? (body.program || "") : (body.program || "");
-  const year = body.year;
-  const subject = typeof body.subject === "string" ? body.subject : "";
+  const program = verifiedAnswer.program || String(body.program || "");
+  const year = verifiedAnswer.year ?? body.year;
+  const subject = verifiedAnswer.subject || (typeof body.subject === "string" ? body.subject : "");
+  const topic = verifiedAnswer.topic || (typeof body.topic === "string" ? body.topic : "");
   const entitlementAllowed = await hasActiveCourseYearAccess({
     env, uid: user.uid, email: user.email, emailVerified: user.emailVerified,
     program, year
@@ -467,7 +478,7 @@ export async function onRequestPost({ request, env }) {
 
   let cached;
   try {
-    cached = await findSharedExplanation(env.DB, await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program: body.program, year: body.year, subject: body.subject, topic: body.topic }));
+    cached = await findSharedExplanation(env.DB, await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program, year, subject, topic }));
   } catch (error) {
     console.error("DrMCQ shared explanation lookup failed:", error);
     return json({ error: "Could not read the shared explanation library. Please try again." }, 503);
@@ -499,7 +510,7 @@ export async function onRequestPost({ request, env }) {
     programme: String(program || "").slice(0, 30),
     year: String(year ?? "").slice(0, 10),
     subject: subject.slice(0, 120),
-    topic: String(body.topic || "").slice(0, 160),
+    topic: String(topic || "").slice(0, 160),
     question: questionText,
     options,
     correctOption,
@@ -516,7 +527,7 @@ export async function onRequestPost({ request, env }) {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(
       questionKey, String(body.bankId), String(body.questionId), String(program || ""),
-      Number(year) || 0, subject, String(body.topic || ""), questionText,
+      Number(year) || 0, subject, topic, questionText,
       JSON.stringify(options), correctOption, now, now
     ).run();
   } catch (error) {
