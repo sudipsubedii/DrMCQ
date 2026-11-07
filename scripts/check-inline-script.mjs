@@ -42,7 +42,7 @@ if (!questionBankApi.includes("DEMO_PREVIEW_LIMIT = 10") ||
 if (!appSource.includes("Review saved preview questions")) {
   throw new Error("Students must be able to reopen their saved preview questions.");
 }
-if (!indexSource.includes("./app.css") || !indexSource.includes("./app-enhancements.css") || !indexSource.includes("./curriculum.json") || curriculumSource.length < 1000) {
+if (!indexSource.includes("./app.css") || !indexSource.includes("./app-enhancements.css") || !appSource.includes('fetch("./curriculum.json"') || curriculumSource.length < 1000) {
   throw new Error("Cacheable app styles and curriculum assets must be linked from the page.");
 }
 if (!appCssSource.includes(".study-premium-badge.hidden{display:none!important}")) {
