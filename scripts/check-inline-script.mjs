@@ -2,6 +2,8 @@ import fs from "node:fs";
 import vm from "node:vm";
 
 const html = fs.readFileSync("index.html", "utf8");
+const app = fs.readFileSync("app.js", "utf8");
+new vm.Script(app, { filename: "app.js" });
 let checked = 0;
 for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
   const attributes = match[1] || "";
@@ -10,5 +12,5 @@ for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi))
   if (/\btype\s*=\s*["']application\/json["']/i.test(attributes)) continue;
   new vm.Script(source, { filename: "index.html:inline-script-" + (++checked) });
 }
-if (!checked) throw new Error("No inline JavaScript scripts were checked.");
+if (!checked) console.log("No inline JavaScript scripts remain; app.js syntax checked separately.");
 console.log(`Checked syntax for ${checked} inline JavaScript script(s).`);

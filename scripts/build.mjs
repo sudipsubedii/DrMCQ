@@ -1,12 +1,11 @@
 import { build } from "esbuild";
-import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
 const generated = path.join(dist, "assets", "build");
-const excluded = new Set([".git", "node_modules", "dist", "device-registry-worker", "scripts", ".github"]);
 const publicFiles = [
   "index.html", "privacy.html", "terms.html", "offline.html", "manifest.webmanifest",
   "_headers", "sw.js", "payments.css", "service-worker-register.js", "assets"
@@ -54,9 +53,21 @@ html = html.replace('<script src="./payments-loader.js"></script>',
   '<script type="module" src="' + entryFile("payments-loader.js") + '"></script>');
 await writeFile(path.join(dist, "index.html"), html);
 
+const precache = new Set();
+const addStaticDependencies = output => {
+  if (precache.has(output)) return;
+  precache.add(output);
+  for (const dependency of outputs[output]?.imports || []) {
+    if (dependency.kind === "dynamic-import") continue;
+    addStaticDependencies(path.posix.normalize(path.posix.join(path.posix.dirname(output), dependency.path)));
+  }
+};
+for (const [file, meta] of Object.entries(outputs)) {
+  if (meta.entryPoint) addStaticDependencies(file);
+}
 const appShell = [
-  "/", "/index.html", "/offline.html", "/manifest.webmanifest",
-  "/payments.css", ...Object.keys(outputs).map(file => "/" + path.relative(dist, path.join(root, file)).split(path.sep).join("/"))
+  "/", "/index.html", "/offline.html", "/manifest.webmanifest", "/payments.css",
+  ...[...precache].map(file => "/" + path.relative(dist, path.join(root, file)).split(path.sep).join("/"))
 ];
 const swPath = path.join(dist, "sw.js");
 let sw = await readFile(swPath, "utf8");
