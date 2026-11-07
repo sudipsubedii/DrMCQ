@@ -225,6 +225,17 @@ function bindAdminEvents(){
  });
  aiFilter?.addEventListener("change",()=>{resetAiLibraryFolders();renderAiLibrary();});
  ctx.$("#refreshAiLibrary")?.addEventListener("click",()=>renderAiLibrary());
+ ctx.$("#aiLibraryBreadcrumbs")?.addEventListener("click",event=>{
+  const crumb=event.target.closest("[data-ai-crumb]");
+  if(!crumb)return;
+  const level=crumb.dataset.aiCrumb;
+  if(level==="programmes")resetAiLibraryFolders();
+  else if(level==="years"){aiLibraryState.level="years";aiLibraryState.year=0;aiLibraryState.subject="";aiLibraryState.topic="";}
+  else if(level==="subjects"){aiLibraryState.level="subjects";aiLibraryState.subject="";aiLibraryState.topic="";}
+  else if(level==="topics"){aiLibraryState.level="topics";aiLibraryState.topic="";}
+  else if(level==="questions")aiLibraryState.level="questions";
+  aiLibraryState.offset=0;renderAiLibrary();
+ });
  ctx.$("#aiLibraryList")?.addEventListener("click",async event=>{
   const crumb=event.target.closest("[data-ai-crumb]");
   if(crumb){
