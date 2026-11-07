@@ -432,6 +432,10 @@ function showAccountDetails(user) {
 
 }
 function showUser(user) {
+  // Never carry a previous account's Premium marker into a new auth session.
+  const premiumBadge = $("#studyPremiumBadge");
+  premiumBadge?.classList.add("hidden");
+  premiumBadge?.setAttribute("aria-hidden", "true");
   const greeting = $("#studyGreeting");
   const title = $("#studyGreetingTitle");
   const chip = $("#authUserChip");
