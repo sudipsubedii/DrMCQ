@@ -1,5 +1,5 @@
 export function createAdminModule(ctx) {
-function openAdmin(){refreshUploadSubjects();ctx.$("#adminDialog").showModal()}
+function openAdmin(){refreshUploadSubjects();renderUploadedFiles();ctx.$("#adminDialog").showModal()}
 
 function refreshUploadSubjects(){const p=ctx.$("#uploadProgram").value,yearSelect=ctx.$("#uploadYear"),yearMap=ctx.curriculum[p]||{},availableYears=Object.keys(yearMap).sort((a,b)=>Number(a)-Number(b)),previousYear=yearSelect.value;yearSelect.replaceChildren();availableYears.forEach(y=>{const option=document.createElement("option");option.value=y;option.textContent="Year "+y;yearSelect.append(option)});yearSelect.value=availableYears.includes(previousYear)?previousYear:(availableYears[0]||"");const y=yearSelect.value,select=ctx.$("#uploadSubject");select.replaceChildren();Object.keys(yearMap[y]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;select.append(o)});if(ctx.path.program===p&&String(ctx.path.year)===y&&ctx.path.subject&&[...select.options].some(o=>o.value===ctx.path.subject))select.value=ctx.path.subject;ctx.$("#uploadTopic").value=ctx.path.program===p&&String(ctx.path.year)===y&&ctx.path.subject?ctx.path.topic||"":""}
 
