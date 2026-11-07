@@ -84,7 +84,16 @@ export async function onRequestGet({ request, env }) {
 
     if (action === "folders") {
       try {
-        const clause = where.length ? "WHERE " + where.join(" AND ") : "";
+        // Keep folder navigation visible regardless of the selected review-status filter.
+        // Status filtering is applied only after the admin opens a topic.
+        const folderWhere = [];
+        const folderBinds = [];
+        if (search) {
+          folderWhere.push("(LOWER(q.question_text) LIKE ? OR LOWER(q.subject) LIKE ? OR LOWER(q.topic) LIKE ? OR LOWER(q.program) LIKE ?)");
+          const term = "%" + search.toLocaleLowerCase("en").replace(/[%_\\]/g, value => "\\" + value) + "%";
+          folderBinds.push(term, term, term, term);
+        }
+        const clause = folderWhere.length ? "WHERE " + folderWhere.join(" AND ") : "";
         const rows = await env.DB.prepare(\`
           SELECT q.program, q.academic_year, q.subject, q.topic,
             COUNT(*) AS total,
@@ -96,7 +105,7 @@ export async function onRequestGet({ request, env }) {
           \${clause}
           GROUP BY q.program, q.academic_year, q.subject, q.topic
           ORDER BY LOWER(q.program), CAST(q.academic_year AS INTEGER), LOWER(q.subject), LOWER(q.topic)
-        \`).bind(...binds).all();
+        \`).bind(...folderBinds).all();
         const folders = (rows?.results || []).map(row => ({
           program: String(row.program || ""),
           year: Number(row.academic_year) || 0,
