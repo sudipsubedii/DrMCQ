@@ -1,8 +1,6 @@
 import { firestoreFetch } from "../_shared/security.js";
 
-const DAILY_LIMIT = 5;
 const MAX_BODY_CHARS = 14000;
-const MODEL = "gpt-5.4-mini";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
