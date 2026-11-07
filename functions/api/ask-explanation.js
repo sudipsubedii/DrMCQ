@@ -483,7 +483,7 @@ export async function onRequestPost({ request, env }) {
     console.error("DrMCQ shared explanation lookup failed:", error);
     return json({ error: "Could not read the shared explanation library. Please try again." }, 503);
   }
-  const fingerprint = await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program: body.program, year: body.year, subject: body.subject, topic: body.topic });
+  const fingerprint = await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program, year, subject, topic });
   const kathmanduDate = nepalDateParts(new Date());
   const daily = await readUserDailyUsage(env.DB, kathmanduDate, user.uid).catch(() => ({ used: 0, remaining: DAILY_USER_GENERATION_LIMIT }));
   if (cached?.rejected) {
