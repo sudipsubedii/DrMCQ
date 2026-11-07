@@ -548,7 +548,7 @@ export async function onRequestPost({ request, env }) {
       if (appeared && !appeared.rejected) {
         return json({ explanation: appeared.explanation, cached: true, verificationStatus: appeared.verificationStatus, model: appeared.model, remaining: daily.remaining, limit: DAILY_USER_GENERATION_LIMIT, shared: true });
       }
-      return json({ error: "EXPLANATION_GENERATING", message: "Another DrMCQ student is generating this explanation. Please retry in a few seconds." }, 409);
+      return json({ status: "processing", message: "Another student is generating this shared explanation. DrMCQ will reuse the saved result as soon as it is ready.", retryAfterMs: 1200 }, 202);
     }
 
     const userReservation = await reserveUserGeneration(env.DB, kathmanduDate, user.uid);
