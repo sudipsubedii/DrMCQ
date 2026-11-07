@@ -16,6 +16,7 @@ function refreshExamTopicSelection(){
  const {program,year,subject}=ctx.examSelected;
  const allTopics=ctx.curriculum[program]?.[String(year)]?.[subject]||[];
  const selected=getSelectedExamTopics();
+ const selectedSet=new Set(selected);
  ctx.examSelected.topics=selected;
  const selectAll=ctx.$("#examSelectAllTopics");
  if(selectAll){
@@ -30,7 +31,7 @@ function refreshExamTopicSelection(){
  });
  const pool=getSelectedExamPool();
  const countInput=ctx.$("#examQuestionCount");
- countInput.max=String(Math.max(1,pool.length));
+ countInput.max=String(Math.min(100,Math.max(1,pool.length)));
  const current=Number(countInput.value)||30;
  if(pool.length&&current>pool.length)countInput.value=String(pool.length);
  else if(!Number.isFinite(current)||current<1)countInput.value="1";
@@ -58,7 +59,7 @@ async function openExamSetup(program,year,subject,options={}){
  ctx.examSelected={program,year:String(year),subject,topics:[...topics]};
  ctx.$("#examSetupDescription").textContent=`${program} · Year ${year} · ${subject}. All topics are included by default. Choose one, several, or keep the whole subject.`;
  ctx.$("#examAvailable").textContent="Loading published questions…";
- ctx.$("#examQuestionCount").value=String(Math.max(1,Math.min(30,ctx.examBookmarkQuestions.length||30)));ctx.$("#examDurationMinutes").value="30";ctx.$("#examSetupMessage").textContent="";
+ ctx.$("#examQuestionCount").value=String(ctx.examBookmarkQuestions.length?Math.min(100,ctx.examBookmarkQuestions.length):30);ctx.$("#examDurationMinutes").value="30";ctx.$("#examSetupMessage").textContent="";
  const topicHost=ctx.$("#examTopicSelection");topicHost.replaceChildren();
  topics.forEach(topic=>{
   const label=document.createElement("label");label.className="exam-topic-option";
@@ -107,6 +108,7 @@ async function beginExam(){
  const minutes=Number(ctx.$("#examDurationMinutes").value);
  if(!selectedTopics.length){ctx.$("#examSetupMessage").textContent="Select at least one topic for this exam.";return}
  if(!pool.length){ctx.$("#examSetupMessage").textContent="No questions are available in the selected topics. Choose other topics or upload question banks first.";return}
+ if(ctx.examBookmarkQuestions.length>100){ctx.$("#examSetupMessage").textContent="Select up to 100 bookmarked questions for one exam. You can create another exam for the remaining questions.";return}
  if(!Number.isInteger(count)||count<1||count>pool.length){ctx.$("#examSetupMessage").textContent=`Enter a question count from 1 to ${pool.length}, the number currently available in the selected topics.`;return}
  if(count<selectedBookmarks.length){ctx.$("#examSetupMessage").textContent=`Your exam must include all ${selectedBookmarks.length} selected bookmarked questions. Increase the question count or remove some bookmarks.`;return}
  if(!Number.isFinite(minutes)||!Number.isInteger(minutes)||minutes<1||minutes>240){ctx.$("#examSetupMessage").textContent="Enter a whole-number time limit from 1 to 240 minutes.";return}
@@ -141,6 +143,7 @@ function updateExamTimer(){
 }
 function finishExam(reason="submitted"){
  if(!ctx.examMode)return;
+ ctx.cancelAutoNext?.();
  ctx.screenLifecycle.clear("exam-countdown");ctx.examTimerInterval=null;
  ctx.examEndReason=reason;
  ctx.score=ctx.activeQuestions.reduce((n,q,i)=>n+(ctx.examAnswers[i]===q.correct_option?1:0),0);
@@ -203,8 +206,9 @@ async function deleteSavedExam(resultId){
  try{await window.drmcqProgress.deleteMyExamResult(resultId);await loadExamHistory();ctx.showToast("Exam result deleted")}
  catch(error){ctx.showToast(error.message||"Could not delete exam result")}
 }
-function previousQuestion(){if((ctx.examMode||ctx.examReviewMode)&&ctx.questionIndex>0){ctx.questionIndex--;ctx.renderQuestion()}}
+function previousQuestion(){ctx.cancelAutoNext?.();if((ctx.examMode||ctx.examReviewMode)&&ctx.questionIndex>0){ctx.questionIndex--;ctx.renderQuestion()}}
 function cancelCurrentExam(){
+ ctx.cancelAutoNext?.();
  ctx.screenLifecycle.clear("exam-countdown");ctx.examTimerInterval=null;ctx.examMode=false;ctx.isExamResult=false;ctx.$(".persistent-search").classList.remove("hidden");
  ctx.$("#quizSection").classList.remove("exam-running");ctx.$("#examTimerPill").classList.add("hidden");
  ctx.$(".auto-next-label").classList.remove("hidden");ctx.renderTopics(ctx.path.program,ctx.path.year,ctx.path.subject);

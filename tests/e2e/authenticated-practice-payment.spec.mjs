@@ -19,6 +19,8 @@ test("sign in, complete a practice set, and open the payment form", async ({ pag
   await page.getByRole("button", { name: /Set up Exam Mode/ }).click();
   await expect(page.locator("#examSetupDialog")).toBeVisible();
   await expect(page.locator("#examAvailable")).not.toContainText("Request failed");
+  await expect(page.locator("#examSetupMessage")).not.toContainText("forEach");
+  await expect(page.locator("#startExamBtn")).toBeEnabled({ timeout: 45000 });
   await page.locator("#cancelExamSetup").click();
   await page.getByRole("button", { name: /My bookmark playlists/ }).click();
   await expect(page.locator("#bookmarkDialog")).toBeVisible();

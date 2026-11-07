@@ -116,7 +116,9 @@ body.dark .answer-feedback strong{color:#eef6ef}
 .bookmark-playlist-details span{font-size:13px;font-weight:750}
 .bookmark-playlist-details small{font-size:10px;color:var(--muted)}
 .bookmark-playlist-arrow{font-size:20px;color:var(--green);flex:0 0 auto}
-.bookmark-toolbar{align-items:center;justify-content:space-between;margin-bottom:12px}
+.bookmark-toolbar{align-items:center;justify-content:space-between;margin-bottom:12px;gap:10px;flex-wrap:wrap}
+.bookmark-select-all{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:700;white-space:nowrap;color:var(--text)}
+.bookmark-select-all input{width:16px;height:16px;accent-color:var(--green)}
 .exam-bookmarks-toggle{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px;margin:12px 0;background:var(--surface)}
 .exam-bookmarks-toggle input{accent-color:var(--green);width:16px;height:16px;flex:0 0 auto}
 .exam-bookmarks-toggle strong,.exam-bookmarks-toggle small{display:block}
@@ -1121,7 +1123,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   <dialog id="bookmarkDialog" class="modal" aria-labelledby="bookmarkDialogTitle">
     <form method="dialog" class="modal-head"><div><span class="eyebrow">YOUR STUDY LIBRARY</span><h2 id="bookmarkDialogTitle">Bookmarked questions</h2><p id="bookmarkDialogSubtitle" class="exam-setup-description"></p></div><button class="icon-btn" aria-label="Close bookmarks">×</button></form>
     <div class="modal-body">
-      <div id="bookmarkDialogToolbar" class="bookmark-toolbar hidden"><button class="button button-outline" type="button" id="bookmarkBackBtn">← All playlists</button><span id="bookmarkSelectionCount">0 selected</span></div>
+      <div id="bookmarkDialogToolbar" class="bookmark-toolbar hidden"><button class="button button-outline" type="button" id="bookmarkBackBtn">← All playlists</button><label class="bookmark-select-all"><input id="bookmarkSelectAll" type="checkbox"> Select all</label><span id="bookmarkSelectionCount">0 selected</span></div>
       <div id="bookmarkQuestionList" class="bookmark-list"></div>
       <div class="modal-actions"><button class="button button-outline" type="button" id="closeBookmarkDialog">Close</button><button class="button button-primary" id="startBookmarkedExamBtn" type="button" disabled>Add to Exam Mode →</button></div>
     </div>
