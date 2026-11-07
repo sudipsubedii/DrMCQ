@@ -94,7 +94,7 @@ export async function onRequestGet({ request, env }) {
           folderBinds.push(term, term, term, term);
         }
         const clause = folderWhere.length ? "WHERE " + folderWhere.join(" AND ") : "";
-        const rows = await env.DB.prepare(\`
+        const rows = await env.DB.prepare(`
           SELECT q.program, q.academic_year, q.subject, q.topic,
             COUNT(*) AS total,
             SUM(CASE WHEN e.verification_status = 'unreviewed' THEN 1 ELSE 0 END) AS unreviewed,
@@ -102,10 +102,10 @@ export async function onRequestGet({ request, env }) {
             SUM(CASE WHEN e.verification_status = 'rejected' THEN 1 ELSE 0 END) AS rejected
           FROM ai_explanations e
           INNER JOIN questions q ON q.question_hash = e.question_hash
-          \${clause}
+          ${clause}
           GROUP BY q.program, q.academic_year, q.subject, q.topic
           ORDER BY LOWER(q.program), CAST(q.academic_year AS INTEGER), LOWER(q.subject), LOWER(q.topic)
-        \`).bind(...folderBinds).all();
+        `).bind(...folderBinds).all();
         const folders = (rows?.results || []).map(row => ({
           program: String(row.program || ""),
           year: Number(row.academic_year) || 0,
@@ -137,7 +137,7 @@ export async function onRequestGet({ request, env }) {
     const offset = Math.max(0, Math.min(1000000, Number(url.searchParams.get("offset")) || 0));
     try {
       const [rows, totalRow] = await Promise.all([
-        env.DB.prepare(\`
+        env.DB.prepare(`
           SELECT e.explanation_id, e.question_hash, e.model_id, e.prompt_version,
             e.explanation_json, e.verification_status, e.reviewed_by_uid,
             e.reviewed_at, e.created_at,
@@ -145,16 +145,16 @@ export async function onRequestGet({ request, env }) {
             q.options_json, q.correct_option_index
           FROM ai_explanations e
           INNER JOIN questions q ON q.question_hash = e.question_hash
-          \${clause}
+          ${clause}
           ORDER BY e.created_at DESC
           LIMIT ? OFFSET ?
-        \`).bind(...binds, limit, offset).all(),
-        env.DB.prepare(\`
+        `).bind(...binds, limit, offset).all(),
+        env.DB.prepare(`
           SELECT COUNT(*) AS total
           FROM ai_explanations e
           INNER JOIN questions q ON q.question_hash = e.question_hash
-          \${clause}
-        \`).bind(...binds).first()
+          ${clause}
+        `).bind(...binds).first()
       ]);
       const explanations = (rows?.results || []).map(row => {
         let explanation = {};
