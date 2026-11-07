@@ -20,3 +20,9 @@ test("reduced-motion preference is respected", async ({ page }) => {
   const reduced = await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
   expect(reduced).toBe("auto");
 });
+
+test("premium crown is hidden until subscription status is confirmed", async ({ page }) => {
+  await page.goto("/");
+  const display = await page.locator("#studyPremiumBadge").evaluate(element => getComputedStyle(element).display);
+  expect(display).toBe("none");
+});
