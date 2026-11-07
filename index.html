@@ -969,6 +969,76 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* The premium crown must obey its JavaScript-controlled hidden state. */
 .study-premium-badge.hidden{display:none!important}
+
+.admin-modal{width:min(920px,calc(100% - 28px))}
+.admin-modal-subtitle{font-size:11px;color:var(--muted);margin:6px 0 0}
+.admin-modal-body{padding-top:16px}
+.admin-tabs{display:flex;gap:8px;padding:5px;background:var(--surface-2);border-radius:13px;margin-bottom:18px}
+.admin-tab{flex:1;min-width:0;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--muted);padding:11px 12px;font-weight:750;font-size:12px;cursor:pointer}
+.admin-tab.active{background:var(--surface);border-color:var(--line);color:var(--green-dark);box-shadow:0 2px 8px #173b230c}
+.admin-panel{min-width:0}
+.admin-section-title{font-size:12px;margin:14px 0 10px}
+.admin-default-route{margin-bottom:14px}
+.admin-dropzone{margin-bottom:18px}
+.upload-queue-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 11px}
+.upload-queue-heading strong,.upload-queue-heading small{display:block}
+.upload-queue-heading strong{font-size:13px}
+.upload-queue-heading small{font-size:10px;color:var(--muted);margin-top:3px}
+.upload-queue-list{display:grid;gap:10px;max-height:42dvh;overflow:auto;padding-right:3px}
+.import-queue-card{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:13px;min-width:0}
+.import-queue-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px}
+.import-file-info{min-width:0}
+.import-file-info strong,.import-file-info small{display:block}
+.import-file-info strong{font-size:12px;overflow-wrap:anywhere}
+.import-file-info small{font-size:10px;color:var(--muted);margin-top:3px}
+.import-status{flex:0 0 auto;padding:5px 8px;border-radius:20px;background:var(--surface-2);font-size:9px;font-weight:800;color:var(--muted)}
+.import-status.status-ready,.import-status.status-published{background:#e9f8ef;color:#137a3c}
+.import-status.status-uploading{background:#eef3ff;color:#3d58ae}
+.import-status.status-invalid,.import-status.status-failed{background:#fff0f0;color:#b23a3a}
+.import-route-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.import-route-grid label{display:flex;flex-direction:column;gap:5px;font-size:10px;font-weight:700;min-width:0}
+.import-route-grid select,.import-route-grid input{width:100%;min-width:0;border:1px solid var(--line);border-radius:9px;padding:9px;background:var(--surface);color:var(--text);font-size:11px}
+.import-route-grid .topic-route-field{grid-column:1/-1}
+.import-route-preview{display:block;font-size:10px;color:var(--green-dark);margin-top:9px;overflow-wrap:anywhere}
+.import-file-message{font-size:10px;line-height:1.45;color:var(--muted);margin:8px 0 0}
+.import-remove{margin-top:8px;padding:7px 9px;font-size:10px}
+.upload-actions{align-items:center}
+.upload-actions #uploadNow{min-width:200px}
+.uploaded-manager-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
+.uploaded-manager-head strong,.uploaded-manager-head small{display:block}
+.uploaded-manager-head strong{font-size:13px}
+.uploaded-manager-head small{font-size:10px;color:var(--muted);line-height:1.45;margin-top:4px}
+.manager-search{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:11px;padding:0 12px;margin-bottom:14px;background:var(--surface)}
+.manager-search span{font-size:18px;color:var(--muted)}
+.manager-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--text);padding:11px 0;font-size:12px}
+.uploaded-files-list{display:grid;gap:9px;max-height:62dvh;overflow:auto;padding-right:3px}
+.bank-tree-level{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:0 12px;min-width:0}
+.bank-tree-level>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;padding:12px 2px}
+.bank-tree-level>summary::-webkit-details-marker{display:none}
+.bank-tree-level>summary::before{content:"›";font-size:17px;color:var(--green);transition:transform .15s}
+.bank-tree-level[open]>summary::before{transform:rotate(90deg)}
+.bank-tree-level>summary strong{font-size:11px;min-width:0;overflow-wrap:anywhere}
+.bank-tree-level>summary small{font-size:9px;color:var(--muted);text-align:right;flex:0 0 auto}
+.bank-level-year,.bank-level-subject,.bank-level-topic{margin:0 0 8px 12px;background:var(--bg)}
+.bank-level-year>summary{padding:10px 2px}
+.bank-level-subject>summary{padding:9px 2px}
+.bank-level-topic{border-style:dashed}
+.bank-level-topic>summary strong{color:var(--green-dark)}
+.manager-file-row{margin:0 0 8px;grid-template-columns:minmax(0,1fr) auto auto auto}
+.manager-file-row .uploaded-file-info{min-width:0}
+.manager-file-row .button{white-space:nowrap}
+@media(max-width:620px){
+ .admin-modal{width:calc(100% - 16px);max-height:94dvh}
+ .admin-tabs{gap:5px}.admin-tab{font-size:10px;padding:10px 6px}
+ .import-route-grid{grid-template-columns:1fr 1fr}.import-route-grid .topic-route-field{grid-column:1/-1}
+ .uploaded-manager-head{align-items:flex-start}
+ .bank-level-year,.bank-level-subject,.bank-level-topic{margin-left:5px}
+ .manager-file-row{grid-template-columns:minmax(0,1fr) auto}
+ .manager-file-row .uploaded-file-info{grid-column:1/-1}
+ .manager-file-row .button{font-size:9px;padding:7px 8px}
+ .upload-actions{flex-direction:column}.upload-actions .button{width:100%}.upload-actions #uploadNow{min-width:0}
+}
+
 </style>
   <link rel="stylesheet" href="./payments.css?v=premium-account-glyph-gold-20261105-1">
 </head>
@@ -1071,27 +1141,35 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
     </footer>
   </div>
 
-  <dialog id="adminDialog" class="modal">
-    <form method="dialog" class="modal-head"><div><span class="eyebrow">CONTENT MANAGER</span><h2>Upload question bank</h2></div><button class="icon-btn" aria-label="Close">×</button></form>
-    <div class="modal-body">
-      <div class="notice"><strong>Firebase question-bank publishing</strong><p>Published JSON questions are saved to Firestore and can appear for other signed-in students. Each file is checked first; it only appears after every question uploads successfully.</p></div>
-      <div class="form-grid">
-        <label>Programme<select id="uploadProgram"><option value="MBBS">MBBS</option><option value="BDS">BDS</option><option value="BSC_NURSING">B.Sc. Nursing</option><option value="BMLT">BMLT / B.Sc. Laboratory Medicine</option><option value="BPT">BPT</option></select></label>
-        <label>Year<select id="uploadYear"><option value="1">Year 1</option><option value="2">Year 2</option><option value="3">Year 3</option><option value="4">Year 4</option><option value="5">Year 5</option></select></label>
-        <label class="full">Subject<select id="uploadSubject"></select></label>
-        <label class="full">Topic<input id="uploadTopic" placeholder="e.g. Cardiovascular Physiology" required></label>
+  <dialog id="adminDialog" class="modal admin-modal">
+    <form method="dialog" class="modal-head"><div><span class="eyebrow">CONTENT MANAGER</span><h2>Admin panel</h2><p class="admin-modal-subtitle">Upload, route and organize your question banks.</p></div><button class="icon-btn" aria-label="Close">×</button></form>
+    <div class="modal-body admin-modal-body">
+      <div id="adminTabButtons" class="admin-tabs" role="tablist" aria-label="Admin sections">
+        <button type="button" class="admin-tab active" data-admin-tab="upload" role="tab" aria-selected="true">↑ Upload files</button>
+        <button type="button" class="admin-tab" data-admin-tab="manager" role="tab" aria-selected="false">▤ Question bank manager</button>
       </div>
-      <label class="dropzone" for="jsonFile"><span class="upload-icon">↑</span><strong>Choose a JSON file</strong><span>Use a question array or an object containing a questions array.</span><input id="jsonFile" type="file" accept=".json,application/json"></label>
-      <div class="file-picked hidden" id="filePicked"></div>
-      <div class="modal-actions"><button class="button button-outline" id="downloadTemplate" type="button">Download sample JSON</button><button class="button button-primary" id="uploadNow" type="button">Import questions</button></div>
-      <p class="form-message" id="uploadMessage" role="status"></p><p class="json-format-hint">Required per question: <code>question</code>, <code>options</code> (array), and <code>correct_option</code> (zero-based integer). <code>explanation</code> and <code>difficulty</code> are optional.</p>
-      <div class="uploaded-manager">
-        <div class="uploaded-manager-head"><div><strong>Question bank manager</strong><small>Open topics, publish or unpublish banks, and permanently delete a bank with its questions.</small></div><button class="button button-outline" id="refreshUploads" type="button">Refresh</button></div>
-        <div id="uploadedFilesList" class="uploaded-files-list"><div class="empty-state">No JSON files imported yet.</div></div>
-      </div>
+      <section id="adminUploadPanel" class="admin-panel" role="tabpanel">
+        <div class="notice"><strong>Multi-file JSON publishing</strong><p>Choose several files together. Each file gets its own course, year, subject and topic destination. JSON metadata is used where available; review every route before publishing. A file becomes available to students only after its complete upload is verified.</p></div>
+        <h3 class="admin-section-title">Default destination for JSON files without metadata</h3>
+        <div class="form-grid admin-default-route">
+          <label>Course / programme<select id="uploadProgram"></select></label>
+          <label>Year<select id="uploadYear"></select></label>
+          <label class="full">Subject<select id="uploadSubject"></select></label>
+        </div>
+        <label class="dropzone admin-dropzone" for="jsonFile"><span class="upload-icon">↑</span><strong>Select multiple JSON files</strong><span>Choose several topic files at once. Each JSON file should contain one topic.</span><input id="jsonFile" type="file" accept=".json,application/json" multiple></label>
+        <div class="upload-queue-heading"><div><strong>Upload queue</strong><small id="uploadQueueSummary">No files selected</small></div><button class="button button-outline" id="clearUploadQueue" type="button" disabled>Clear queue</button></div>
+        <div id="uploadQueueList" class="upload-queue-list"><div class="empty-state">Choose one or more JSON files to build your upload queue.</div></div>
+        <div class="modal-actions upload-actions"><button class="button button-outline" id="downloadTemplate" type="button">Download sample JSON</button><button class="button button-primary" id="uploadNow" type="button" disabled>No files ready</button></div>
+        <p class="form-message" id="uploadMessage" role="status"></p>
+        <p class="json-format-hint">Required per question: <code>question</code>, <code>options</code> (array), and <code>correct_option</code> (zero-based integer). <code>explanation</code> and <code>difficulty</code> are optional. One JSON file maps to one topic; split files that contain multiple topic labels.</p>
+      </section>
+      <section id="adminManagerPanel" class="admin-panel hidden" role="tabpanel">
+        <div class="uploaded-manager-head"><div><strong>Question bank manager</strong><small>Browse by course → year → subject → topic → files. Manage each published or unpublished JSON bank inside its topic.</small></div><button class="button button-outline" id="refreshUploads" type="button">Refresh</button></div>
+        <label class="manager-search"><span>⌕</span><input id="managerSearch" type="search" placeholder="Search course, subject, topic or filename…"></label>
+        <div id="uploadedFilesList" class="uploaded-files-list"><div class="empty-state">Loading question banks…</div></div>
+      </section>
     </div>
   </dialog>
-
 
   <dialog id="examSetupDialog" class="modal small-modal">
     <form method="dialog" class="modal-head">

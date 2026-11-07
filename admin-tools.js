@@ -1,131 +1,312 @@
 export function createAdminModule(ctx) {
-function openAdmin(){refreshUploadSubjects();renderUploadedFiles();ctx.$("#adminDialog").showModal()}
-
-function refreshUploadSubjects(){const p=ctx.$("#uploadProgram").value,yearSelect=ctx.$("#uploadYear"),yearMap=ctx.curriculum[p]||{},availableYears=Object.keys(yearMap).sort((a,b)=>Number(a)-Number(b)),previousYear=yearSelect.value;yearSelect.replaceChildren();availableYears.forEach(y=>{const option=document.createElement("option");option.value=y;option.textContent="Year "+y;yearSelect.append(option)});yearSelect.value=availableYears.includes(previousYear)?previousYear:(availableYears[0]||"");const y=yearSelect.value,select=ctx.$("#uploadSubject");select.replaceChildren();Object.keys(yearMap[y]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;select.append(o)});if(ctx.path.program===p&&String(ctx.path.year)===y&&ctx.path.subject&&[...select.options].some(o=>o.value===ctx.path.subject))select.value=ctx.path.subject;ctx.$("#uploadTopic").value=ctx.path.program===p&&String(ctx.path.year)===y&&ctx.path.subject?ctx.path.topic||"":""}
-
-async function parseImport(raw){let data;if(raw.length>262144&&typeof Worker!=="undefined"){data=await new Promise((resolve,reject)=>{const worker=new Worker("./json-import-worker.js",{type:"module"});const timer=setTimeout(()=>{worker.terminate();reject(new Error("Question file parsing timed out. Try a smaller file."))},20000);worker.onmessage=event=>{clearTimeout(timer);worker.terminate();event.data?.error?reject(new Error(event.data.error)):resolve(event.data.data)};worker.onerror=event=>{clearTimeout(timer);worker.terminate();reject(new Error(event.message||"Could not parse question file."))};worker.postMessage(raw)})}else data=JSON.parse(raw);let meta={};let qs;if(Array.isArray(data))qs=data;else if(data&&typeof data==="object"){meta={program:data.program,year:data.year,subject:data.subject,topic:data.topic};qs=data.questions||data.mcqs||data.items}if(!Array.isArray(qs))throw new Error("JSON must be an array or an object containing a questions array.");return {meta,qs}}
-
-async function previewSelectedFile(){
- const file=ctx.$("#jsonFile").files[0],host=ctx.$("#filePicked");
- if(!file){host.textContent="";host.classList.add("hidden");return;}
- host.classList.remove("hidden");host.textContent="Reading JSON preview…";
- try{
-  const {meta,qs}=await parseImport(await file.text());
-  const program=String(meta.program||ctx.$("#uploadProgram").value).toUpperCase();
-  const year=String(meta.year||ctx.$("#uploadYear").value).replace(/\D/g,"");
-  const subject=String(meta.subject||ctx.$("#uploadSubject").value);
-  const topic=String(meta.topic||ctx.$("#uploadTopic").value||file.name.replace(/\.json$/i,"")).trim();
-  const warnings=[];
-  const filenameProgram=file.name.match(/(^|[^A-Z])(MBBS|BDS|BSC[_-]?NURSING|BMLT|BPT)(?=[^A-Z]|$)/i);
-  if(filenameProgram){const detectedProgram=filenameProgram[2].toUpperCase().replace(/-/g,"_").replace(/^BSCNURSING$/,"BSC_NURSING");if(detectedProgram!==program)warnings.push(`filename says ${detectedProgram}, JSON metadata says ${program}`);}
-  let filenameTopic=ctx.slug(file.name.replace(/\.json$/i,""));
-  filenameTopic=filenameTopic.replace(/^(mbbs|bds)-year-?\d+-/,"");
-  filenameTopic=filenameTopic.replace(new RegExp("^"+ctx.slug(subject)+"-"),"");
-  filenameTopic=filenameTopic.replace(/-\d+-mcqs.*$/,"");
-  if(filenameTopic&&filenameTopic.includes("-")&&ctx.slug(topic)!==filenameTopic&&!filenameTopic.includes(ctx.slug(topic)))warnings.push(`filename topic suggests "${filenameTopic.replace(/-/g," ")}" but JSON metadata says "${topic}"`);
-  const filenameCount=file.name.match(/(?:^|[_\s-])(\d+)[_\s-]*MCQs\b/i);
-  if(filenameCount&&Number(filenameCount[1])!==qs.length)warnings.push(`filename suggests ${filenameCount[1]} MCQs but JSON contains ${qs.length}`);
-  host.textContent=`Detected: ${program} · Year ${year} · ${subject} · ${topic} · ${qs.length} question${qs.length===1?"":"s"}. JSON metadata determines the destination.${warnings.length?" WARNING: "+warnings.join("; ")+".":""}`;
- }catch(error){host.textContent="JSON preview failed: "+(error.message||"Invalid JSON.");}
+const importQueue=[];
+let adminEventsBound=false;
+let isUploading=false;
+const MAX_FILES=30,MAX_FILE_BYTES=20*1024*1024,MAX_TOTAL_BYTES=100*1024*1024;
+function programLabel(p){return ({MBBS:"MBBS",BDS:"BDS",BSC_NURSING:"B.Sc. Nursing",BMLT:"BMLT / B.Sc. Laboratory Medicine",BPT:"BPT"})[p]||p;}
+function normalizeProgram(v){const p=String(v||"").trim().toUpperCase().replace(/[.\s-]+/g,"_");return p==="BSCNURSING"?"BSC_NURSING":p;}
+function setAdminTab(tab){
+ const upload=tab==="upload";ctx.$("#adminUploadPanel").classList.toggle("hidden",!upload);ctx.$("#adminManagerPanel").classList.toggle("hidden",upload);
+ ctx.$$("#adminTabButtons [data-admin-tab]").forEach(b=>{const active=b.dataset.adminTab===tab;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});
+ if(!upload)renderUploadedFiles();
 }
-
-async function importFile(){
- const file=ctx.$("#jsonFile").files[0],button=ctx.$("#uploadNow");
- if(!file){ctx.$("#uploadMessage").textContent="Choose a JSON file first.";return;}
- button.disabled=true;button.textContent="Publishing to Firebase…";ctx.$("#uploadMessage").textContent="Validating JSON before upload…";
- try{
-  const {meta,qs}=await parseImport(await file.text());
-  const program=String(meta.program||ctx.$("#uploadProgram").value).toUpperCase();
-  const year=String(meta.year||ctx.$("#uploadYear").value).replace(/\D/g,"");
-  const subject=String(meta.subject||ctx.$("#uploadSubject").value);
-  const topic=String(meta.topic||ctx.$("#uploadTopic").value||file.name.replace(/\.json$/i,"")).trim();
-  if(!ctx.curriculum[program])throw new Error("Select a valid DrMCQ programme.");
-  if(!ctx.curriculum[program][year])throw new Error(`Year ${year} is not available for ${program}.`);
-  if(!ctx.curriculum[program][year][subject])throw new Error(`Subject "${subject}" is not in the ${program} Year ${year} ctx.curriculum.`);
-  if(!topic)throw new Error("Enter a topic name.");
-  if(!Array.isArray(qs)||!qs.length)throw new Error("The JSON file must contain at least one question.");
-  const clean=qs.map((q,i)=>{
-   if(!q||typeof q!=="object"||Array.isArray(q))throw new Error(`Question ${i+1} must be a JSON object.`);
-   const nq=ctx.normalizeQuestion(q,{topic});
-   if(!nq.question.trim())throw new Error(`Question ${i+1}: missing "question" text.`);
-   if(nq.options.length<2||nq.options.some(x=>!String(x).trim()))throw new Error(`Question ${i+1}: "options" must contain at least two non-empty choices.`);
-   if(!Number.isInteger(nq.correct_option)||nq.correct_option<0||nq.correct_option>=nq.options.length)throw new Error(`Question ${i+1}: "correct_option" must be a zero-based option index within the options array.`);
-   if(new Set(nq.options).size!==nq.options.length)throw new Error(`Question ${i+1}: duplicate answer options found.`);
-   return {...nq,topic};
-  });
-  const api=window.drmcqFirestore;
-  if(!api?.publishQuestionBank)throw new Error("Firebase question-bank publishing has not initialized yet. Refresh after Cloudflare finishes deploying.");
-  const published=await api.publishQuestionBank({program,year:Number(year),subject,topic,filename:file.name,questions:clean});
-  ctx.uploadedFiles=ctx.uploadedFiles.filter(f=>f.bankId!==published.id);
-  ctx.uploadedFiles.push({id:`cloud-${published.id}`,bankId:published.id,cloud:true,filename:file.name,program,year,subject,topic,questionCount:clean.length,uploadedAt:new Date().toISOString()});
-  // Keep only metadata in local storage; the actual MCQs are stored in Firestore.
-  ctx.saveUploadedFiles();
-  if(!ctx.curriculum[program][year][subject].some(t=>t.toLowerCase()===topic.toLowerCase()))ctx.curriculum[program][year][subject].push(topic);
-  await ctx.refreshCloudBanks({rerender:false});
-  const publishedBank=ctx.cloudBanks.find(b=>b.id===published.id)||published;
-  await ctx.loadCloudBank(publishedBank);
-  ctx.$("#uploadMessage").textContent=`Published ${clean.length} question${clean.length===1?"":"s"} to Firebase: ${program} → Year ${year} → ${subject} → ${topic}. Available across devices.`;
-  ctx.$("#filePicked").textContent=`✓ ${file.name} · ${clean.length} questions published to Firebase`;
-  ctx.$("#filePicked").classList.remove("hidden");ctx.$("#jsonFile").value="";
-  renderUploadedFiles();ctx.updateStats();
-  if(ctx.path.program===program&&String(ctx.path.year)===year&&ctx.path.subject===subject)ctx.renderTopics(program,year,subject);
-  ctx.showToast(`${clean.length} questions published`);
- }catch(error){
-  ctx.$("#uploadMessage").textContent=error.message||"Could not publish this JSON file.";
-  console.error("DrMCQ JSON publish failed:",{message:error.message||String(error),code:error.code||null});
- }finally{button.disabled=false;button.textContent="Import questions";}
-}
-
-function renderUploadedFiles(){
- const host=ctx.$("#uploadedFilesList");if(!host)return;host.replaceChildren();
- const localRecords=ctx.uploadedFiles.filter(f=>!f.cloud&&!f.bankId);
- const sourceBanks=document.documentElement.dataset.drmcqAdmin==="true"?ctx.adminBanks:ctx.cloudBanks;
- const remoteRecords=sourceBanks.map(b=>({id:b.id,bankId:b.id,cloud:true,published:b.published!==false,filename:b.filename||"Question bank",program:b.program,year:b.year,subject:b.subject,topic:b.topic,questionCount:Number(b.questionCount)||0}));
- const records=[...localRecords,...remoteRecords];
- if(!records.length){host.innerHTML='<div class="empty-state">No question banks published yet. Import a JSON file to add one.</div>';return;}
- records.forEach(file=>{
-  const row=document.createElement("div");row.className="uploaded-file-row";
-  const count=Number(file.questionCount??(file.questions||[]).length)||0;
-  const info=document.createElement("div");info.className="uploaded-file-info";
-  info.innerHTML=`<strong>${ctx.escapeHTML(file.filename)}</strong><small>${ctx.escapeHTML(file.program)} · Year ${ctx.escapeHTML(file.year)} · ${ctx.escapeHTML(file.subject)} · ${ctx.escapeHTML(file.topic)}<br>${count} questions · ${file.cloud?(file.published?"Published to Firebase":"Unpublished in Firebase"):"Saved in this browser only"}</small>`;
-  if(file.cloud){
-   if(file.published){const open=document.createElement("button");open.type="button";open.className="button button-outline";open.textContent="Open topic";open.onclick=()=>{closeAdminDialog();ctx.renderTopics(file.program,String(file.year),file.subject);};row.append(info,open)}else row.append(info);
-   const toggle=document.createElement("button");toggle.type="button";toggle.className="button button-outline";toggle.textContent=file.published?"Unpublish":"Publish";
-   toggle.onclick=async()=>{const action=file.published?"unpublish":"publish";if(!confirm(`${action==="unpublish"?"Unpublish":"Publish"} "${file.filename}"?`))return;toggle.disabled=true;try{await window.drmcqFirestore.setQuestionBankPublished(file.bankId,!file.published);await ctx.refreshCloudBanks({rerender:true});ctx.showToast(action==="unpublish"?"Question bank unpublished":"Question bank published")}catch(error){ctx.showToast(error.message||"Could not change publication status")}finally{toggle.disabled=false}};
-   const remove=document.createElement("button");remove.type="button";remove.className="button button-outline remove-file";remove.textContent="Delete permanently";
-   remove.onclick=async()=>{if(!confirm(`Permanently delete "${file.filename}" and all ${count} Firestore questions? This cannot be undone.`))return;remove.disabled=true;try{await window.drmcqFirestore.deleteQuestionBank(file.bankId);ctx.uploadedFiles=ctx.uploadedFiles.filter(f=>f.bankId!==file.bankId);ctx.saveUploadedFiles();await ctx.refreshCloudBanks({rerender:true});renderUploadedFiles();ctx.showToast(`Deleted ${count} questions`)}catch(error){ctx.showToast(error.message||"Could not delete this question bank")}finally{remove.disabled=false}};
-   row.append(toggle,remove);
-  }else{
-   const edit=document.createElement("button");edit.type="button";edit.className="button button-outline edit-file";edit.textContent="Edit";edit.onclick=()=>renderFileEditor(file.id,row);
-   const remove=document.createElement("button");remove.type="button";remove.className="button button-outline remove-file";remove.textContent="Remove";remove.onclick=()=>{if(!confirm(`Remove "${file.filename}" and its ${count} locally saved questions?`))return;ctx.uploadedFiles=ctx.uploadedFiles.filter(f=>f.id!==file.id);ctx.saveUploadedFiles();renderUploadedFiles();ctx.updateStats();if(ctx.path.program&&ctx.path.year&&ctx.path.subject)ctx.renderTopics(ctx.path.program,String(ctx.path.year),ctx.path.subject);ctx.showToast("Local import removed");};
-   row.append(info,edit,remove);
+function bindAdminEvents(){
+ if(adminEventsBound)return;adminEventsBound=true;
+ ctx.$$("#adminTabButtons [data-admin-tab]").forEach(b=>b.addEventListener("click",()=>setAdminTab(b.dataset.adminTab)));
+ const queue=ctx.$("#uploadQueueList");
+ queue.addEventListener("change",e=>{
+  const row=e.target.closest("[data-queue-index]");if(!row)return;
+  const item=importQueue[Number(row.dataset.queueIndex)];if(!item)return;
+  const field=e.target.dataset.routeField;if(!field)return;
+  item.route[field]=e.target.value;
+  if(field==="program"){
+   const years=Object.keys(ctx.curriculum[item.route.program]||{}).sort((a,b)=>Number(a)-Number(b));
+   if(!years.includes(item.route.year))item.route.year=years[0]||"";
   }
+  if(field==="program"||field==="year"){
+   const subjects=Object.keys(ctx.curriculum[item.route.program]?.[item.route.year]||{});
+   if(!subjects.includes(item.route.subject))item.route.subject=subjects[0]||"";
+  }
+  renderUploadQueue();
+ });
+ queue.addEventListener("input",e=>{
+  if(e.target.dataset.routeField!=="topic")return;
+  const row=e.target.closest("[data-queue-index]");if(!row)return;
+  const item=importQueue[Number(row.dataset.queueIndex)];if(!item)return;
+  item.route.topic=e.target.value;const target=row.querySelector("[data-route-preview]");
+  if(target)target.textContent=routeLabel(item.route);updatePublishButton();
+ });
+ queue.addEventListener("click",e=>{
+  const b=e.target.closest("[data-queue-action]");if(!b||isUploading)return;
+  const row=b.closest("[data-queue-index]");if(!row)return;
+  if(b.dataset.queueAction==="remove"){importQueue.splice(Number(row.dataset.queueIndex),1);renderUploadQueue();}
+ });
+ ctx.$("#clearUploadQueue").addEventListener("click",()=>{
+  if(isUploading)return;
+  for(let i=importQueue.length-1;i>=0;i--)if(importQueue[i].status==="published")importQueue.splice(i,1);
+  renderUploadQueue();
+ });
+ ctx.$("#managerSearch").addEventListener("input",renderUploadedFiles);
+}
+function openAdmin(){bindAdminEvents();refreshUploadSubjects();renderUploadQueue();setAdminTab("upload");ctx.$("#adminDialog").showModal();}
+function refreshUploadSubjects(){
+ const ps=ctx.$("#uploadProgram"),ys=ctx.$("#uploadYear"),ss=ctx.$("#uploadSubject");
+ const prevP=ps.value,programs=Object.keys(ctx.curriculum);ps.replaceChildren();
+ programs.forEach(p=>{const o=document.createElement("option");o.value=p;o.textContent=programLabel(p);ps.append(o);});
+ ps.value=programs.includes(prevP)?prevP:(programs[0]||"");
+ const yearMap=ctx.curriculum[ps.value]||{},prevY=ys.value,years=Object.keys(yearMap).sort((a,b)=>Number(a)-Number(b));ys.replaceChildren();
+ years.forEach(y=>{const o=document.createElement("option");o.value=y;o.textContent="Year "+y;ys.append(o);});
+ ys.value=years.includes(prevY)?prevY:(years[0]||"");
+ const prevS=ss.value;ss.replaceChildren();
+ Object.keys(yearMap[ys.value]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;ss.append(o);});
+ ss.value=[...ss.options].some(o=>o.value===prevS)?prevS:(ss.options[0]?.value||"");
+}
+async function parseImport(raw){
+ let data;
+ if(raw.length>262144&&typeof Worker!=="undefined"){
+  data=await new Promise((resolve,reject)=>{
+   const worker=new Worker("./json-import-worker.js",{type:"module"});
+   const timer=setTimeout(()=>{worker.terminate();reject(new Error("Question file parsing timed out. Try a smaller file."))},30000);
+   worker.onmessage=e=>{clearTimeout(timer);worker.terminate();e.data?.error?reject(new Error(e.data.error)):resolve(e.data.data);};
+   worker.onerror=e=>{clearTimeout(timer);worker.terminate();reject(new Error(e.message||"Could not parse question file."));};
+   worker.postMessage(raw);
+  });
+ }else data=JSON.parse(raw);
+ let meta={},questions;
+ if(Array.isArray(data))questions=data;
+ else if(data&&typeof data==="object"){meta={program:data.program,year:data.year,subject:data.subject,topic:data.topic};questions=data.questions||data.mcqs||data.items;}
+ if(!Array.isArray(questions))throw new Error("JSON must be an array or an object containing a questions array.");
+ return {meta,questions};
+}
+function suggestTopic(file,subject){
+ let name=file.name.replace(/\.json$/i,"").replace(/[_-]+/g," ").trim();
+ name=name.replace(/\b(MBBS|BDS|BMLT|BPT|BSC NURSING|BSCNURSING)\b/ig," ");
+ name=name.replace(/\b(?:YEAR\s*)?Y?\s*[1-9]\b/ig," ");
+ if(subject){const escaped=subject.replace(/[.*+?^$()|[\]\\]/g,"\\$&");name=name.replace(new RegExp(escaped,"ig")," ");}
+ name=name.replace(/\s+/g," ").replace(/^[\s_-]+|[\s_-]+$/g,"").trim();
+ return name||file.name.replace(/\.json$/i,"");
+}
+function defaultRoute(){return {program:ctx.$("#uploadProgram").value,year:ctx.$("#uploadYear").value,subject:ctx.$("#uploadSubject").value,topic:""};}
+async function previewSelectedFile(){
+ const files=[...(ctx.$("#jsonFile").files||[])];if(!files.length)return;
+ const currentBytes=importQueue.reduce((n,x)=>n+x.file.size,0);
+ if(importQueue.length+files.length>MAX_FILES){ctx.$("#uploadMessage").textContent="A queue can contain up to "+MAX_FILES+" files. Publish or clear the current queue first.";ctx.$("#jsonFile").value="";return;}
+ if(currentBytes+files.reduce((n,f)=>n+f.size,0)>MAX_TOTAL_BYTES){ctx.$("#uploadMessage").textContent="The combined queue size cannot exceed 100 MB. Add fewer files at a time.";ctx.$("#jsonFile").value="";return;}
+ const oversized=files.filter(f=>f.size>MAX_FILE_BYTES);
+ if(oversized.length){ctx.$("#uploadMessage").textContent=oversized.map(f=>f.name).join(", ")+": each JSON file must be 20 MB or smaller.";ctx.$("#jsonFile").value="";return;}
+ ctx.$("#uploadMessage").textContent="Reading and validating "+files.length+" file"+(files.length===1?"":"s")+"…";
+ const fallback=defaultRoute(),parsed=[];let cursor=0;
+ async function worker(){
+  while(cursor<files.length){
+   const index=cursor++,file=files[index],item={file,route:{...fallback},questions:null,status:"reading",message:"Reading JSON…",warnings:[]};
+   try{
+    const result=await parseImport(await file.text()),meta=result.meta,questions=result.questions;item.questions=questions;
+    const rawProgram=meta.program?normalizeProgram(meta.program):fallback.program;
+    const rawYear=meta.year!==undefined&&meta.year!==null?String(meta.year).replace(/\D/g,""):fallback.year;
+    const rawSubject=String(meta.subject||fallback.subject);
+    if(meta.program&&!ctx.curriculum[rawProgram])item.warnings.push("Unknown programme in JSON metadata; choose the correct destination.");
+    item.route.program=ctx.curriculum[rawProgram]?rawProgram:fallback.program;
+    const years=Object.keys(ctx.curriculum[item.route.program]||{}).sort((a,b)=>Number(a)-Number(b));
+    item.route.year=years.includes(rawYear)?rawYear:(years.includes(fallback.year)?fallback.year:(years[0]||""));
+    if(meta.year!==undefined&&!years.includes(rawYear))item.warnings.push("Year in JSON is not available for this programme.");
+    const subjects=Object.keys(ctx.curriculum[item.route.program]?.[item.route.year]||{});
+    item.route.subject=subjects.includes(rawSubject)?rawSubject:(subjects.includes(fallback.subject)?fallback.subject:(subjects[0]||""));
+    if(meta.subject&&!subjects.includes(rawSubject))item.warnings.push("Subject in JSON is not available for this course and year.");
+    item.route.topic=String(meta.topic||suggestTopic(file,item.route.subject)).trim();
+    const match=file.name.match(/(^|[^A-Z])(MBBS|BDS|BSC[_-]?NURSING|BMLT|BPT)(?=[^A-Z]|$)/i);
+    if(match&&normalizeProgram(match[2])!==item.route.program)item.warnings.push("Filename suggests "+normalizeProgram(match[2])+"; check the destination.");
+    const count=file.name.match(/(?:^|[_\s-])(\d+)[_\s-]*MCQs\b/i);
+    if(count&&Number(count[1])!==questions.length)item.warnings.push("Filename suggests "+count[1]+" questions but JSON contains "+questions.length+".");
+    item.status="ready";item.message=questions.length+" questions parsed.";
+   }catch(error){item.status="invalid";item.message=error.message||"Could not parse this JSON file.";}
+   parsed[index]=item;
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(3,files.length)},worker));
+ importQueue.push(...parsed);ctx.$("#jsonFile").value="";
+ ctx.$("#uploadMessage").textContent=parsed.length+" file"+(parsed.length===1?"":"s")+" added. Review every destination before publishing.";
+ renderUploadQueue();
+}
+function routeLabel(r){return [programLabel(r.program),"Year "+r.year,r.subject,r.topic||"Topic not assigned"].join(" → ");}
+function createSelect(field,options,selected){
+ const select=document.createElement("select");select.dataset.routeField=field;
+ options.forEach(([value,label])=>{const o=document.createElement("option");o.value=value;o.textContent=label;select.append(o);});
+ if(options.some(([value])=>value===String(selected)))select.value=String(selected);
+ return select;
+}
+function renderUploadQueue(){
+ const host=ctx.$("#uploadQueueList");host.replaceChildren();
+ if(!importQueue.length)host.innerHTML='<div class="empty-state">Choose one or more JSON files to build your upload queue.</div>';
+ else importQueue.forEach((item,index)=>{
+  const row=document.createElement("article");row.className="import-queue-card";row.dataset.queueIndex=String(index);
+  const head=document.createElement("div");head.className="import-queue-card-head";
+  const info=document.createElement("div");info.className="import-file-info";
+  const name=document.createElement("strong");name.textContent=item.file.name;
+  const size=document.createElement("small");size.textContent=(item.file.size/1024/1024).toFixed(2)+" MB";info.append(name,size);
+  const status=document.createElement("span");status.className="import-status status-"+item.status;
+  status.textContent=({reading:"Reading",ready:"Ready",uploading:"Uploading",published:"Published",invalid:"Invalid",failed:"Failed"})[item.status]||item.status;
+  head.append(info,status);row.append(head);
+  if(item.questions){
+   const grid=document.createElement("div");grid.className="import-route-grid";
+   const programs=Object.keys(ctx.curriculum).map(p=>[p,programLabel(p)]);
+   const years=Object.keys(ctx.curriculum[item.route.program]||{}).sort((a,b)=>Number(a)-Number(b)).map(y=>[y,"Year "+y]);
+   const subjects=Object.keys(ctx.curriculum[item.route.program]?.[item.route.year]||{}).map(s=>[s,s]);
+   [["Programme","program",programs],["Year","year",years],["Subject","subject",subjects]].forEach(([label,field,options])=>{
+    const wrap=document.createElement("label");wrap.textContent=label;wrap.append(createSelect(field,options,item.route[field]));grid.append(wrap);
+   });
+   const topicWrap=document.createElement("label");topicWrap.className="topic-route-field";topicWrap.textContent="Topic";
+   const topic=document.createElement("input");topic.type="text";topic.required=true;topic.maxLength=160;topic.value=item.route.topic;topic.dataset.routeField="topic";topic.placeholder="Enter the topic for this file";
+   topicWrap.append(topic);grid.append(topicWrap);row.append(grid);
+   const preview=document.createElement("small");preview.className="import-route-preview";preview.dataset.routePreview="true";preview.textContent=routeLabel(item.route);row.append(preview);
+  }
+  const message=document.createElement("p");message.className="import-file-message";message.textContent=[item.message,...item.warnings].filter(Boolean).join(" · ");row.append(message);
+  if(!isUploading&&item.status!=="published"){const remove=document.createElement("button");remove.type="button";remove.className="button button-outline import-remove";remove.dataset.queueAction="remove";remove.textContent="Remove from queue";row.append(remove);}
   host.append(row);
  });
+ updatePublishButton();
 }
-
-function closeAdminDialog(){const d=ctx.$("#adminDialog");if(d?.open)d.close();}
-
-function renderFileEditor(fileId,row){
- const f=ctx.uploadedFiles.find(x=>x.id===fileId);if(!f)return;
+function updatePublishButton(){
+ const ready=importQueue.filter(x=>x.status==="ready").length;
+ const published=importQueue.filter(x=>x.status==="published").length;
+ const failed=importQueue.filter(x=>x.status==="failed"||x.status==="invalid").length;
+ const button=ctx.$("#uploadNow");button.disabled=isUploading||ready===0;
+ button.textContent=isUploading?"Publishing files…":ready?"Publish "+ready+" ready file"+(ready===1?"":"s"):"No files ready";
+ ctx.$("#uploadQueueSummary").textContent=importQueue.length?ready+" ready · "+published+" published · "+failed+" need attention":"No files selected";
+ ctx.$("#clearUploadQueue").disabled=isUploading||(!published&&!failed&&!ready);
+}
+function cleanQuestions(item){
+ if(!Array.isArray(item.questions)||!item.questions.length)throw new Error("The JSON file must contain at least one question.");
+ if(item.questions.length>100000)throw new Error("This file contains more than 100,000 questions.");
+ const topics=new Set(item.questions.map(q=>String(q?.topic||"").trim()).filter(Boolean));
+ if(topics.size>1)throw new Error("This file contains multiple topic labels. Split it into one JSON file per topic.");
+ return item.questions.map((q,index)=>{
+  if(!q||typeof q!=="object"||Array.isArray(q))throw new Error("Question "+(index+1)+" must be a JSON object.");
+  const normalized=ctx.normalizeQuestion(q,{topic:item.route.topic});
+  if(!normalized.question.trim())throw new Error("Question "+(index+1)+": missing question text.");
+  if(normalized.options.length<2||normalized.options.some(x=>!String(x).trim()))throw new Error("Question "+(index+1)+": options must contain at least two non-empty choices.");
+  if(!Number.isInteger(normalized.correct_option)||normalized.correct_option<0||normalized.correct_option>=normalized.options.length)throw new Error("Question "+(index+1)+": correct_option must be a zero-based option index.");
+  if(new Set(normalized.options).size!==normalized.options.length)throw new Error("Question "+(index+1)+": duplicate answer options found.");
+  return {...normalized,topic:item.route.topic};
+ });
+}
+function validateRoute(item){
+ const r=item.route;
+ if(!ctx.curriculum[r.program])throw new Error("Choose a valid programme.");
+ if(!ctx.curriculum[r.program]?.[String(r.year)])throw new Error("Choose a valid year for "+r.program+".");
+ if(!ctx.curriculum[r.program][String(r.year)][r.subject])throw new Error("Choose a subject in "+r.program+" Year "+r.year+".");
+ if(!r.topic||!r.topic.trim()||r.topic.length>160)throw new Error("Enter a topic name of 1–160 characters for "+item.file.name+".");
+}
+async function importFile(){
+ if(isUploading)return;
+ const ready=importQueue.filter(x=>x.status==="ready");
+ if(!ready.length){ctx.$("#uploadMessage").textContent="Add valid JSON files to the queue first.";return;}
+ let prepared;
+ try{prepared=ready.map(item=>{validateRoute(item);return {item,questions:cleanQuestions(item)};});}
+ catch(error){ctx.$("#uploadMessage").textContent=error.message;return;}
+ isUploading=true;updatePublishButton();ctx.$("#uploadMessage").textContent="Publishing "+prepared.length+" file"+(prepared.length===1?"":"s")+"…";
+ let cursor=0,successes=0,failures=0;
+ async function worker(){
+  while(cursor<prepared.length){
+   const entry=prepared[cursor++],item=entry.item;item.status="uploading";item.message="Publishing "+entry.questions.length+" questions…";renderUploadQueue();
+   try{
+    const api=window.drmcqFirestore;if(!api?.publishQuestionBank)throw new Error("Firebase question-bank publishing is not ready. Refresh and try again.");
+    item.publishedBank=await api.publishQuestionBank({program:item.route.program,year:Number(item.route.year),subject:item.route.subject,topic:item.route.topic.trim(),filename:item.file.name,questions:entry.questions});
+    item.status="published";item.message="Published "+entry.questions.length+" questions.";successes++;
+   }catch(error){item.status="failed";item.message=error.message||"Could not publish this file.";failures++;console.error("DrMCQ JSON batch import failed:",{file:item.file.name,message:item.message});}
+   renderUploadQueue();
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(2,prepared.length)},worker));
+ isUploading=false;
+ if(successes){
+  await ctx.refreshCloudBanks({rerender:false});ctx.updateStats();
+  if(ctx.path.program&&ctx.path.year&&ctx.path.subject)ctx.renderTopics(ctx.path.program,String(ctx.path.year),ctx.path.subject);
+  renderUploadedFiles();
+ }
+ ctx.$("#uploadMessage").textContent=successes+" file"+(successes===1?"":"s")+" published successfully"+(failures?"; "+failures+" failed. Their drafts remain unpublished and appear in Manager for cleanup.":"; all selected files completed.");
+ ctx.showToast(successes+" JSON file"+(successes===1?"":"s")+" published");renderUploadQueue();
+}
+function detailsBlock(title,meta,level,open=false){
+ const details=document.createElement("details");details.className="bank-tree-level bank-level-"+level;details.open=open;
+ const summary=document.createElement("summary"),name=document.createElement("strong"),info=document.createElement("small");
+ name.textContent=title;info.textContent=meta;summary.append(name,info);details.append(summary);return details;
+}
+function renderBankRow(file){
+ const row=document.createElement("article");row.className="uploaded-file-row manager-file-row";
+ const info=document.createElement("div");info.className="uploaded-file-info";
+ const title=document.createElement("strong");title.textContent=file.filename||"Question bank";
+ const small=document.createElement("small");small.textContent=(Number(file.questionCount)||0)+" questions · "+(file.published?"Published":"Unpublished")+(file.createdAt?" · "+new Date(file.createdAt).toLocaleDateString():"");
+ info.append(title,small);row.append(info);
+ if(file.cloud){
+  if(file.published){const open=document.createElement("button");open.type="button";open.className="button button-outline";open.textContent="Open topic";open.onclick=()=>{closeAdminDialog();ctx.renderTopics(file.program,String(file.year),file.subject);};row.append(open);}
+  const toggle=document.createElement("button");toggle.type="button";toggle.className="button button-outline";toggle.textContent=file.published?"Unpublish":"Publish";
+  toggle.onclick=async()=>{if(!confirm((file.published?"Unpublish ":"Publish ")+JSON.stringify(file.filename||"Question bank")+"?"))return;toggle.disabled=true;try{await window.drmcqFirestore.setQuestionBankPublished(file.bankId,!file.published);await ctx.refreshCloudBanks({rerender:false});renderUploadedFiles();ctx.showToast(file.published?"Question bank unpublished":"Question bank published");}catch(error){ctx.showToast(error.message||"Could not change publication status");}finally{toggle.disabled=false;}};
+  row.append(toggle);
+  const remove=document.createElement("button");remove.type="button";remove.className="button button-outline remove-file";remove.textContent="Delete";remove.title="Delete this JSON file and all its questions";
+  remove.onclick=async()=>{if(!confirm("Permanently delete "+JSON.stringify(file.filename)+" and all "+(Number(file.questionCount)||0)+" questions? This cannot be undone."))return;remove.disabled=true;try{await window.drmcqFirestore.deleteQuestionBank(file.bankId);ctx.uploadedFiles=ctx.uploadedFiles.filter(x=>x.bankId!==file.bankId);ctx.saveUploadedFiles();await ctx.refreshCloudBanks({rerender:false});renderUploadedFiles();ctx.showToast("Question bank deleted");}catch(error){ctx.showToast(error.message||"Could not delete this question bank");}finally{remove.disabled=false;}};
+  row.append(remove);
+ }else{
+  const edit=document.createElement("button");edit.type="button";edit.className="button button-outline edit-file";edit.textContent="Edit route";edit.onclick=()=>renderFileEditor(file.id,row);row.append(edit);
+  const remove=document.createElement("button");remove.type="button";remove.className="button button-outline remove-file";remove.textContent="Remove";remove.onclick=()=>{if(!confirm("Remove this browser-only file?"))return;ctx.uploadedFiles=ctx.uploadedFiles.filter(x=>x.id!==file.id);ctx.saveUploadedFiles();renderUploadedFiles();ctx.updateStats();ctx.showToast("Local import removed");};row.append(remove);
+ }
+ return row;
+}
+function renderUploadedFiles(){
+ const host=ctx.$("#uploadedFilesList");if(!host)return;host.replaceChildren();
+ const local=ctx.uploadedFiles.filter(x=>!x.cloud&&!x.bankId);
+ const source=document.documentElement.dataset.drmcqAdmin==="true"?ctx.adminBanks:ctx.cloudBanks;
+ const remote=source.map(b=>({id:b.id,bankId:b.id,cloud:true,published:b.published!==false,filename:b.filename||"Question bank",program:b.program,year:String(b.year),subject:b.subject,topic:b.topic,questionCount:Number(b.questionCount)||0,createdAt:b.createdAt}));
+ const records=[...local,...remote].filter(x=>x.program&&x.year&&x.subject&&x.topic);
+ const query=String(ctx.$("#managerSearch")?.value||"").trim().toLowerCase();
+ const filtered=records.filter(x=>!query||[x.program,x.year,x.subject,x.topic,x.filename].some(v=>String(v||"").toLowerCase().includes(query)));
+ if(!filtered.length){host.innerHTML='<div class="empty-state">'+(query?"No files match this search.":"No question banks found. Publish JSON files from the Upload section.")+"</div>";return;}
+ const tree=new Map();
+ filtered.forEach(file=>{
+  if(!tree.has(file.program))tree.set(file.program,new Map());const years=tree.get(file.program);
+  if(!years.has(String(file.year)))years.set(String(file.year),new Map());const subjects=years.get(String(file.year));
+  if(!subjects.has(file.subject))subjects.set(file.subject,new Map());const topics=subjects.get(file.subject);
+  if(!topics.has(file.topic))topics.set(file.topic,[]);topics.get(file.topic).push(file);
+ });
+ const compare=(a,b)=>String(a).localeCompare(String(b));
+ for(const [program,years] of [...tree.entries()].sort((a,b)=>compare(a[0],b[0]))){
+  const pFiles=[...years.values()].flatMap(subjects=>[...subjects.values()].flatMap(topics=>[...topics.values()].flat()));
+  const pNode=detailsBlock(programLabel(program),pFiles.length+" files · "+pFiles.reduce((n,x)=>n+(Number(x.questionCount)||0),0)+" questions","program",Boolean(query));
+  for(const [year,subjects] of [...years.entries()].sort((a,b)=>Number(a[0])-Number(b[0]))){
+   const yFiles=[...subjects.values()].flatMap(topics=>[...topics.values()].flat());
+   const yNode=detailsBlock("Year "+year,yFiles.length+" files · "+yFiles.reduce((n,x)=>n+(Number(x.questionCount)||0),0)+" questions","year",Boolean(query));
+   for(const [subject,topics] of [...subjects.entries()].sort((a,b)=>compare(a[0],b[0]))){
+    const sFiles=[...topics.values()].flat(),sNode=detailsBlock(subject,sFiles.length+" files · "+sFiles.reduce((n,x)=>n+(Number(x.questionCount)||0),0)+" questions","subject",Boolean(query));
+    for(const [topic,files] of [...topics.entries()].sort((a,b)=>compare(a[0],b[0]))){
+     const tNode=detailsBlock(topic,files.length+" file"+(files.length===1?"":"s")+" · "+files.reduce((n,x)=>n+(Number(x.questionCount)||0),0)+" questions","topic",Boolean(query));
+     files.sort((a,b)=>compare(a.filename,b.filename)).forEach(file=>tNode.append(renderBankRow(file)));
+     sNode.append(tNode);
+    }
+    yNode.append(sNode);
+   }
+   pNode.append(yNode);
+  }
+  host.append(pNode);
+ }
+}
+function closeAdminDialog(){const dialog=ctx.$("#adminDialog");if(dialog?.open)dialog.close();}
+function renderFileEditor(id,row){
+ const file=ctx.uploadedFiles.find(x=>x.id===id);if(!file)return;
  const form=document.createElement("div");form.className="manage-edit-form";
- const pOpts=Object.keys(ctx.curriculum).map(p=>`<option ${p===f.program?"selected":""}>${ctx.escapeHTML(p)}</option>`).join("");
- form.innerHTML=`<label>Programme<select class="edit-program">${pOpts}</select></label><label>Year<select class="edit-year">${[1,2,3,4,5].map(y=>`<option value="${y}" ${String(y)===String(f.year)?"selected":""}>Year ${y}</option>`).join("")}</select></label><label class="full">Subject<select class="edit-subject"></select></label><label class="full">Topic<input class="edit-topic" value="${ctx.escapeAttr(f.topic)}" required></label><div class="manage-edit-actions"><button class="button button-outline cancel-edit" type="button">Cancel</button><button class="button button-primary save-edit" type="button">Save changes</button></div>`;
- row.after(form);const pp=form.querySelector(".edit-program"),yy=form.querySelector(".edit-year"),ss=form.querySelector(".edit-subject");
- function subjects(){ss.replaceChildren();Object.keys(ctx.curriculum[pp.value]?.[yy.value]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;ss.append(o)});if([...ss.options].some(o=>o.value===f.subject))ss.value=f.subject}
- pp.onchange=subjects;yy.onchange=subjects;subjects();
+ const programs=Object.keys(ctx.curriculum);
+ const programOptions=programs.map(p=>'<option value="'+ctx.escapeAttr(p)+'" '+(p===file.program?"selected":"")+'>'+ctx.escapeHTML(programLabel(p))+"</option>").join("");
+ const years=Object.keys(ctx.curriculum[file.program]||{});
+ form.innerHTML='<label>Programme<select class="edit-program">'+programOptions+'</select></label><label>Year<select class="edit-year">'+years.map(y=>'<option value="'+ctx.escapeAttr(y)+'" '+(String(y)===String(file.year)?"selected":"")+'>Year '+ctx.escapeHTML(y)+"</option>").join("")+'</select></label><label class="full">Subject<select class="edit-subject"></select></label><label class="full">Topic<input class="edit-topic" value="'+ctx.escapeAttr(file.topic)+'" required></label><div class="manage-edit-actions"><button class="button button-outline cancel-edit" type="button">Cancel</button><button class="button button-primary save-edit" type="button">Save changes</button></div>';
+ row.after(form);const p=form.querySelector(".edit-program"),y=form.querySelector(".edit-year"),s=form.querySelector(".edit-subject");
+ function fill(){s.replaceChildren();Object.keys(ctx.curriculum[p.value]?.[y.value]||{}).forEach(name=>{const o=document.createElement("option");o.value=name;o.textContent=name;s.append(o);});if([...s.options].some(o=>o.value===file.subject))s.value=file.subject;}
+ p.onchange=()=>{y.replaceChildren();Object.keys(ctx.curriculum[p.value]||{}).forEach(value=>{const o=document.createElement("option");o.value=value;o.textContent="Year "+value;y.append(o);});fill();};y.onchange=fill;fill();
  form.querySelector(".cancel-edit").onclick=()=>form.remove();
- form.querySelector(".save-edit").onclick=()=>{
-  const program=pp.value,year=String(yy.value),subject=ss.value,topic=form.querySelector(".edit-topic").value.trim();
-  if(!subject||!topic){ctx.showToast("Choose a subject and enter a topic");return}
-  if(!ctx.curriculum[program][year][subject].some(t=>t.toLowerCase()===topic.toLowerCase()))ctx.curriculum[program][year][subject].push(topic);
-  f.program=program;f.year=year;f.subject=subject;f.topic=topic;f.questions=f.questions.map(q=>({...q,topic}));
-  ctx.saveUploadedFiles();renderUploadedFiles();ctx.updateStats();if(ctx.path.program&&ctx.path.year&&ctx.path.subject)ctx.renderTopics(ctx.path.program,ctx.path.year,ctx.path.subject);ctx.showToast("JSON file routing updated");
- };
+ form.querySelector(".save-edit").onclick=()=>{const program=p.value,year=String(y.value),subject=s.value,topic=form.querySelector(".edit-topic").value.trim();if(!subject||!topic){ctx.showToast("Choose a subject and enter a topic.");return;}if(!ctx.curriculum[program][year][subject].some(t=>t.toLowerCase()===topic.toLowerCase()))ctx.curriculum[program][year][subject].push(topic);file.program=program;file.year=year;file.subject=subject;file.topic=topic;file.questions=(file.questions||[]).map(q=>({...q,topic}));ctx.saveUploadedFiles();renderUploadedFiles();ctx.updateStats();ctx.showToast("Local file route updated.");};
 }
-
-function downloadSample(){const sample=[{question:"Which chamber of the heart pumps blood into the aorta?",options:["Right atrium","Right ventricle","Left atrium","Left ventricle"],correct_option:3,explanation:"The left ventricle ejects oxygenated blood into the aorta and systemic circulation.",difficulty:"Easy",topic:ctx.$("#uploadTopic").value||"Cardiovascular System"}];const blob=new Blob([JSON.stringify({program:ctx.$("#uploadProgram").value,year:Number(ctx.$("#uploadYear").value),subject:ctx.$("#uploadSubject").value,topic:ctx.$("#uploadTopic").value||"Cardiovascular System",questions:sample},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="drmcq-question-template.json";a.click();URL.revokeObjectURL(a.href)}
- const api = { openAdmin, refreshUploadSubjects, parseImport, previewSelectedFile, importFile, renderUploadedFiles, closeAdminDialog, renderFileEditor, downloadSample };
- Object.assign(ctx, api);
- return api;
+function downloadSample(){
+ const topic="Basic Concept",question={question:"Which chamber of the heart pumps blood into the aorta?",options:["Right atrium","Right ventricle","Left atrium","Left ventricle"],correct_option:3,explanation:"The left ventricle ejects oxygenated blood into the aorta and systemic circulation.",difficulty:"Easy",topic};
+ const blob=new Blob([JSON.stringify({program:ctx.$("#uploadProgram").value,year:Number(ctx.$("#uploadYear").value),subject:ctx.$("#uploadSubject").value,topic,questions:[question]},null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="drmcq-question-template.json";link.click();URL.revokeObjectURL(url);
+}
+const api={openAdmin,refreshUploadSubjects,parseImport,previewSelectedFile,importFile,renderUploadedFiles,closeAdminDialog,renderFileEditor,downloadSample};
+Object.assign(ctx,api);return api;
 }
