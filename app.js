@@ -421,125 +421,45 @@ function updateQuizStats(){
   $("#remainingText").textContent=isExamResult?activeQuestions.length:Math.max(0,activeQuestions.length-questionIndex);
  }
 }
-function openAdmin(){refreshUploadSubjects();$("#adminDialog").showModal()}
-function refreshUploadSubjects(){const p=$("#uploadProgram").value,yearSelect=$("#uploadYear"),yearMap=curriculum[p]||{},availableYears=Object.keys(yearMap).sort((a,b)=>Number(a)-Number(b)),previousYear=yearSelect.value;yearSelect.replaceChildren();availableYears.forEach(y=>{const option=document.createElement("option");option.value=y;option.textContent="Year "+y;yearSelect.append(option)});yearSelect.value=availableYears.includes(previousYear)?previousYear:(availableYears[0]||"");const y=yearSelect.value,select=$("#uploadSubject");select.replaceChildren();Object.keys(yearMap[y]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;select.append(o)});if(path.program===p&&String(path.year)===y&&path.subject&&[...select.options].some(o=>o.value===path.subject))select.value=path.subject;$("#uploadTopic").value=path.program===p&&String(path.year)===y&&path.subject?path.topic||"":""}
 function showToast(msg){const t=$("#toast");t.textContent=msg;t.classList.remove("hidden");clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.add("hidden"),2600)}
-function parseImport(raw){let data=JSON.parse(raw);let meta={};let qs;if(Array.isArray(data))qs=data;else if(data&&typeof data==="object"){meta={program:data.program,year:data.year,subject:data.subject,topic:data.topic};qs=data.questions||data.mcqs||data.items}if(!Array.isArray(qs))throw new Error("JSON must be an array or an object containing a questions array.");return {meta,qs}}
-async function previewSelectedFile(){
- const file=$("#jsonFile").files[0],host=$("#filePicked");
- if(!file){host.textContent="";host.classList.add("hidden");return;}
- host.classList.remove("hidden");host.textContent="Reading JSON preview…";
- try{
-  const {meta,qs}=parseImport(await file.text());
-  const program=String(meta.program||$("#uploadProgram").value).toUpperCase();
-  const year=String(meta.year||$("#uploadYear").value).replace(/\D/g,"");
-  const subject=String(meta.subject||$("#uploadSubject").value);
-  const topic=String(meta.topic||$("#uploadTopic").value||file.name.replace(/\.json$/i,"")).trim();
-  const warnings=[];
-  const filenameProgram=file.name.match(/(^|[^A-Z])(MBBS|BDS|BSC[_-]?NURSING|BMLT|BPT)(?=[^A-Z]|$)/i);
-  if(filenameProgram){const detectedProgram=filenameProgram[2].toUpperCase().replace(/-/g,"_").replace(/^BSCNURSING$/,"BSC_NURSING");if(detectedProgram!==program)warnings.push(`filename says ${detectedProgram}, JSON metadata says ${program}`);}
-  let filenameTopic=slug(file.name.replace(/\.json$/i,""));
-  filenameTopic=filenameTopic.replace(/^(mbbs|bds)-year-?\d+-/,"");
-  filenameTopic=filenameTopic.replace(new RegExp("^"+slug(subject)+"-"),"");
-  filenameTopic=filenameTopic.replace(/-\d+-mcqs.*$/,"");
-  if(filenameTopic&&filenameTopic.includes("-")&&slug(topic)!==filenameTopic&&!filenameTopic.includes(slug(topic)))warnings.push(`filename topic suggests "${filenameTopic.replace(/-/g," ")}" but JSON metadata says "${topic}"`);
-  const filenameCount=file.name.match(/(?:^|[_\s-])(\d+)[_\s-]*MCQs\b/i);
-  if(filenameCount&&Number(filenameCount[1])!==qs.length)warnings.push(`filename suggests ${filenameCount[1]} MCQs but JSON contains ${qs.length}`);
-  host.textContent=`Detected: ${program} · Year ${year} · ${subject} · ${topic} · ${qs.length} question${qs.length===1?"":"s"}. JSON metadata determines the destination.${warnings.length?" WARNING: "+warnings.join("; ")+".":""}`;
- }catch(error){host.textContent="JSON preview failed: "+(error.message||"Invalid JSON.");}
-}
-async function importFile(){
- const file=$("#jsonFile").files[0],button=$("#uploadNow");
- if(!file){$("#uploadMessage").textContent="Choose a JSON file first.";return;}
- button.disabled=true;button.textContent="Publishing to Firebase…";$("#uploadMessage").textContent="Validating JSON before upload…";
- try{
-  const {meta,qs}=parseImport(await file.text());
-  const program=String(meta.program||$("#uploadProgram").value).toUpperCase();
-  const year=String(meta.year||$("#uploadYear").value).replace(/\D/g,"");
-  const subject=String(meta.subject||$("#uploadSubject").value);
-  const topic=String(meta.topic||$("#uploadTopic").value||file.name.replace(/\.json$/i,"")).trim();
-  if(!curriculum[program])throw new Error("Select a valid DrMCQ programme.");
-  if(!curriculum[program][year])throw new Error(`Year ${year} is not available for ${program}.`);
-  if(!curriculum[program][year][subject])throw new Error(`Subject "${subject}" is not in the ${program} Year ${year} curriculum.`);
-  if(!topic)throw new Error("Enter a topic name.");
-  if(!Array.isArray(qs)||!qs.length)throw new Error("The JSON file must contain at least one question.");
-  const clean=qs.map((q,i)=>{
-   if(!q||typeof q!=="object"||Array.isArray(q))throw new Error(`Question ${i+1} must be a JSON object.`);
-   const nq=normalizeQuestion(q,{topic});
-   if(!nq.question.trim())throw new Error(`Question ${i+1}: missing "question" text.`);
-   if(nq.options.length<2||nq.options.some(x=>!String(x).trim()))throw new Error(`Question ${i+1}: "options" must contain at least two non-empty choices.`);
-   if(!Number.isInteger(nq.correct_option)||nq.correct_option<0||nq.correct_option>=nq.options.length)throw new Error(`Question ${i+1}: "correct_option" must be a zero-based option index within the options array.`);
-   if(new Set(nq.options).size!==nq.options.length)throw new Error(`Question ${i+1}: duplicate answer options found.`);
-   return {...nq,topic};
+const adminContext = {
+  get curriculum(){return curriculum}, set curriculum(value){curriculum=value},
+  get path(){return path}, set path(value){path=value},
+  get uploadedFiles(){return uploadedFiles}, set uploadedFiles(value){uploadedFiles=value},
+  get adminBanks(){return adminBanks}, set adminBanks(value){adminBanks=value},
+  get cloudBanks(){return cloudBanks}, set cloudBanks(value){cloudBanks=value},
+  $: $,
+  escapeAttr: escapeAttr,
+  escapeHTML: escapeHTML,
+  slug: slug,
+  normalizeQuestion: normalizeQuestion,
+  saveUploadedFiles: saveUploadedFiles,
+  refreshCloudBanks: refreshCloudBanks,
+  loadCloudBank: loadCloudBank,
+  updateStats: updateStats,
+  renderTopics: renderTopics,
+  showToast: showToast
+};
+let adminModulePromise;
+function loadAdminModule(){
+ if(!adminModulePromise){
+  adminModulePromise=import("./admin-tools.js").then(({createAdminModule})=>createAdminModule(adminContext)).catch(error=>{
+   adminModulePromise=null;console.error("Admin tools could not be loaded:",error);
+   showToast("Admin tools could not be loaded. Check your connection and retry.");throw error;
   });
-  const api=window.drmcqFirestore;
-  if(!api?.publishQuestionBank)throw new Error("Firebase question-bank publishing has not initialized yet. Refresh after Cloudflare finishes deploying.");
-  const published=await api.publishQuestionBank({program,year:Number(year),subject,topic,filename:file.name,questions:clean});
-  uploadedFiles=uploadedFiles.filter(f=>f.bankId!==published.id);
-  uploadedFiles.push({id:`cloud-${published.id}`,bankId:published.id,cloud:true,filename:file.name,program,year,subject,topic,questionCount:clean.length,uploadedAt:new Date().toISOString()});
-  // Keep only metadata in local storage; the actual MCQs are stored in Firestore.
-  saveUploadedFiles();
-  if(!curriculum[program][year][subject].some(t=>t.toLowerCase()===topic.toLowerCase()))curriculum[program][year][subject].push(topic);
-  await refreshCloudBanks({rerender:false});
-  const publishedBank=cloudBanks.find(b=>b.id===published.id)||published;
-  await loadCloudBank(publishedBank);
-  $("#uploadMessage").textContent=`Published ${clean.length} question${clean.length===1?"":"s"} to Firebase: ${program} → Year ${year} → ${subject} → ${topic}. Available across devices.`;
-  $("#filePicked").textContent=`✓ ${file.name} · ${clean.length} questions published to Firebase`;
-  $("#filePicked").classList.remove("hidden");$("#jsonFile").value="";
-  renderUploadedFiles();updateStats();
-  if(path.program===program&&String(path.year)===year&&path.subject===subject)renderTopics(program,year,subject);
-  showToast(`${clean.length} questions published`);
- }catch(error){
-  $("#uploadMessage").textContent=error.message||"Could not publish this JSON file.";
-  console.error("DrMCQ JSON publish failed:",{message:error.message||String(error),code:error.code||null});
- }finally{button.disabled=false;button.textContent="Import questions";}
+ }
+ return adminModulePromise;
 }
-function renderUploadedFiles(){
- const host=$("#uploadedFilesList");if(!host)return;host.replaceChildren();
- const localRecords=uploadedFiles.filter(f=>!f.cloud&&!f.bankId);
- const sourceBanks=document.documentElement.dataset.drmcqAdmin==="true"?adminBanks:cloudBanks;
- const remoteRecords=sourceBanks.map(b=>({id:b.id,bankId:b.id,cloud:true,published:b.published!==false,filename:b.filename||"Question bank",program:b.program,year:b.year,subject:b.subject,topic:b.topic,questionCount:Number(b.questionCount)||0}));
- const records=[...localRecords,...remoteRecords];
- if(!records.length){host.innerHTML='<div class="empty-state">No question banks published yet. Import a JSON file to add one.</div>';return;}
- records.forEach(file=>{
-  const row=document.createElement("div");row.className="uploaded-file-row";
-  const count=Number(file.questionCount??(file.questions||[]).length)||0;
-  const info=document.createElement("div");info.className="uploaded-file-info";
-  info.innerHTML=`<strong>${escapeHTML(file.filename)}</strong><small>${escapeHTML(file.program)} · Year ${escapeHTML(file.year)} · ${escapeHTML(file.subject)} · ${escapeHTML(file.topic)}<br>${count} questions · ${file.cloud?(file.published?"Published to Firebase":"Unpublished in Firebase"):"Saved in this browser only"}</small>`;
-  if(file.cloud){
-   if(file.published){const open=document.createElement("button");open.type="button";open.className="button button-outline";open.textContent="Open topic";open.onclick=()=>{closeAdminDialog();renderTopics(file.program,String(file.year),file.subject);};row.append(info,open)}else row.append(info);
-   const toggle=document.createElement("button");toggle.type="button";toggle.className="button button-outline";toggle.textContent=file.published?"Unpublish":"Publish";
-   toggle.onclick=async()=>{const action=file.published?"unpublish":"publish";if(!confirm(`${action==="unpublish"?"Unpublish":"Publish"} "${file.filename}"?`))return;toggle.disabled=true;try{await window.drmcqFirestore.setQuestionBankPublished(file.bankId,!file.published);await refreshCloudBanks({rerender:true});showToast(action==="unpublish"?"Question bank unpublished":"Question bank published")}catch(error){showToast(error.message||"Could not change publication status")}finally{toggle.disabled=false}};
-   const remove=document.createElement("button");remove.type="button";remove.className="button button-outline remove-file";remove.textContent="Delete permanently";
-   remove.onclick=async()=>{if(!confirm(`Permanently delete "${file.filename}" and all ${count} Firestore questions? This cannot be undone.`))return;remove.disabled=true;try{await window.drmcqFirestore.deleteQuestionBank(file.bankId);uploadedFiles=uploadedFiles.filter(f=>f.bankId!==file.bankId);saveUploadedFiles();await refreshCloudBanks({rerender:true});renderUploadedFiles();showToast(`Deleted ${count} questions`)}catch(error){showToast(error.message||"Could not delete this question bank")}finally{remove.disabled=false}};
-   row.append(toggle,remove);
-  }else{
-   const edit=document.createElement("button");edit.type="button";edit.className="button button-outline edit-file";edit.textContent="Edit";edit.onclick=()=>renderFileEditor(file.id,row);
-   const remove=document.createElement("button");remove.type="button";remove.className="button button-outline remove-file";remove.textContent="Remove";remove.onclick=()=>{if(!confirm(`Remove "${file.filename}" and its ${count} locally saved questions?`))return;uploadedFiles=uploadedFiles.filter(f=>f.id!==file.id);saveUploadedFiles();renderUploadedFiles();updateStats();if(path.program&&path.year&&path.subject)renderTopics(path.program,String(path.year),path.subject);showToast("Local import removed");};
-   row.append(info,edit,remove);
-  }
-  host.append(row);
- });
-}
-function closeAdminDialog(){const d=$("#adminDialog");if(d?.open)d.close();}
-function renderFileEditor(fileId,row){
- const f=uploadedFiles.find(x=>x.id===fileId);if(!f)return;
- const form=document.createElement("div");form.className="manage-edit-form";
- const pOpts=Object.keys(curriculum).map(p=>`<option ${p===f.program?"selected":""}>${escapeHTML(p)}</option>`).join("");
- form.innerHTML=`<label>Programme<select class="edit-program">${pOpts}</select></label><label>Year<select class="edit-year">${[1,2,3,4,5].map(y=>`<option value="${y}" ${String(y)===String(f.year)?"selected":""}>Year ${y}</option>`).join("")}</select></label><label class="full">Subject<select class="edit-subject"></select></label><label class="full">Topic<input class="edit-topic" value="${escapeAttr(f.topic)}" required></label><div class="manage-edit-actions"><button class="button button-outline cancel-edit" type="button">Cancel</button><button class="button button-primary save-edit" type="button">Save changes</button></div>`;
- row.after(form);const pp=form.querySelector(".edit-program"),yy=form.querySelector(".edit-year"),ss=form.querySelector(".edit-subject");
- function subjects(){ss.replaceChildren();Object.keys(curriculum[pp.value]?.[yy.value]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;ss.append(o)});if([...ss.options].some(o=>o.value===f.subject))ss.value=f.subject}
- pp.onchange=subjects;yy.onchange=subjects;subjects();
- form.querySelector(".cancel-edit").onclick=()=>form.remove();
- form.querySelector(".save-edit").onclick=()=>{
-  const program=pp.value,year=String(yy.value),subject=ss.value,topic=form.querySelector(".edit-topic").value.trim();
-  if(!subject||!topic){showToast("Choose a subject and enter a topic");return}
-  if(!curriculum[program][year][subject].some(t=>t.toLowerCase()===topic.toLowerCase()))curriculum[program][year][subject].push(topic);
-  f.program=program;f.year=year;f.subject=subject;f.topic=topic;f.questions=f.questions.map(q=>({...q,topic}));
-  saveUploadedFiles();renderUploadedFiles();updateStats();if(path.program&&path.year&&path.subject)renderTopics(path.program,path.year,path.subject);showToast("JSON file routing updated");
- };
-}
-function downloadSample(){const sample=[{question:"Which chamber of the heart pumps blood into the aorta?",options:["Right atrium","Right ventricle","Left atrium","Left ventricle"],correct_option:3,explanation:"The left ventricle ejects oxygenated blood into the aorta and systemic circulation.",difficulty:"Easy",topic:$("#uploadTopic").value||"Cardiovascular System"}];const blob=new Blob([JSON.stringify({program:$("#uploadProgram").value,year:Number($("#uploadYear").value),subject:$("#uploadSubject").value,topic:$("#uploadTopic").value||"Cardiovascular System",questions:sample},null,2)],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="drmcq-question-template.json";a.click();URL.revokeObjectURL(a.href)}
+function openAdmin(...args){return loadAdminModule().then(api=>api.openAdmin(...args))}
+function refreshUploadSubjects(...args){return loadAdminModule().then(api=>api.refreshUploadSubjects(...args))}
+function parseImport(...args){return loadAdminModule().then(api=>api.parseImport(...args))}
+function previewSelectedFile(...args){return loadAdminModule().then(api=>api.previewSelectedFile(...args))}
+function importFile(...args){return loadAdminModule().then(api=>api.importFile(...args))}
+function renderUploadedFiles(...args){return loadAdminModule().then(api=>api.renderUploadedFiles(...args))}
+function closeAdminDialog(...args){return loadAdminModule().then(api=>api.closeAdminDialog(...args))}
+function renderFileEditor(...args){return loadAdminModule().then(api=>api.renderFileEditor(...args))}
+function downloadSample(...args){return loadAdminModule().then(api=>api.downloadSample(...args))}
+
 function doSearch(query){
  if(examMode)return;
  const q=query.trim().toLowerCase();if(!q){goHome();return}
@@ -568,7 +488,7 @@ function doSearch(query){
  if(!allMatches.length)grid.innerHTML='<div class="empty-state">No matching subjects, topics, or question text. Try a broader search.</div>';
  $("#browseContent").replaceChildren(grid);
 }
-async function init(){try{curriculum=JSON.parse(document.getElementById("curriculum-data").textContent)}catch(e){curriculum={}}try{JSON.parse(localStorage.getItem(CUSTOM_TOPICS_KEY)||"[]").forEach(x=>{if(curriculum[x.program]?.[x.year]?.[x.subject]&&!curriculum[x.program][x.year][x.subject].some(t=>t.toLowerCase()===x.topic.toLowerCase()))curriculum[x.program][x.year][x.subject].push(x.topic)})}catch(e){}const savedTheme=localStorage.getItem(THEME_KEY);if(savedTheme==="dark")document.body.classList.add("dark");updateThemeLogoAndIcon();$("#yearNow").textContent=new Date().getFullYear();$$("[data-program]").forEach(b=>b.addEventListener("click",()=>renderYears(b.dataset.program)));$("#homeBtn").onclick=goHome;$("#themeBtn").onclick=()=>{document.body.classList.toggle("dark");localStorage.setItem(THEME_KEY,document.body.classList.contains("dark")?"dark":"light");updateThemeLogoAndIcon()};$("#adminBtn").onclick=openAdmin;$("#uploadProgram").onchange=refreshUploadSubjects;$("#uploadYear").onchange=refreshUploadSubjects;$("#jsonFile").onchange=previewSelectedFile;$("#uploadNow").onclick=importFile;$("#downloadTemplate").onclick=downloadSample;$("#refreshUploads").onclick=renderUploadedFiles;renderUploadedFiles();$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback(true)};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");clearTimeout(doSearch.timer);const value=e.target.value;doSearch.timer=setTimeout(()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
+async function init(){try{curriculum=JSON.parse(document.getElementById("curriculum-data").textContent)}catch(e){curriculum={}}try{JSON.parse(localStorage.getItem(CUSTOM_TOPICS_KEY)||"[]").forEach(x=>{if(curriculum[x.program]?.[x.year]?.[x.subject]&&!curriculum[x.program][x.year][x.subject].some(t=>t.toLowerCase()===x.topic.toLowerCase()))curriculum[x.program][x.year][x.subject].push(x.topic)})}catch(e){}const savedTheme=localStorage.getItem(THEME_KEY);if(savedTheme==="dark")document.body.classList.add("dark");updateThemeLogoAndIcon();$("#yearNow").textContent=new Date().getFullYear();$$("[data-program]").forEach(b=>b.addEventListener("click",()=>renderYears(b.dataset.program)));$("#homeBtn").onclick=goHome;$("#themeBtn").onclick=()=>{document.body.classList.toggle("dark");localStorage.setItem(THEME_KEY,document.body.classList.contains("dark")?"dark":"light");updateThemeLogoAndIcon()};$("#adminBtn").onclick=openAdmin;$("#uploadProgram").onchange=refreshUploadSubjects;$("#uploadYear").onchange=refreshUploadSubjects;$("#jsonFile").onchange=previewSelectedFile;$("#uploadNow").onclick=importFile;$("#downloadTemplate").onclick=downloadSample;$("#refreshUploads").onclick=renderUploadedFiles;$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback(true)};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");clearTimeout(doSearch.timer);const value=e.target.value;doSearch.timer=setTimeout(()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-payments-ready",()=>{if(path?.program)renderYears(path.program);updateStats()});
