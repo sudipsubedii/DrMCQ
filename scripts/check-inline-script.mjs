@@ -8,6 +8,13 @@ for (const file of ["app.js", "exam-mode.js", "admin-tools.js", "payments-loader
   if (result.status !== 0) throw new Error("Syntax check failed for " + file + ": " + (result.stderr || result.stdout));
 }
 
+const selectorIterationFiles = ["app.js", "admin-tools.js", "exam-mode.js", "payments.js", "firebase-auth.js"];
+for (const file of selectorIterationFiles) {
+  const source = fs.readFileSync(file, "utf8");
+  if (/(?:ctx\\.)?\\$\\([^)]*\\)\\s*\\.forEach\\s*\\(/.test(source)) {
+    throw new Error(file + " calls .forEach() on the single-element $() selector. Use $$() for collections.");
+  }
+}
 const sharedAiSource = fs.readFileSync("functions/api/ask-explanation.js", "utf8");
 if (sharedAiSource.includes("OPENAI_API_KEY") || sharedAiSource.includes("api.openai.com")) {
   throw new Error("The shared DrMCQ AI route must not depend on a paid OpenAI API.");
