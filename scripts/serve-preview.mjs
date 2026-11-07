@@ -8,7 +8,7 @@ const types = { ".html":"text/html; charset=utf-8", ".js":"text/javascript; char
 createServer(async (req,res) => {
   try {
     const url = new URL(req.url || "/", "http://localhost");
-    const pathname = decodeURIComponent(url.pathname);
+    const pathname = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
     const target = path.resolve(root, "." + pathname);
     if (!target.startsWith(root + path.sep) && target !== path.join(root, "index.html")) throw new Error("Invalid path");
     let file = target;
