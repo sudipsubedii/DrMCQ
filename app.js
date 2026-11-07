@@ -1,3 +1,4 @@
+import { installGlobalErrorHandlers } from "./runtime.js";
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const STORE_KEY = "drmcq.questions.v1";
@@ -19,6 +20,7 @@ const cloudBankLoading = new Map();
 let examHistoryCache = [];
 let examStartedAt = null;
 let autoNextTimer = null;
+let searchRunId = 0;
 let searchMode = false;
 let examMode = false;
 let isExamResult = false;
@@ -254,6 +256,7 @@ function renderYears(program){
   $("#browseContent").replaceChildren(grid);updateStats();
 }
 async function startYearPreview(program,year){
+ searchRunId++;clearTimeout(doSearch.timer);clearTimeout(autoNextTimer);autoNextTimer=null;
  if(!window.drmcqAuth?.isDeviceAuthorized?.()){
   $("#authDialog")?.showModal();showToast("Sign in and verify this device to start the 10-question preview.");return;
  }
@@ -309,8 +312,9 @@ function renderTopics(program,year,subject){
  if(!grid.children.length)grid.innerHTML='<div class="empty-state">No topics added for this subject yet.</div>';
  $("#browseContent").replaceChildren(toolbar,grid);updateStats();
 }
-function goHome(){if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;clearInterval(examTimerInterval);examTimerInterval=null;examMode=false}examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
+function goHome(){searchRunId++;clearTimeout(doSearch.timer);clearTimeout(autoNextTimer);autoNextTimer=null;if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;clearInterval(examTimerInterval);examTimerInterval=null;examMode=false}examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
 async function startQuiz(program,year,subject,topic){
+ searchRunId++;clearTimeout(doSearch.timer);clearTimeout(autoNextTimer);autoNextTimer=null;
  if(window.drmcqPayments?.hasAccess && !window.drmcqPayments.hasAccess(program,String(year))){
   window.drmcqPayments.openSubscription({program,year:String(year)});
   return;
@@ -359,7 +363,7 @@ function renderQuestion(){
  $("#nextQuestion").textContent=examMode?(questionIndex===activeQuestions.length-1?"Submit exam ✓":"Next question →"):(reviewActive?(questionIndex===activeQuestions.length-1?"Back to results →":"Next question →"):(questionIndex===activeQuestions.length-1?"Finish set →":"Next question →"));$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").disabled=questionIndex===0;
  $("#questionCount").textContent=`QUESTION ${questionIndex+1} / ${activeQuestions.length}`;$("#questionText").textContent=q.question;$("#difficulty").textContent=q.difficulty;$("#options").replaceChildren();
  const selectedIsCorrect=chosenIndex!==null&&(typeof reviewAnswerCorrectness[questionIndex]==="boolean"?reviewAnswerCorrectness[questionIndex]:chosenIndex===q.correct_option);
- q.options.forEach((option,i)=>{const btn=document.createElement("button");btn.className="option";btn.type="button";if(examMode&&chosenIndex===i)btn.classList.add("selected");if(reviewActive&&i===q.correct_option)btn.classList.add("correct");if(reviewActive&&chosenIndex===i){btn.classList.add("selected");if(!selectedIsCorrect)btn.classList.add("incorrect")}btn.innerHTML=`<span class="option-letter">${String.fromCharCode(65+i)}</span><span>${escapeHTML(option)}</span>`;if(reviewActive){btn.disabled=true;btn.setAttribute("aria-disabled","true")}else btn.onclick=()=>selectOption(i);$("#options").append(btn)});
+ q.options.forEach((option,i)=>{const btn=document.createElement("button");btn.className="option";btn.type="button";if(examMode&&chosenIndex===i)btn.classList.add("selected");if(reviewActive&&i===q.correct_option)btn.classList.add("correct");if(reviewActive&&chosenIndex===i){btn.classList.add("selected");if(!selectedIsCorrect)btn.classList.add("incorrect")}btn.innerHTML=`<span class="option-letter">${String.fromCharCode(65+i)}</span><span>${escapeHTML(option)}</span>`;if(reviewActive){btn.disabled=true;btn.setAttribute("aria-disabled","true")}$("#options").append(btn)});
  if(!examMode&&!reviewActive&&answered)$$(".option")[chosenIndex]?.classList.add("selected");
  if(aiPanelActive){const status=$("#reviewAnswerStatus");status.className="review-answer-status";if(chosenIndex===null){status.textContent=reviewActive?"Not answered":"Answer selected";status.classList.add("unanswered-text")}else if(selectedIsCorrect){status.textContent=reviewActive?"Your selected answer · Correct":"Correct answer";status.classList.add("correct-text")}else{status.textContent=reviewActive?"Your selected answer · Incorrect":"Incorrect — review the green option";status.classList.add("incorrect-text")}
   const cacheKey=`${questionIndex}:${q.question}:${chosenIndex}`,cached=aiExplanationCache.get(cacheKey),canExplain=Boolean(q.bankId&&q.questionId);$("#aiExplanation").classList.toggle("hidden",!cached);$("#aiExplanation").textContent=cached||"";$("#aiAllowanceText").textContent=!canExplain?"AI explanations require a published Firebase question bank.":(aiRemainingToday===null?"5 quick explanations per day":`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today`);$("#askChatGPT").disabled=aiRequestPending||!canExplain;
@@ -421,7 +425,7 @@ function updateQuizStats(){
   $("#remainingText").textContent=isExamResult?activeQuestions.length:Math.max(0,activeQuestions.length-questionIndex);
  }
 }
-function showToast(msg){const t=$("#toast");t.textContent=msg;t.classList.remove("hidden");clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.add("hidden"),2600)}
+function showToast(msg){const t=$("#toast");t.textContent=msg;t.setAttribute("role","status");t.setAttribute("aria-live","polite");t.classList.remove("hidden");clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.add("hidden"),3600)}
 const adminContext = {
   get curriculum(){return curriculum}, set curriculum(value){curriculum=value},
   get path(){return path}, set path(value){path=value},
@@ -460,15 +464,23 @@ function closeAdminDialog(...args){return loadAdminModule().then(api=>api.closeA
 function renderFileEditor(...args){return loadAdminModule().then(api=>api.renderFileEditor(...args))}
 function downloadSample(...args){return loadAdminModule().then(api=>api.downloadSample(...args))}
 
-function doSearch(query){
- if(examMode)return;
+async function doSearch(query){
+ const runId=++searchRunId;
  const q=query.trim().toLowerCase();if(!q){goHome();return}
  const topics=allTopics();
  const matches=topics.filter(x=>`${x.program} ${x.year} ${x.subject} ${x.topic}`.toLowerCase().includes(q));
  const questionMatches=[];
- topics.forEach(x=>getQuestions(x.program,x.year,x.subject,x.topic).forEach(question=>{
-  if(String(question.question||"").toLowerCase().includes(q))questionMatches.push({...x,matchedQuestion:question.question});
- }));
+ for(let i=0;i<topics.length;i++){
+  const x=topics[i];
+  getQuestions(x.program,x.year,x.subject,x.topic).forEach(question=>{
+   if(String(question.question||"").toLowerCase().includes(q))questionMatches.push({...x,matchedQuestion:question.question});
+  });
+  if(i>0&&i%40===0){
+   if(runId!==searchRunId)return;
+   await new Promise(resolve=>requestAnimationFrame(resolve));
+  }
+ }
+ if(runId!==searchRunId)return;
  const distinctQuestionTopics=new Map();
  questionMatches.forEach(x=>{const k=topicKey(x.program,x.year,x.subject,x.topic);if(!distinctQuestionTopics.has(k))distinctQuestionTopics.set(k,x)});
  const questionTopicMatches=[...distinctQuestionTopics.values()].filter(x=>!matches.some(m=>topicKey(m.program,m.year,m.subject,m.topic)===topicKey(x.program,x.year,x.subject,x.topic)));
@@ -479,16 +491,23 @@ function doSearch(query){
  $("#browseSubtitle").textContent=`${allMatches.length} matching topics${questionMatches.length?` · ${questionMatches.length} matching question${questionMatches.length===1?"":"s"}`:""}`;
  $("#backBtn").textContent="← Home";$("#backBtn").onclick=goHome;
  const grid=document.createElement("div");grid.className="topic-grid";
- allMatches.forEach(x=>{
-  const b=document.createElement("button");b.className="topic-card";
+ for(let i=0;i<allMatches.length;i++){
+  const x=allMatches[i],b=document.createElement("button");b.className="topic-card";
   const questionHint=x.matchedQuestion?`<br><small>Question match: ${escapeHTML(x.matchedQuestion)}</small>`:"";
   b.innerHTML=`<span><strong>${escapeHTML(x.topic)}</strong><br><small>${x.program} · Year ${x.year} · ${escapeHTML(x.subject)}</small>${questionHint}</span><span class="topic-arrow">→</span>`;
-  b.onclick=()=>startQuiz(x.program,x.year,x.subject,x.topic);grid.append(b);
- });
+  b.dataset.searchProgram=x.program;b.dataset.searchYear=String(x.year);b.dataset.searchSubject=x.subject;b.dataset.searchTopic=x.topic;
+  grid.append(b);
+  if(i>0&&i%40===0){
+   if(runId!==searchRunId)return;
+   await new Promise(resolve=>requestAnimationFrame(resolve));
+  }
+ }
  if(!allMatches.length)grid.innerHTML='<div class="empty-state">No matching subjects, topics, or question text. Try a broader search.</div>';
+ if(runId!==searchRunId)return;
  $("#browseContent").replaceChildren(grid);
 }
-async function init(){try{curriculum=JSON.parse(document.getElementById("curriculum-data").textContent)}catch(e){curriculum={}}try{JSON.parse(localStorage.getItem(CUSTOM_TOPICS_KEY)||"[]").forEach(x=>{if(curriculum[x.program]?.[x.year]?.[x.subject]&&!curriculum[x.program][x.year][x.subject].some(t=>t.toLowerCase()===x.topic.toLowerCase()))curriculum[x.program][x.year][x.subject].push(x.topic)})}catch(e){}const savedTheme=localStorage.getItem(THEME_KEY);if(savedTheme==="dark")document.body.classList.add("dark");updateThemeLogoAndIcon();$("#yearNow").textContent=new Date().getFullYear();$$("[data-program]").forEach(b=>b.addEventListener("click",()=>renderYears(b.dataset.program)));$("#homeBtn").onclick=goHome;$("#themeBtn").onclick=()=>{document.body.classList.toggle("dark");localStorage.setItem(THEME_KEY,document.body.classList.contains("dark")?"dark":"light");updateThemeLogoAndIcon()};$("#adminBtn").onclick=openAdmin;$("#uploadProgram").onchange=refreshUploadSubjects;$("#uploadYear").onchange=refreshUploadSubjects;$("#jsonFile").onchange=previewSelectedFile;$("#uploadNow").onclick=importFile;$("#downloadTemplate").onclick=downloadSample;$("#refreshUploads").onclick=renderUploadedFiles;$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback(true)};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");clearTimeout(doSearch.timer);const value=e.target.value;doSearch.timer=setTimeout(()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
+installGlobalErrorHandlers(showToast);
+async function init(){try{curriculum=JSON.parse(document.getElementById("curriculum-data").textContent)}catch(e){curriculum={}}try{JSON.parse(localStorage.getItem(CUSTOM_TOPICS_KEY)||"[]").forEach(x=>{if(curriculum[x.program]?.[x.year]?.[x.subject]&&!curriculum[x.program][x.year][x.subject].some(t=>t.toLowerCase()===x.topic.toLowerCase()))curriculum[x.program][x.year][x.subject].push(x.topic)})}catch(e){}const savedTheme=localStorage.getItem(THEME_KEY);if(savedTheme==="dark")document.body.classList.add("dark");updateThemeLogoAndIcon();$("#yearNow").textContent=new Date().getFullYear();$$("[data-program]").forEach(b=>b.addEventListener("click",()=>renderYears(b.dataset.program)));$("#homeBtn").onclick=goHome;$("#themeBtn").onclick=()=>{document.body.classList.toggle("dark");localStorage.setItem(THEME_KEY,document.body.classList.contains("dark")?"dark":"light");updateThemeLogoAndIcon()};$("#adminBtn").onclick=openAdmin;$("#uploadProgram").onchange=refreshUploadSubjects;$("#uploadYear").onchange=refreshUploadSubjects;$("#jsonFile").onchange=previewSelectedFile;$("#uploadNow").onclick=importFile;$("#downloadTemplate").onclick=downloadSample;$("#refreshUploads").onclick=renderUploadedFiles;$("#options").addEventListener("click",event=>{const button=event.target.closest(".option");if(!button||button.disabled)return;const index=[...$("#options").children].indexOf(button);if(index>=0)selectOption(index)});$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback(true)};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{$("#studyProgressPanel").classList.toggle("hidden");if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");clearTimeout(doSearch.timer);const value=e.target.value;doSearch.timer=setTimeout(()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-payments-ready",()=>{if(path?.program)renderYears(path.program);updateStats()});

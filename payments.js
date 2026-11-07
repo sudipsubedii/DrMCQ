@@ -1,3 +1,4 @@
+import { fetchWithRetry } from "./runtime.js";
 const $ = selector => document.querySelector(selector);
 const PAYMENT_METHODS = {
   esewa: {
@@ -41,7 +42,7 @@ async function paymentApi(action, { method = "GET", body = null, params = {} } =
   if (body !== null) headers["Content-Type"] = "application/json";
   const query = new URLSearchParams({ action, ...Object.fromEntries(Object.entries(params).map(([key, value]) => [key, String(value)])) });
   const url = "/api/payments" + (method === "GET" ? "?" + query.toString() : "");
-  const response = await fetch(url, {
+  const response = await fetchWithRetry(url, {
     method,
     headers,
     body: body === null ? undefined : JSON.stringify(body),
@@ -282,7 +283,10 @@ async function applyCoupon() {
     return;
   }
   const code = $("#paymentCouponCode").value.trim().toUpperCase();
+  if (button.dataset.busy === "true") return;
+  button.dataset.busy = "true";
   button.disabled = true;
+  button.setAttribute("aria-busy", "true");
   setMessage($("#paymentCouponMessage"), code ? "Checking coupon…" : "Removing coupon…");
   try {
     await refreshQuote();
@@ -312,7 +316,10 @@ async function refreshAdminSettings() {
 }
 async function saveAdminSettings() {
   const button = $("#savePaymentSettingsBtn");
+  if (button.dataset.busy === "true") return;
+  button.dataset.busy = "true";
   button.disabled = true;
+  button.setAttribute("aria-busy", "true");
   setMessage($("#paymentSettingsMessage"), "Saving subscription settings…");
   try {
     await paymentApi("", {
@@ -389,7 +396,10 @@ async function refreshCouponCards() {
 }
 async function createCouponCard() {
   const button = $("#createCouponBtn");
+  if (button.dataset.busy === "true") return;
+  button.dataset.busy = "true";
   button.disabled = true;
+  button.setAttribute("aria-busy", "true");
   setMessage($("#couponCreateMessage"), "Creating coupon card…");
   try {
     const payload = {
@@ -580,7 +590,10 @@ async function initializePayments() {
     const payerPhone = $("#paymentPayerPhone").value.trim();
     const transactionReference = $("#paymentReference").value.trim();
     const button = $("#paymentSubmitBtn");
+    if (button.dataset.busy === "true") return;
+    button.dataset.busy = "true";
     button.disabled = true;
+    button.setAttribute("aria-busy", "true");
     setMessage($("#paymentFormMessage"), "Submitting your payment request…");
     try {
       const request = await paymentApi("", {
@@ -616,6 +629,8 @@ async function initializePayments() {
       setMessage($("#paymentFormMessage"), error.message, true);
     } finally {
       button.disabled = !planConfig?.configured;
+      delete button.dataset.busy;
+      button.removeAttribute("aria-busy");
     }
   });
   window.addEventListener("drmcq-device-access-ready", async () => {
