@@ -10,7 +10,7 @@ function setAdminTab(tab){
  ctx.$("#adminUploadPanel").classList.toggle("hidden",valid!=="upload");
  ctx.$("#adminManagerPanel").classList.toggle("hidden",valid!=="manager");
  ctx.$("#adminAiLibraryPanel").classList.toggle("hidden",valid!=="ai-library");
- ctx.$("#adminTabButtons [data-admin-tab]").forEach(b=>{const active=b.dataset.adminTab===valid;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});
+ ctx.$$("#adminTabButtons [data-admin-tab]").forEach(b=>{const active=b.dataset.adminTab===valid;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});
  if(valid==="manager")renderUploadedFiles();
  if(valid==="ai-library")renderAiLibrary();
 }
