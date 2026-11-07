@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { optimize } from "svgo";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +17,19 @@ await mkdir(generated, { recursive: true });
 for (const entry of publicFiles) {
   await cp(path.join(root, entry), path.join(dist, entry), { recursive: true });
 }
+
+async function optimizeSvgDirectory(directory) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) await optimizeSvgDirectory(file);
+    else if (entry.isFile() && entry.name.toLowerCase().endsWith(".svg")) {
+      const source = await readFile(file, "utf8");
+      const result = optimize(source, { path: file, multipass: true, plugins: ["preset-default"] });
+      await writeFile(file, result.data);
+    }
+  }
+}
+await optimizeSvgDirectory(path.join(dist, "assets"));
 
 const result = await build({
   absWorkingDir: root,

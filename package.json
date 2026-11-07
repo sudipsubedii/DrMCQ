@@ -7,6 +7,7 @@
     "check": "node scripts/check-inline-script.mjs && node scripts/check-two-device-security.mjs"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "svgo": "^4.0.0"
   }
 }
