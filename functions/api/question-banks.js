@@ -227,9 +227,14 @@ function normalizeDemoRefs(value) {
   return refs;
 }
 async function loadDemoQuestions(env, program, year, refs) {
+  const bankLookups = new Map();
+  const getBankOnce = bankId => {
+    if (!bankLookups.has(bankId)) bankLookups.set(bankId, getBank(env, bankId));
+    return bankLookups.get(bankId);
+  };
   const rows = await Promise.all(refs.map(async ref => {
     try {
-      const bankDocument = await getBank(env, ref.bankId);
+      const bankDocument = await getBankOnce(ref.bankId);
       if (!bankDocument) return null;
       const bank = decodeFields(bankDocument.fields || {});
       if (bank.published !== true || String(bank.program) !== program || Number(bank.year) !== year) return null;
