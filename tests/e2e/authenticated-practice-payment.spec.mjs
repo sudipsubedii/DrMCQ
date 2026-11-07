@@ -15,12 +15,21 @@ test("sign in, complete a practice set, and open the payment form", async ({ pag
   await page.waitForFunction(() => window.drmcqAuth?.isDeviceAuthorized?.() === true, null, { timeout: 60000 });
   await page.locator('[data-program="MBBS"]').click();
   await page.locator(".year-card").first().click();
-  if (!(await page.locator(".option").count())) {
-    await page.locator(".subject-card").first().click();
-    await page.locator(".topic-card").first().click();
-  }
+  await page.locator(".subject-card").first().click();
+  await page.getByRole("button", { name: /Set up Exam Mode/ }).click();
+  await expect(page.locator("#examSetupDialog")).toBeVisible();
+  await expect(page.locator("#examAvailable")).not.toContainText("Request failed");
+  await page.locator("#cancelExamSetup").click();
+  await page.getByRole("button", { name: /My bookmark playlists/ }).click();
+  await expect(page.locator("#bookmarkDialog")).toBeVisible();
+  await expect(page.locator("#bookmarkQuestionList")).toBeVisible();
+  await page.locator("#closeBookmarkDialog").click();
+  await page.locator(".topic-card").first().click();
   await expect(page.locator(".option").first()).toBeVisible({ timeout: 45000 });
-  await page.locator("#autoNextToggle").uncheck().catch(() => {});
+  await page.locator("#autoNextToggle").check();
+  await page.locator(".option").first().click();
+  await expect(page.locator("#questionCount")).toContainText("QUESTION 2", { timeout: 6000 });
+  await page.locator("#autoNextToggle").uncheck();
   for (let question = 0; question < 10; question++) {
     const options = page.locator(".option");
     await expect(options.first()).toBeVisible();
