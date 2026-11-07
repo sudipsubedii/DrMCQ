@@ -115,12 +115,22 @@ async function loadCloudBank(bank){
  cloudBankLoading.set(bank.id,job);
  try{await job}finally{cloudBankLoading.delete(bank.id)}
 }
+async function loadCloudBanksWithLimit(banks,limit=4){
+ let cursor=0;
+ const workers=Array.from({length:Math.min(limit,banks.length)},async()=>{
+  while(cursor<banks.length){
+   const bank=banks[cursor++];
+   await loadCloudBank(bank);
+  }
+ });
+ await Promise.all(workers);
+}
 async function loadCloudForTopic(p,y,s,t){
- await Promise.all(cloudBanksForTopic(p,y,s,t).map(loadCloudBank));
+ await loadCloudBanksWithLimit(cloudBanksForTopic(p,y,s,t));
 }
 async function loadCloudForSubject(p,y,s){
  const banks=cloudBanks.filter(b=>String(b.program||"")===String(p)&&String(b.year||"")===String(y)&&String(b.subject||"")===String(s));
- await Promise.all(banks.map(loadCloudBank));
+ await loadCloudBanksWithLimit(banks);
 }
 async function refreshCloudBanks({rerender=false}={}){
  const api=window.drmcqFirestore;if(!api)return;
@@ -130,7 +140,8 @@ async function refreshCloudBanks({rerender=false}={}){
   for(const id of [...loadedCloudBankIds])if(!publishedIds.has(id))loadedCloudBankIds.delete(id);
   for(const [key,questions] of cloudQuestionsCache)cloudQuestionsCache.set(key,questions.filter(question=>!question.bankId||publishedIds.has(question.bankId)));
   if(document.documentElement.dataset.drmcqAdmin==="true"&&api.listQuestionBanksForAdmin)adminBanks=await api.listQuestionBanksForAdmin();else adminBanks=cloudBanks;
-  cloudBanks.forEach(addBankTopic);updateStats();renderUploadedFiles();
+  cloudBanks.forEach(addBankTopic);updateStats();
+  if(document.documentElement.dataset.drmcqAdmin==="true")renderUploadedFiles();
   if(rerender&&path.program&&path.year&&path.subject&&!$("#browse").classList.contains("hidden"))renderTopics(path.program,String(path.year),path.subject);
  }catch(error){console.error("DrMCQ could not refresh published question banks:",error);}
 }
