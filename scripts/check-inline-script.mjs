@@ -3,7 +3,7 @@ import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 
 const html = fs.readFileSync("index.html", "utf8");
-for (const file of ["app.js", "exam-mode.js", "admin-tools.js", "payments-loader.js", "firebase-auth.js", "runtime.js", "json-import-worker.js"]) {
+for (const file of ["app.js", "exam-mode.js", "admin-tools.js", "payments-loader.js", "firebase-auth.js", "runtime.js", "json-import-worker.js", "functions/api/question-banks.js"]) {
   const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
   if (result.status !== 0) throw new Error("Syntax check failed for " + file + ": " + (result.stderr || result.stdout));
 }
@@ -26,8 +26,19 @@ if (!appSource.includes("activeQuestions=randomSample(pool,pool.length)")) {
 if (/activeQuestions\s*=\s*randomSample\(pool,\s*10\)/.test(appSource)) {
   throw new Error("The demo question cap must not be applied to premium topic practice.");
 }
-if (!appSource.includes("rows.slice(0,10)")) {
-  throw new Error("The 10-question year-preview cap must remain in place.");
+if (!appSource.includes("async function startDemoPreview") ||
+    !appSource.includes("window.drmcqFirestore.previewYearQuestions(program,year,topics)")) {
+  throw new Error("Locked-year previews must use the student-selected topic preview flow.");
+}
+const questionBankApi = fs.readFileSync("functions/api/question-banks.js", "utf8");
+if (!questionBankApi.includes("DEMO_PREVIEW_LIMIT = 10") ||
+    !questionBankApi.includes("demoAccess/") ||
+    !questionBankApi.includes("questionRefs") ||
+    !questionBankApi.includes("currentDocument: existingDocument")) {
+  throw new Error("The 10-question demo limit must be persisted and enforced server-side per account and course-year.");
+}
+if (!appSource.includes("Review saved preview questions")) {
+  throw new Error("Students must be able to reopen their saved preview questions.");
 }
 if (!indexSource.includes(".study-premium-badge.hidden{display:none!important}")) {
   throw new Error("The premium crown hidden state must override its visible layout rule.");
