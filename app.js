@@ -402,7 +402,7 @@ async function startSavedDemoPreview(program,year){
  $("#questionText").textContent="Loading questions…";$("#options").replaceChildren();$("#feedback").classList.add("hidden");
  makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,String(year))},{label:"Saved preview",action:()=>{}}]);
  try{
-  const result=await window.drmcqFirestore.previewYearQuestions(program,year);
+  const result=await window.drmcqFirestore.previewYearQuestions(program,year,null,true);
   if(runId!==searchRunId)return;
   activeQuestions=(result.questions||[]).map(row=>({...normalizeQuestion(row,{topic:row.topic||"Preview"}),bankId:row.bankId,questionId:row.questionId,program:row.program||program,year:String(row.year||year),subject:row.subject,topic:row.topic}));
   if(!activeQuestions.length){showToast("No saved preview questions were found.");renderSubjects(program,String(year));return;}
