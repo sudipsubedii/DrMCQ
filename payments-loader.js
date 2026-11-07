@@ -24,6 +24,7 @@
             throw new Error("DrMCQ payment module did not initialize.");
           }
           resolveReady(api);
+          window.dispatchEvent(new Event("drmcq-payments-ready"));
           return api;
         })
         .catch(error => {
