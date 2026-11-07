@@ -269,88 +269,157 @@ function renderYears(program){
 
    const openYear=async()=>{
     try{await window.drmcqPayments?.refresh?.()}catch{}
-    if(window.drmcqPayments?.hasAccess(program,y)===true)renderSubjects(program,String(y));
-    else startYearPreview(program,String(y));
+    renderSubjects(program,String(y));
    };
    card.addEventListener("click",openYear);
 
    const actions=document.createElement("div");actions.className="year-access-actions";
    const action=document.createElement("button");action.type="button";
    action.className="year-cta-button "+(hasAccess?"is-continue":"is-demo");
-   action.innerHTML='<span class="year-cta-play" aria-hidden="true">▶</span><span>'+(hasAccess?"Continue":"Demo")+'</span>';
+   action.innerHTML='<span class="year-cta-play" aria-hidden="true">▶</span><span>'+(hasAccess?"Continue":"Preview")+'</span>';
    action.addEventListener("click",event=>{event.stopPropagation();openYear();});
    actions.append(action);
    wrap.append(card,actions);grid.append(wrap);
   });
   $("#browseContent").replaceChildren(grid);updateStats();
 }
-async function startYearPreview(program,year){
- searchRunId++;screenLifecycle.clear("search-debounce");cancelAutoNext();
- if(!window.drmcqAuth?.isDeviceAuthorized?.()){
-  $("#authDialog")?.showModal();showToast("Sign in and verify this device to start the 10-question preview.");return;
- }
- screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;
- $(".persistent-search").classList.remove("hidden");$("#quizSection").classList.remove("exam-running");
- $("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");
- $("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").onclick=previousQuestion;
- path={program,year:String(year),subject:"Year preview",topic:"10 sample questions",previewOnly:true};
- questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];
- setActive("quizSection");$("#scoreText").nextElementSibling.textContent="Correct answers";
- $("#quizTitle").textContent=program+" · Year "+year+" Preview";
- $("#quizMeta").textContent="10 sample questions · Full access unlocks only after subscription approval";
- $("#questionText").textContent="Loading preview questions…";$("#options").replaceChildren();
- $("#feedback").classList.add("hidden");$("#nextQuestion").onclick=nextQuestion;
- makeBreadcrumbs($("#quizBreadcrumbs"),[
-  {label:"Home",action:goHome},
-  {label:program,action:()=>renderYears(program)},
-  {label:"Year "+year+" preview",action:()=>startYearPreview(program,String(year))}
- ]);
- try{
-  const rows=await window.drmcqFirestore.previewYearQuestions(program,year);
-  activeQuestions=rows.slice(0,10).map(row=>normalizeQuestion(row,{topic:row.topic||"Preview"}));
- }catch(error){
-  console.error("DrMCQ year preview failed:",error);showToast(error.message||"Could not load preview questions.");
- }
- if(!activeQuestions.length){
-  $("#questionText").textContent="No published sample questions are available for this course and year yet.";
-  $("#questionCount").textContent="NO PREVIEW QUESTIONS";$("#progressBar").style.width="0%";
-  $("#options").replaceChildren();$("#nextQuestion").textContent="Back to years →";
-  $("#nextQuestion").onclick=()=>renderYears(program);return;
- }
- renderQuestion();
+async function startYearPreview(program,year){renderSubjects(program,String(year));}
+function createDemoPreviewPanel(program,year){
+ const panel=document.createElement("section");panel.className="demo-preview-panel";
+ const top=document.createElement("div");top.className="demo-preview-panel-top";
+ const copy=document.createElement("div");copy.className="demo-preview-copy";
+ const title=document.createElement("strong");title.textContent="Free question preview";
+ const description=document.createElement("p");description.textContent="Browse every subject and topic. Choose the topics you want to try; your same preview questions stay available when you return.";
+ copy.append(title,description);
+ const allowance=document.createElement("div");allowance.className="demo-preview-allowance";allowance.textContent="10 free questions";
+ top.append(copy,allowance);
+ const meta=document.createElement("div");meta.className="demo-preview-progress-meta";
+ const used=document.createElement("strong");used.textContent="Sign in to see your allowance";
+ const remaining=document.createElement("span");remaining.textContent="10 questions per course and year";
+ meta.append(used,remaining);
+ const track=document.createElement("div");track.className="demo-preview-track";
+ const fill=document.createElement("span");track.append(fill);
+ const notice=document.createElement("p");notice.className="demo-preview-notice";notice.textContent="Curriculum browsing is unlimited. Only new preview questions count toward the 10-question allowance.";
+ panel.append(top,meta,track,notice);
+ const refresh=async()=>{
+  if(!window.drmcqAuth?.isDeviceAuthorized?.()){used.textContent="Sign in to start your free preview";remaining.textContent="Your curriculum browsing remains available";fill.style.width="0%";return;}
+  try{
+   const status=await window.drmcqFirestore.previewYearQuestions(program,year);
+   const count=Math.min(10,Number(status.usedCount)||0),left=Math.max(0,10-count);
+   used.textContent=count+" / 10 questions used";remaining.textContent=left+" remaining";fill.style.width=(count*10)+"%";
+   notice.textContent=left>0?"Choose any topic. Previously previewed questions are kept, and new topics use only the remaining allowance.":"Your ten preview questions are saved. You can revisit them; subscribe for access to the full question bank.";
+  }catch(error){used.textContent="Preview allowance could not be loaded";remaining.textContent="Refresh the page and try again";notice.textContent=error.message||"The preview service is temporarily unavailable.";}
+ };
+ refresh();return panel;
 }
-function renderSubjects(program,year){path={program,year,subject:null,topic:null};setActive("browse");makeBreadcrumbs($("#breadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,year)}]);$("#browseEyebrow").textContent=program+" · YEAR "+year;$("#browseTitle").textContent="Explore subjects";$("#browseSubtitle").textContent="Choose a subject to see its study topics.";$("#backBtn").textContent="← Years";$("#backBtn").onclick=()=>renderYears(program);const grid=document.createElement("div");grid.className="subject-grid";const subjects=curriculum[program][year]||{};Object.entries(subjects).forEach(([subject,topics],i)=>{const b=document.createElement("button");b.className="subject-card";b.innerHTML=`<span class="subject-icon">${["✚","◉","⌁","✳","＋","◇"][i%6]}</span><strong>${escapeHTML(subject)}</strong><small>${topics.length} topics · ${topics.reduce((n,t)=>n+topicQuestionCount(program,year,subject,t),0)} questions</small>`;b.onclick=()=>renderTopics(program,year,subject);grid.append(b)});$("#browseContent").replaceChildren(grid);updateStats()}
-function renderTopics(program,year,subject){
- path={program,year,subject,topic:null};setActive("browse");
- makeBreadcrumbs($("#breadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,year)},{label:subject,action:()=>renderTopics(program,year,subject)}]);
- $("#browseEyebrow").textContent=program+" · YEAR "+year;$("#browseTitle").textContent=subject;$("#browseSubtitle").textContent="Pick a topic to practise, or create a randomized subject-wide exam.";
- $("#backBtn").textContent="← Subjects";$("#backBtn").onclick=()=>renderSubjects(program,year);
- const toolbar=document.createElement("div");toolbar.className="exam-mode-bar";
- const info=document.createElement("div");
- const availableCount=(curriculum[program][year]?.[subject]||[]).reduce((n,t)=>n+topicQuestionCount(program,year,subject,t),0);
- info.innerHTML=`<strong>Exam Mode · ${availableCount} available questions</strong><small>Build a timed test using random questions from all topics in this subject and year.</small>`;
- const examBtn=document.createElement("button");examBtn.type="button";examBtn.className="button button-primary exam-mode-btn";examBtn.textContent="Set up Exam Mode →";examBtn.onclick=()=>openExamSetup(program,year,subject);
- const bookmarkBtn=document.createElement("button");bookmarkBtn.type="button";bookmarkBtn.className="button button-outline";bookmarkBtn.textContent="★ My bookmark playlists";bookmarkBtn.onclick=()=>openBookmarks();
- toolbar.append(info,examBtn,bookmarkBtn);
- const grid=document.createElement("div");grid.className="topic-grid";
- (curriculum[program][year]?.[subject]||[]).forEach(topic=>{
-  const count=topicQuestionCount(program,year,subject,topic);
-  const b=document.createElement("button");b.className="topic-card";
-  b.innerHTML=`<span><strong>${escapeHTML(topic)}</strong><br><small>${count?count+" questions":"No published questions yet"}</small></span><span class="topic-arrow">→</span>`;
-  b.onclick=()=>startQuiz(program,year,subject,topic);grid.append(b);
+function renderSubjects(program,year){
+ path={program,year:String(year),subject:null,topic:null};setActive("browse");
+ makeBreadcrumbs($("#breadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,year)}]);
+ $("#browseEyebrow").textContent=program+" · YEAR "+year;$("#browseTitle").textContent="Explore subjects";
+ $("#browseSubtitle").textContent="Browse all subjects and topics. Pick the areas you want to preview.";
+ $("#backBtn").textContent="← Years";$("#backBtn").onclick=()=>renderYears(program);
+ const host=$("#browseContent");host.replaceChildren();
+ if(window.drmcqPayments?.hasAccess(program,String(year))!==true)host.append(createDemoPreviewPanel(program,String(year)));
+ const grid=document.createElement("div");grid.className="subject-grid";
+ const subjects=curriculum[program][String(year)]||{};
+ Object.entries(subjects).forEach(([subject,topics],i)=>{
+  const b=document.createElement("button");b.className="subject-card";
+  b.innerHTML=`<span class="subject-icon">${["✚","◉","⌁","✳","＋","◇"][i%6]}</span><strong>${escapeHTML(subject)}</strong><small>${topics.length} topics · ${topics.reduce((n,t)=>n+topicQuestionCount(program,year,subject,t),0)} questions</small>`;
+  b.onclick=()=>renderTopics(program,String(year),subject);grid.append(b);
  });
- if(!grid.children.length)grid.innerHTML='<div class="empty-state">No topics added for this subject yet.</div>';
- $("#browseContent").replaceChildren(toolbar,grid);updateStats();
+ host.append(grid);updateStats();
+}
+function renderTopics(program,year,subject){
+ path={program,year:String(year),subject,topic:null};setActive("browse");
+ makeBreadcrumbs($("#breadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,year)},{label:subject,action:()=>renderTopics(program,year,subject)}]);
+ $("#browseEyebrow").textContent=program+" · YEAR "+year;$("#browseTitle").textContent=subject;
+ const hasAccess=window.drmcqPayments?.hasAccess(program,String(year))===true;
+ $("#browseSubtitle").textContent=hasAccess?"Pick a topic to practise, or create a randomized subject-wide exam.":"Select one or more topics for your free question preview.";
+ $("#backBtn").textContent="← Subjects";$("#backBtn").onclick=()=>renderSubjects(program,year);
+ const host=$("#browseContent");host.replaceChildren();
+ if(!hasAccess){
+  host.append(createDemoPreviewPanel(program,String(year)));
+  const toolbar=document.createElement("section");toolbar.className="demo-topic-toolbar";
+  const selectLabel=document.createElement("label");selectLabel.className="demo-topic-select-all";
+  const selectAll=document.createElement("input");selectAll.type="checkbox";
+  const selectText=document.createElement("span");selectText.textContent="Select all topics in "+subject;
+  selectLabel.append(selectAll,selectText);
+  const count=document.createElement("span");count.className="demo-topic-selected-count";count.textContent="0 selected";
+  toolbar.append(selectLabel,count);host.append(toolbar);
+  const grid=document.createElement("div");grid.className="demo-topic-list";const checkboxes=[];
+  (curriculum[program][String(year)]?.[subject]||[]).forEach(topic=>{
+   const row=document.createElement("label");row.className="demo-topic-row";
+   const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.value=topic;checkbox.className="demo-topic-checkbox";
+   const copy=document.createElement("span");copy.className="demo-topic-copy";
+   const name=document.createElement("strong");name.textContent=topic;
+   const questionCount=document.createElement("small");const total=topicQuestionCount(program,year,subject,topic);questionCount.textContent=total?total+" published questions":"No published questions yet";
+   copy.append(name,questionCount);row.append(checkbox,copy);grid.append(row);checkboxes.push(checkbox);
+   checkbox.addEventListener("change",()=>{
+    const selected=checkboxes.filter(input=>input.checked).length;
+    count.textContent=selected+" selected";selectAll.checked=checkboxes.length>0&&selected===checkboxes.length;selectAll.indeterminate=selected>0&&selected<checkboxes.length;
+   });
+  });
+  selectAll.addEventListener("change",()=>{checkboxes.forEach(input=>input.checked=selectAll.checked);count.textContent=checkboxes.filter(input=>input.checked).length+" selected";});
+  if(!grid.children.length)grid.innerHTML='<div class="empty-state">No topics added for this subject yet.</div>';
+  const actions=document.createElement("div");actions.className="demo-topic-actions";
+  const preview=document.createElement("button");preview.type="button";preview.className="button button-primary";preview.textContent="Preview selected topics →";
+  preview.addEventListener("click",()=>{
+   const topics=checkboxes.filter(input=>input.checked).map(input=>({subject,topic:input.value}));
+   if(!topics.length){showToast("Select at least one topic first.");return;}
+   startDemoPreview(program,String(year),topics);
+  });
+  actions.append(preview);host.append(grid,actions);
+  const bookmarkButton=document.createElement("button");bookmarkButton.type="button";bookmarkButton.className="button button-outline demo-bookmark-link";bookmarkButton.textContent="★ My bookmark playlists";bookmarkButton.onclick=()=>openBookmarks();host.append(bookmarkButton);
+ }else{
+  const toolbar=document.createElement("div");toolbar.className="exam-mode-bar";
+  const info=document.createElement("div");const availableCount=(curriculum[program][String(year)]?.[subject]||[]).reduce((n,t)=>n+topicQuestionCount(program,year,subject,t),0);
+  info.innerHTML=`<strong>Exam Mode · ${availableCount} available questions</strong><small>Build a timed test using random questions from all topics in this subject and year.</small>`;
+  const examBtn=document.createElement("button");examBtn.type="button";examBtn.className="button button-primary exam-mode-btn";examBtn.textContent="Set up Exam Mode →";examBtn.onclick=()=>openExamSetup(program,year,subject);
+  const bookmarkBtn=document.createElement("button");bookmarkBtn.type="button";bookmarkBtn.className="button button-outline";bookmarkBtn.textContent="★ My bookmark playlists";bookmarkBtn.onclick=()=>openBookmarks();
+  toolbar.append(info,examBtn,bookmarkBtn);host.append(toolbar);
+  const grid=document.createElement("div");grid.className="topic-grid";
+  (curriculum[program][String(year)]?.[subject]||[]).forEach(topic=>{
+   const total=topicQuestionCount(program,year,subject,topic),b=document.createElement("button");b.className="topic-card";
+   b.innerHTML=`<span><strong>${escapeHTML(topic)}</strong><br><small>${total?total+" questions":"No published questions yet"}</small></span><span class="topic-arrow">→</span>`;
+   b.onclick=()=>startQuiz(program,year,subject,topic);grid.append(b);
+  });
+  if(!grid.children.length)grid.innerHTML='<div class="empty-state">No topics added for this subject yet.</div>';
+  host.append(grid);
+ }
+ updateStats();
+}
+async function startDemoPreview(program,year,topics){
+ if(window.drmcqPayments?.hasAccess(program,String(year))===true){
+  if(topics.length===1)return startQuiz(program,String(year),topics[0].subject,topics[0].topic);
+  showToast("Premium access is active. Use Exam Mode to build a multi-topic examination.");return;
+ }
+ if(!window.drmcqAuth?.isDeviceAuthorized?.()){$("#authDialog")?.showModal();showToast("Sign in and verify this device to use your free preview.");return;}
+ searchRunId++;const runId=searchRunId;screenLifecycle.clear("search-debounce");cancelAutoNext();
+ screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;bulkReviewMode=false;
+ const first=topics[0];path={program,year:String(year),subject:first.subject,topic:"Free preview",previewOnly:true};
+ questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];examAnswers={};
+ setActive("quizSection");$(".persistent-search").classList.remove("hidden");$("#quizSection").classList.remove("exam-running");
+ $("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");$("#remainingText").nextElementSibling.textContent="Questions in this preview";$("#scoreText").nextElementSibling.textContent="Correct answers";
+ $("#quizTitle").textContent=program+" · Year "+year+" Free Preview";$("#quizMeta").textContent="Loading your saved preview questions…";
+ $("#questionText").textContent="Loading questions…";$("#options").replaceChildren();$("#feedback").classList.add("hidden");
+ makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,String(year))},{label:first.subject,action:()=>renderTopics(program,String(year),first.subject)},{label:"Free preview",action:()=>{}}]);
+ try{
+  const result=await window.drmcqFirestore.previewYearQuestions(program,year,topics);
+  if(runId!==searchRunId)return;
+  activeQuestions=(result.questions||[]).map(row=>({...normalizeQuestion(row,{topic:row.topic||"Preview"}),bankId:row.bankId,questionId:row.questionId,program:row.program||program,year:String(row.year||year),subject:row.subject,topic:row.topic}));
+  if(!activeQuestions.length){
+   showToast(result.remainingCount===0?"Your ten free preview questions are saved, but the selected topics have no saved questions. Choose a topic you previously previewed to revisit it.":"No published questions were found in the selected topics yet.");
+   renderTopics(program,String(year),first.subject);return;
+  }
+  $("#quizMeta").textContent=`${result.usedCount}/10 free questions used · ${result.remainingCount} remaining · ${topics.length} selected topic${topics.length===1?"":"s"}`;
+  renderQuestion();
+ }catch(error){console.error("DrMCQ free preview failed:",error);showToast(error.message||"Could not load your free preview.");renderTopics(program,String(year),first.subject);}
 }
 function goHome(){setBulkReviewMode(false);searchRunId++;screenLifecycle.clear("search-debounce");cancelAutoNext();if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false}examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
 async function startQuiz(program,year,subject,topic){
  setBulkReviewMode(false);searchRunId++;screenLifecycle.clear("search-debounce");cancelAutoNext();
  const hasPremiumAccess=window.drmcqPayments?.hasAccess?.(program,String(year))===true;
- if(!hasPremiumAccess){
-  if(window.drmcqPayments?.openSubscription)window.drmcqPayments.openSubscription({program,year:String(year)});
-  else showToast("Subscription status is not ready. Refresh DrMCQ and try again.");
-  return;
- }
+ if(!hasPremiumAccess)return startDemoPreview(program,String(year),[{subject,topic}]);
  screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;$("#remainingText").nextElementSibling.textContent="Questions in this set";$(".persistent-search").classList.remove("hidden");
  $("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").onclick=previousQuestion;
  path={program,year:String(year),subject,topic};const target=topicKey(program,String(year),subject,topic);
@@ -457,7 +526,7 @@ function renderQuestion(){
   $("#nextQuestion").textContent=path.previewOnly?"Back to years →":"Back to topics →";
   $("#nextQuestion").onclick=()=>{
    examReviewMode=false;isExamResult=false;$("#quizSection").classList.remove("exam-running","review-mode");
-   if(path.previewOnly)renderYears(path.program);else renderTopics(path.program,path.year,path.subject);
+   if(path.previewOnly&&path.subject)renderTopics(path.program,String(path.year),path.subject);else if(path.previewOnly)renderSubjects(path.program,String(path.year));else renderTopics(path.program,path.year,path.subject);
   };
   if(isExamResult){
    const total=activeQuestions.length,answeredCount=Object.keys(examAnswers).length,unanswered=total-answeredCount;
