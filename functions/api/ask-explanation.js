@@ -651,9 +651,10 @@ export async function onRequestPost({ request, env }) {
     } catch (error) {
       console.error("DrMCQ Workers AI inference failed:", error);
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "Workers AI inference failed or the free allocation is unavailable.");
+      await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
       return json({
-        error: "Workers AI could not generate this explanation. Your account and DrMCQ were not charged. Please retry later; saved explanations remain available.",
-        remaining: Math.max(0, DAILY_USER_GENERATION_LIMIT - Number(userReservation.request_count || 0)),
+        error: "Workers AI could not generate this explanation. No explanation was saved and your daily new-generation allowance was restored. Please retry later; saved explanations remain available.",
+        remaining: Math.max(0, DAILY_USER_GENERATION_LIMIT - Number(userReservation.request_count || 0) + 1),
         limit: DAILY_USER_GENERATION_LIMIT
       }, 503);
     }
@@ -676,8 +677,11 @@ export async function onRequestPost({ request, env }) {
       };
       console.error("DrMCQ Workers AI returned no visible text:", diagnostic);
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "Workers AI returned no visible text; inspect response-shape diagnostics.");
+      await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
       return json({
-        error: "Workers AI did not return visible answer text. The request was not saved as an explanation. Please retry; if it repeats, contact the administrator.",
+        error: "Workers AI did not return visible answer text. No explanation was saved and your daily new-generation allowance was restored. Please retry; if it repeats, contact the administrator.",
+        remaining: Math.max(0, DAILY_USER_GENERATION_LIMIT - Number(userReservation.request_count || 0) + 1),
+        limit: DAILY_USER_GENERATION_LIMIT,
         diagnosticId: String(modelResult?.id || modelResult?.result?.id || "").slice(0, 80)
       }, 502);
     }
@@ -706,7 +710,12 @@ export async function onRequestPost({ request, env }) {
     const saved = await findSharedExplanation(env.DB, fingerprint);
     if (!saved || saved.rejected) {
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "The generated explanation could not be saved.");
-      return json({ error: "The explanation was generated but could not be saved to the shared library." }, 503);
+      await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
+      return json({
+        error: "The explanation could not be saved to the shared library. Your daily new-generation allowance was restored.",
+        remaining: Math.max(0, DAILY_USER_GENERATION_LIMIT - Number(userReservation.request_count || 0) + 1),
+        limit: DAILY_USER_GENERATION_LIMIT
+      }, 503);
     }
 
     await env.DB.prepare(`
