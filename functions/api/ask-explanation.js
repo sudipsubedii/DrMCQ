@@ -349,15 +349,33 @@ async function releaseGenerationLock(db, jobId, lockToken, status, errorMessage 
   `).bind(status, errorMessage, jobId, lockToken).run();
 }
 
+function textFromContent(value) {
+  if (typeof value === "string") return value.trim();
+  if (!Array.isArray(value)) return "";
+  return value.map(part => {
+    if (typeof part === "string") return part;
+    if (typeof part?.text === "string") return part.text;
+    if (typeof part?.content === "string") return part.content;
+    return "";
+  }).filter(Boolean).join("\\n").trim();
+}
+
 function extractModelText(result) {
-  const candidates = [
-    result?.response,
-    result?.choices?.[0]?.message?.content,
-    result?.result?.response,
-    result?.output_text
-  ];
-  for (const item of candidates) {
-    if (typeof item === "string" && item.trim()) return item.trim();
+  const roots = [result, result?.result, result?.response, result?.output];
+  for (const root of roots) {
+    if (!root || typeof root !== "object") continue;
+    const candidates = [
+      root?.choices?.[0]?.message?.content,
+      root?.choices?.[0]?.text,
+      root?.response,
+      root?.output_text,
+      root?.message?.content,
+      root?.content
+    ];
+    for (const candidate of candidates) {
+      const text = textFromContent(candidate);
+      if (text) return text;
+    }
   }
   return "";
 }
@@ -605,8 +623,10 @@ export async function onRequestPost({ request, env }) {
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt }
         ],
-        max_tokens: 280,
+        max_tokens: 640,
+        max_completion_tokens: 640,
         temperature: 0.2,
+        chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
         user: user.uid
       });
     } catch (error) {
@@ -621,8 +641,20 @@ export async function onRequestPost({ request, env }) {
 
     const explanation = extractModelText(modelResult).slice(0, 5000);
     if (!explanation) {
-      await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "Workers AI returned an empty explanation.");
-      return json({ error: "Workers AI returned an empty explanation. Please retry later." }, 502);
+      const choice = modelResult?.choices?.[0] || modelResult?.result?.choices?.[0] || {};
+      const diagnostic = {
+        topLevelKeys: Object.keys(modelResult || {}).slice(0, 20),
+        wrappedKeys: Object.keys(modelResult?.result || {}).slice(0, 20),
+        finishReason: String(choice.finish_reason || choice.finishReason || "unknown").slice(0, 40),
+        hasReasoning: Boolean(choice.message?.reasoning_content || choice.message?.reasoning),
+        hasError: Boolean(modelResult?.error || modelResult?.errors || modelResult?.result?.error)
+      };
+      console.error("DrMCQ Workers AI returned no visible text:", diagnostic);
+      await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "Workers AI returned no visible text; inspect response-shape diagnostics.");
+      return json({
+        error: "Workers AI did not return visible answer text. The request was not saved as an explanation. Please retry; if it repeats, contact the administrator.",
+        diagnosticId: String(modelResult?.id || modelResult?.result?.id || "").slice(0, 80)
+      }, 502);
     }
 
     const promptTokens = numericUsage(modelResult, "prompt_tokens", Math.ceil((systemPrompt.length + userPrompt.length) / 4));
