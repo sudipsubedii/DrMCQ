@@ -300,15 +300,17 @@ function createDemoPreviewPanel(program,year){
  const track=document.createElement("div");track.className="demo-preview-track";
  const fill=document.createElement("span");track.append(fill);
  const notice=document.createElement("p");notice.className="demo-preview-notice";notice.textContent="Curriculum browsing is unlimited. Only new preview questions count toward the 10-question allowance.";
- panel.append(top,meta,track,notice);
+ const reviewButton=document.createElement("button");reviewButton.type="button";reviewButton.className="button button-outline demo-review-saved hidden";reviewButton.textContent="Review saved preview questions →";reviewButton.addEventListener("click",()=>startSavedDemoPreview(program,String(year)));
+ panel.append(top,meta,track,notice,reviewButton);
  const refresh=async()=>{
-  if(!window.drmcqAuth?.isDeviceAuthorized?.()){used.textContent="Sign in to start your free preview";remaining.textContent="Your curriculum browsing remains available";fill.style.width="0%";return;}
+  if(!window.drmcqAuth?.isDeviceAuthorized?.()){used.textContent="Sign in to start your free preview";remaining.textContent="Your curriculum browsing remains available";fill.style.width="0%";reviewButton.classList.add("hidden");return;}
   try{
    const status=await window.drmcqFirestore.previewYearQuestions(program,year);
    const count=Math.min(10,Number(status.usedCount)||0),left=Math.max(0,10-count);
    used.textContent=count+" / 10 questions used";remaining.textContent=left+" remaining";fill.style.width=(count*10)+"%";
    notice.textContent=left>0?"Choose any topic. Previously previewed questions are kept, and new topics use only the remaining allowance.":"Your ten preview questions are saved. You can revisit them; subscribe for access to the full question bank.";
-  }catch(error){used.textContent="Preview allowance could not be loaded";remaining.textContent="Refresh the page and try again";notice.textContent=error.message||"The preview service is temporarily unavailable.";}
+   reviewButton.classList.toggle("hidden",!(status.questions||[]).length);
+  }catch(error){used.textContent="Preview allowance could not be loaded";remaining.textContent="Refresh the page and try again";notice.textContent=error.message||"The preview service is temporarily unavailable.";reviewButton.classList.add("hidden");}
  };
  refresh();return panel;
 }
@@ -387,6 +389,26 @@ function renderTopics(program,year,subject){
   host.append(grid);
  }
  updateStats();
+}
+async function startSavedDemoPreview(program,year){
+ if(!window.drmcqAuth?.isDeviceAuthorized?.()){$("#authDialog")?.showModal();showToast("Sign in and verify this device to review your saved preview.");return;}
+ searchRunId++;const runId=searchRunId;screenLifecycle.clear("search-debounce");cancelAutoNext();
+ screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;bulkReviewMode=false;
+ path={program,year:String(year),subject:null,topic:"Saved free preview",previewOnly:true};
+ questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];examAnswers={};
+ setActive("quizSection");$(".persistent-search").classList.remove("hidden");$("#quizSection").classList.remove("exam-running");
+ $("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");$("#remainingText").nextElementSibling.textContent="Questions in this preview";$("#scoreText").nextElementSibling.textContent="Correct answers";
+ $("#quizTitle").textContent=program+" · Year "+year+" Saved Preview";$("#quizMeta").textContent="Loading your saved questions…";
+ $("#questionText").textContent="Loading questions…";$("#options").replaceChildren();$("#feedback").classList.add("hidden");
+ makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,String(year))},{label:"Saved preview",action:()=>{}}]);
+ try{
+  const result=await window.drmcqFirestore.previewYearQuestions(program,year);
+  if(runId!==searchRunId)return;
+  activeQuestions=(result.questions||[]).map(row=>({...normalizeQuestion(row,{topic:row.topic||"Preview"}),bankId:row.bankId,questionId:row.questionId,program:row.program||program,year:String(row.year||year),subject:row.subject,topic:row.topic}));
+  if(!activeQuestions.length){showToast("No saved preview questions were found.");renderSubjects(program,String(year));return;}
+  $("#quizMeta").textContent=`${result.usedCount}/10 free questions used · ${result.remainingCount} remaining · saved preview`;
+  renderQuestion();
+ }catch(error){console.error("DrMCQ saved preview could not be loaded:",error);showToast(error.message||"Could not load saved preview questions.");renderSubjects(program,String(year));}
 }
 async function startDemoPreview(program,year,topics){
  if(window.drmcqPayments?.hasAccess(program,String(year))===true){
@@ -523,7 +545,7 @@ function renderQuestion(){
  const reviewActive=Boolean(q)&&isExamResult&&examReviewMode;const practiceExplainActive=Boolean(q)&&!examMode&&!isExamResult&&answered;const aiPanelActive=reviewActive||practiceExplainActive;$("#quizSection").classList.toggle("review-mode",reviewActive);$("#examReviewTools").classList.toggle("hidden",!aiPanelActive);
  if(!q){
   $("#difficulty").textContent="Complete";$("#progressBar").style.width="100%";$("#showAnswer").classList.add("hidden");$("#prevQuestion").classList.add("hidden");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.add("hidden");
-  $("#nextQuestion").textContent=path.previewOnly?"Back to years →":"Back to topics →";
+  $("#nextQuestion").textContent=path.previewOnly?(path.subject?"Back to topics →":"Back to subjects →"):"Back to topics →";
   $("#nextQuestion").onclick=()=>{
    examReviewMode=false;isExamResult=false;$("#quizSection").classList.remove("exam-running","review-mode");
    if(path.previewOnly&&path.subject)renderTopics(path.program,String(path.year),path.subject);else if(path.previewOnly)renderSubjects(path.program,String(path.year));else renderTopics(path.program,path.year,path.subject);
