@@ -530,6 +530,10 @@ async function previewYearQuestions(program, year, topics = null, includeQuestio
   if (includeQuestions) params.set("includeQuestions", "true");
   return protectedApiRequest("/api/question-banks?" + params.toString());
 }
+async function checkAiLibrary() {
+  requireTrustedDevice();
+  return protectedApiRequest("/api/ai-library?action=health");
+}
 async function loadBankQuestionById(bankId, questionId) {
   requireTrustedDevice();
   if (!bankId || !questionId) throw new Error("Saved question reference is incomplete.");
@@ -764,7 +768,7 @@ async function initializeDrMCQAuth() {
       const suffix = error?.code ? " [" + error.code + "]" : "";
       msg(explain(error) + suffix, true);
     });
-    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
+    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, checkAiLibrary, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
     async function saveBookmark(bookmark) { return protectedApiRequest("/api/bookmarks", { method: "POST", body: { action: "save", bookmark } }); }
 async function listMyBookmarks() { const data = await protectedApiRequest("/api/bookmarks"); return Array.isArray(data.bookmarks) ? data.bookmarks : []; }
 async function deleteMyBookmark(bookmarkId) { await protectedApiRequest("/api/bookmarks?bookmarkId=" + encodeURIComponent(bookmarkId), { method: "DELETE" }); return true; }
