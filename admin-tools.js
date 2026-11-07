@@ -2,6 +2,7 @@ export function createAdminModule(ctx) {
 const importQueue=[];
 let adminEventsBound=false;
 let isUploading=false;
+let aiLibraryState={level:"programmes",program:"",year:0,subject:"",topic:"",offset:0,hasMore:false};
 const MAX_FILES=30,MAX_FILE_BYTES=20*1024*1024,MAX_TOTAL_BYTES=100*1024*1024;
 function programLabel(p){return ({MBBS:"MBBS",BDS:"BDS",BSC_NURSING:"B.Sc. Nursing",BMLT:"BMLT / B.Sc. Laboratory Medicine",BPT:"BPT"})[p]||p;}
 function normalizeProgram(v){const raw=String(v||"").trim().toUpperCase();if(/B\.?\s*SC\.?\s*NURSING/.test(raw)||raw.replace(/[^A-Z]/g,"")==="BSCNURSING")return "BSC_NURSING";const p=raw.replace(/[.\s-]+/g,"_");return p==="BSCNURSING"?"BSC_NURSING":p;}
@@ -14,63 +15,160 @@ function setAdminTab(tab){
  if(valid==="manager")renderUploadedFiles();
  if(valid==="ai-library")renderAiLibrary();
 }
-async function renderAiLibrary(){
- const host=ctx.$("#aiLibraryList");
+function resetAiLibraryFolders(){
+ aiLibraryState={level:"programmes",program:"",year:0,subject:"",topic:"",offset:0,hasMore:false};
+}
+function aiLibraryNode(tag,className,text){
+ const node=document.createElement(tag);
+ if(className)node.className=className;
+ if(text!==undefined)node.textContent=String(text);
+ return node;
+}
+function renderAiLibraryBreadcrumbs(){
+ const host=ctx.$("#aiLibraryBreadcrumbs");
  if(!host)return;
  host.replaceChildren();
- const loading=document.createElement("div");loading.className="empty-state";loading.textContent="Loading shared explanations…";host.append(loading);
+ const crumbs=[{label:"All programmes",level:"programmes"}];
+ if(aiLibraryState.program)crumbs.push({label:programLabel(aiLibraryState.program),level:"years"});
+ if(aiLibraryState.year)crumbs.push({label:"Year "+aiLibraryState.year,level:"subjects"});
+ if(aiLibraryState.subject)crumbs.push({label:aiLibraryState.subject,level:"topics"});
+ if(aiLibraryState.topic)crumbs.push({label:aiLibraryState.topic,level:"questions"});
+ crumbs.forEach((crumb,index)=>{
+  if(index){
+   const sep=aiLibraryNode("span","ai-library-crumb-separator","›");
+   host.append(sep);
+  }
+  const button=aiLibraryNode("button","ai-library-crumb",crumb.label);
+  button.type="button";
+  button.dataset.aiCrumb=crumb.level;
+  button.disabled=index===crumbs.length-1;
+  host.append(button);
+ });
+}
+function renderAiFolderCards(rows){
+ const host=ctx.$("#aiLibraryList");
+ host.replaceChildren();
+ const level=aiLibraryState.level;
+ let current=rows;
+ if(level==="years")current=rows.filter(row=>row.program===aiLibraryState.program);
+ if(level==="subjects")current=rows.filter(row=>row.program===aiLibraryState.program&&Number(row.year)===Number(aiLibraryState.year));
+ if(level==="topics")current=rows.filter(row=>row.program===aiLibraryState.program&&Number(row.year)===Number(aiLibraryState.year)&&row.subject===aiLibraryState.subject);
+ let folders=[];
+ if(level==="programmes"){
+  const groups=new Map();
+  current.forEach(row=>{const key=row.program;if(!key)return;if(!groups.has(key))groups.set(key,{key,label:programLabel(key),total:0,unreviewed:0,approved:0,rejected:0});const item=groups.get(key);["total","unreviewed","approved","rejected"].forEach(k=>item[k]+=Number(row[k])||0)});
+  folders=[...groups.values()].sort((a,b)=>a.label.localeCompare(b.label));
+ }else if(level==="years"){
+  const groups=new Map();
+  current.forEach(row=>{const key=Number(row.year);if(!key)return;if(!groups.has(key))groups.set(key,{key,label:"Year "+key,total:0,unreviewed:0,approved:0,rejected:0});const item=groups.get(key);["total","unreviewed","approved","rejected"].forEach(k=>item[k]+=Number(row[k])||0)});
+  folders=[...groups.values()].sort((a,b)=>Number(a.key)-Number(b.key));
+ }else if(level==="subjects"){
+  const groups=new Map();
+  current.forEach(row=>{const key=row.subject;if(!key)return;if(!groups.has(key))groups.set(key,{key,label:key,total:0,unreviewed:0,approved:0,rejected:0});const item=groups.get(key);["total","unreviewed","approved","rejected"].forEach(k=>item[k]+=Number(row[k])||0)});
+  folders=[...groups.values()].sort((a,b)=>a.label.localeCompare(b.label));
+ }else{
+  folders=current.map(row=>({key:row.topic,label:row.topic,total:Number(row.total)||0,unreviewed:Number(row.unreviewed)||0,approved:Number(row.approved)||0,rejected:Number(row.rejected)||0})).sort((a,b)=>a.label.localeCompare(b.label));
+ }
+ if(!folders.length){
+  const empty=aiLibraryNode("div","empty-state",ctx.$("#aiLibrarySearch")?.value.trim()?"No matching folders or explanations were found.":"There are no explanations in this folder yet.");
+  host.append(empty);return;
+ }
+ const grid=aiLibraryNode("div","ai-library-folder-grid");
+ folders.forEach(folder=>{
+  const button=aiLibraryNode("button","ai-library-folder");
+  button.type="button";
+  button.dataset.aiFolder=String(folder.key);
+  const icon=aiLibraryNode("span","ai-library-folder-icon","▰");
+  const copy=aiLibraryNode("span","ai-library-folder-copy");
+  const title=aiLibraryNode("strong","",folder.label);
+  const meta=aiLibraryNode("small","",folder.total+" explanation"+(folder.total===1?"":"s"));
+  const pending=aiLibraryNode("small","ai-library-folder-pending",folder.unreviewed+" awaiting review");
+  copy.append(title,meta,pending);
+  const count=aiLibraryNode("span","ai-library-folder-count",String(folder.total));
+  const arrow=aiLibraryNode("span","ai-library-folder-arrow","›");
+  button.append(icon,copy,count,arrow);
+  grid.append(button);
+ });
+ host.append(grid);
+}
+function renderAiExplanationCard(item){
+ const card=aiLibraryNode("article","ai-explanation-card");
+ card.dataset.explanationId=item.explanationId;
+ const header=aiLibraryNode("div","ai-explanation-card-head");
+ const identity=aiLibraryNode("div","ai-explanation-identity");
+ const scope=aiLibraryNode("small","",[programLabel(item.program),"Year "+item.year,item.subject,item.topic].filter(Boolean).join(" · "));
+ const model=aiLibraryNode("small","",String(item.model||"Workers AI")+" · "+String(item.createdAt||"").replace("T"," ").slice(0,16));
+ identity.append(scope,model);
+ const badge=aiLibraryNode("span","ai-review-badge",item.verificationStatus==="approved"?"Approved":item.verificationStatus==="rejected"?"Rejected":"Awaiting review");
+ badge.dataset.status=item.verificationStatus;
+ header.append(identity,badge);
+ const question=aiLibraryNode("h4","ai-explanation-question",item.question||"Question text unavailable.");
+ const options=aiLibraryNode("ol","ai-explanation-options");
+ (Array.isArray(item.options)?item.options:[]).forEach((option,index)=>{
+  const optionRow=aiLibraryNode("li","",String.fromCharCode(65+index)+". "+option);
+  if(index===Number(item.correctOption))optionRow.classList.add("is-correct");
+  options.append(optionRow);
+ });
+ const answer=aiLibraryNode("p","ai-explanation-correct","Stored answer: "+(item.correctAnswer||"Option "+String.fromCharCode(65+(Number(item.correctOption)||0))));
+ const explanation=aiLibraryNode("div","ai-explanation-content",item.text||"No explanation text was saved.");
+ const footer=aiLibraryNode("div","ai-explanation-card-footer");
+ const fingerprint=aiLibraryNode("small","","Question fingerprint: "+String(item.questionHash||"").slice(0,16)+"…");
+ footer.append(fingerprint);
+ if(item.verificationStatus!=="rejected"){
+  const actions=aiLibraryNode("div","ai-explanation-review-actions");
+  if(item.verificationStatus!=="approved"){
+   const approve=aiLibraryNode("button","button button-primary","Approve");
+   approve.type="button";approve.dataset.aiReview="approved";actions.append(approve);
+  }
+  const reject=aiLibraryNode("button","button button-outline","Reject");
+  reject.type="button";reject.dataset.aiReview="rejected";actions.append(reject);
+  footer.append(actions);
+ }
+ card.append(header,question,options,answer,explanation,footer);
+ return card;
+}
+async function renderAiLibrary({append=false}={}){
+ const host=ctx.$("#aiLibraryList");
+ if(!host)return;
  const status=ctx.$("#aiLibraryStatusFilter")?.value||"unreviewed";
  const query=ctx.$("#aiLibrarySearch")?.value||"";
+ renderAiLibraryBreadcrumbs();
+ if(!append){
+  host.replaceChildren();
+  host.append(aiLibraryNode("div","empty-state",aiLibraryState.level==="questions"?"Loading explanations in this topic…":"Loading library folders…"));
+ }
  try{
-  const result=await ctx.listAiExplanations({status,query,limit:30});
+  const isTopic=aiLibraryState.level==="questions";
+  const result=await ctx.listAiExplanations({
+   status,query,limit:30,offset:append?aiLibraryState.offset:0,
+   program:aiLibraryState.program,year:aiLibraryState.year,
+   subject:aiLibraryState.subject,topic:aiLibraryState.topic
+  });
   const summary=result.summary||{};
   [["#aiCountTotal","total"],["#aiCountPending","unreviewed"],["#aiCountApproved","approved"],["#aiCountRejected","rejected"]].forEach(([selector,key])=>{const node=ctx.$(selector);if(node)node.textContent=String(Number(summary[key])||0)});
-  host.replaceChildren();
-  const rows=Array.isArray(result.explanations)?result.explanations:[];
-  if(!rows.length){
-   const empty=document.createElement("div");empty.className="empty-state";
-   empty.textContent=query?"No explanations match this search.":"No explanations in this category yet. New shared explanations will appear here after a student requests them.";
-   host.append(empty);return;
+  if(!isTopic){
+   renderAiFolderCards(Array.isArray(result.folders)?result.folders:[]);
+   return;
   }
-  rows.forEach(item=>{
-   const card=document.createElement("article");card.className="ai-explanation-card";card.dataset.explanationId=item.explanationId;
-   const header=document.createElement("div");header.className="ai-explanation-card-head";
-   const identity=document.createElement("div");identity.className="ai-explanation-identity";
-   const scope=document.createElement("small");scope.textContent=[programLabel(item.program), "Year "+item.year,item.subject,item.topic].filter(Boolean).join(" · ");
-   const model=document.createElement("small");model.textContent=String(item.model||"Workers AI")+" · "+String(item.createdAt||"").replace("T"," ").slice(0,16);
-   identity.append(scope,model);
-   const badge=document.createElement("span");badge.className="ai-review-badge";badge.dataset.status=item.verificationStatus;
-   badge.textContent=item.verificationStatus==="approved"?"Approved":item.verificationStatus==="rejected"?"Rejected":"Awaiting review";
-   header.append(identity,badge);
-   const question=document.createElement("h4");question.className="ai-explanation-question";question.textContent=item.question||"Question text unavailable.";
-   const options=document.createElement("ol");options.className="ai-explanation-options";
-   (Array.isArray(item.options)?item.options:[]).forEach((option,index)=>{
-    const optionRow=document.createElement("li");optionRow.textContent=String.fromCharCode(65+index)+". "+option;
-    if(index===Number(item.correctOption))optionRow.classList.add("is-correct");
-    options.append(optionRow);
-   });
-   const answer=document.createElement("p");answer.className="ai-explanation-correct";answer.textContent="Stored answer: "+(item.correctAnswer||"Option "+String.fromCharCode(65+(Number(item.correctOption)||0)));
-   const explanation=document.createElement("div");explanation.className="ai-explanation-content";explanation.textContent=item.text||"No explanation text was saved.";
-   const footer=document.createElement("div");footer.className="ai-explanation-card-footer";
-   const fingerprint=document.createElement("small");fingerprint.textContent="Question fingerprint: "+String(item.questionHash||"").slice(0,16)+"…";
-   footer.append(fingerprint);
-   if(item.verificationStatus!=="rejected"){
-    const actions=document.createElement("div");actions.className="ai-explanation-review-actions";
-    if(item.verificationStatus!=="approved"){
-     const approve=document.createElement("button");approve.type="button";approve.className="button button-primary";approve.dataset.aiReview="approved";approve.textContent="Approve";
-     actions.append(approve);
-    }
-    const reject=document.createElement("button");reject.type="button";reject.className="button button-outline";reject.dataset.aiReview="rejected";reject.textContent="Reject";
-    actions.append(reject);footer.append(actions);
-   }
-   card.append(header,question,options,answer,explanation,footer);host.append(card);
-  });
+  if(!append)host.replaceChildren();
+  const rows=Array.isArray(result.explanations)?result.explanations:[];
+  rows.forEach(item=>host.append(renderAiExplanationCard(item)));
+  aiLibraryState.offset=(Number(result.offset)||0)+rows.length;
+  aiLibraryState.hasMore=result.hasMore===true;
+  if(!rows.length&&!append)host.append(aiLibraryNode("div","empty-state",query?"No explanations match this search in this topic.":"No explanations are saved in this topic yet."));
+  const oldMore=host.querySelector("[data-ai-load-more]");
+  oldMore?.remove();
+  if(aiLibraryState.hasMore){
+   const more=aiLibraryNode("button","button button-outline ai-library-load-more","Load more explanations");
+   more.type="button";more.dataset.aiLoadMore="true";
+   host.append(more);
+  }
  }catch(error){
-  host.replaceChildren();
-  const empty=document.createElement("div");empty.className="empty-state";empty.textContent=error.message||"Could not load the AI explanation library.";
-  host.append(empty);
+  if(!append)host.replaceChildren();
+  host.append(aiLibraryNode("div","empty-state",error.message||"Could not load the AI explanation library."));
  }
 }
+
 function bindAdminEvents(){
  if(adminEventsBound)return;adminEventsBound=true;
  ctx.$$("#adminTabButtons [data-admin-tab]").forEach(b=>b.addEventListener("click",()=>setAdminTab(b.dataset.adminTab)));
