@@ -86,7 +86,9 @@ function renderPremiumBadge() {
   const active = mySubscriptions.some(item =>
     item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
   );
-  $("#studyPremiumBadge")?.classList.toggle("hidden", !active);
+  const badge = $("#studyPremiumBadge");
+  badge?.classList.toggle("hidden", !active);
+  badge?.setAttribute("aria-hidden", active ? "false" : "true");
   // Gold treatment applies only to the Account button user glyph.
   $("#authOpenBtn")?.classList.toggle("is-premium-account", active);
   const premiumButton = $("#paymentOpenBtn");
