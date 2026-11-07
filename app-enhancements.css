@@ -77,3 +77,13 @@
 .demo-premium-pitch .button{flex:0 0 auto;white-space:nowrap;font-size:11px;padding:10px 13px}
 body.dark .demo-premium-pitch{background:linear-gradient(120deg,#342d1e,#1d2921);border-color:#65532e}
 @media(max-width:620px){.demo-premium-pitch{align-items:stretch;flex-direction:column}.demo-premium-pitch .button{width:100%}}
+
+.ai-library-status-card{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 16px;padding:15px 17px;border:1px solid var(--line);border-radius:15px;background:var(--surface-2)}
+.ai-library-status-copy{display:grid;gap:5px;min-width:0}
+.ai-library-status-copy>strong{font-size:13px}
+.ai-library-status-copy>p{margin:0;color:var(--muted);font-size:11px;line-height:1.5}
+#aiLibraryStatus[data-state="success"]{color:#148447}
+#aiLibraryStatus[data-state="warning"]{color:#94610b}
+#aiLibraryStatus[data-state="error"]{color:#b4232b}
+.ai-library-status-card .button{flex:0 0 auto}
+@media(max-width:620px){.ai-library-status-card{align-items:stretch;flex-direction:column}.ai-library-status-card .button{width:100%}}
