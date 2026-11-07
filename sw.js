@@ -1,10 +1,13 @@
-const CACHE_NAME = "drmcq-static-v1";
+const CACHE_NAME = "drmcq-static-v2";
 const APP_SHELL = [
   "/",
   "/index.html",
   "/offline.html",
   "/manifest.webmanifest",
   "/payments.css",
+  "/app.css",
+  "/app-enhancements.css",
+  "/curriculum.json",
   "/app.js",
   "/firebase-auth.js?v=same-origin-auth-proxy-20261105-1",
   "/payments-loader.js",
