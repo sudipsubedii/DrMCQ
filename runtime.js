@@ -1,3 +1,4 @@
+import { onINP } from "web-vitals";
 const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
 const wait = (ms, signal) => new Promise((resolve, reject) => {
   if (signal?.aborted) return reject(signal.reason || new DOMException("Aborted", "AbortError"));
@@ -122,3 +123,17 @@ export const screenLifecycle = (() => {
     get activeScreen() { return screen; }
   };
 })();
+
+export function startINPMonitoring() {
+  onINP(metric => {
+    const report = {
+      value: Math.round(metric.value),
+      rating: metric.rating,
+      id: metric.id,
+      delta: Math.round(metric.delta)
+    };
+    window.drmcqWebVitals = { ...(window.drmcqWebVitals || {}), INP: report };
+    document.documentElement.dataset.inpMs = String(report.value);
+    if (report.value > 200) console.warn("DrMCQ INP exceeds the 200 ms target:", report);
+  }, { reportAllChanges: true });
+}

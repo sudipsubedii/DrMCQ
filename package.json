@@ -11,5 +11,8 @@
     "esbuild": "^0.25.0",
     "svgo": "^4.0.0",
     "@playwright/test": "^1.56.0"
+  },
+  "dependencies": {
+    "web-vitals": "^6.2.3"
   }
 }
