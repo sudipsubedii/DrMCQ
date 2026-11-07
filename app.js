@@ -830,7 +830,9 @@ const adminContext = {
   updateStats: updateStats,
   renderTopics: renderTopics,
   showToast: showToast,
-  checkAiLibrary: () => window.drmcqFirestore?.checkAiLibrary()
+  checkAiLibrary: () => window.drmcqFirestore?.checkAiLibrary(),
+  listAiExplanations: options => window.drmcqFirestore?.listAiExplanations(options),
+  reviewAiExplanation: (id,status) => window.drmcqFirestore?.reviewAiExplanation(id,status)
 };
 let adminModulePromise;
 function loadAdminModule(){
