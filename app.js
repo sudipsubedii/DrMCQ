@@ -581,7 +581,7 @@ function renderQuestion(){
  q.options.forEach((option,i)=>{const btn=document.createElement("button");btn.className="option";btn.type="button";if(examMode&&chosenIndex===i)btn.classList.add("selected");if(reviewActive&&i===q.correct_option)btn.classList.add("correct");if(reviewActive&&chosenIndex===i){btn.classList.add("selected");if(!selectedIsCorrect)btn.classList.add("incorrect")}btn.innerHTML=`<span class="option-letter">${String.fromCharCode(65+i)}</span><span>${escapeHTML(option)}</span>`;if(reviewActive){btn.disabled=true;btn.setAttribute("aria-disabled","true")}$("#options").append(btn)});
  if(!examMode&&!reviewActive&&answered)$$(".option")[chosenIndex]?.classList.add("selected");
  if(aiPanelActive){const status=$("#reviewAnswerStatus");status.className="review-answer-status";if(chosenIndex===null){status.textContent=reviewActive?"Not answered":"Answer selected";status.classList.add("unanswered-text")}else if(selectedIsCorrect){status.textContent=reviewActive?"Your selected answer · Correct":"Correct answer";status.classList.add("correct-text")}else{status.textContent=reviewActive?"Your selected answer · Incorrect":"Incorrect — review the green option";status.classList.add("incorrect-text")}
-  const cacheKey=`${questionIndex}:${q.question}:${chosenIndex}`,cached=aiExplanationCache.get(cacheKey),canExplain=Boolean(q.bankId&&q.questionId);$("#aiExplanation").classList.toggle("hidden",!cached);$("#aiExplanation").textContent=cached||"";$("#aiAllowanceText").textContent=!canExplain?"AI explanations require a published Firebase question bank.":(aiRemainingToday===null?"5 quick explanations per day":`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today`);$("#askChatGPT").disabled=aiRequestPending||!canExplain;
+  const cacheKey=`${questionIndex}:${q.question}:${chosenIndex}`,cached=aiExplanationCache.get(cacheKey),canExplain=Boolean(q.bankId&&q.questionId);$("#aiExplanation").classList.toggle("hidden",!cached);$("#aiExplanation").textContent=cached||"";$("#aiAllowanceText").textContent=!canExplain?"AI explanations require a published Firebase question bank.":(aiRemainingToday===null?"5 new AI generations/day · saved answers free":`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today`);$("#askChatGPT").disabled=aiRequestPending||!canExplain;
  }else{$("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";$("#askChatGPT").disabled=false}
  $("#progressBar").style.width=`${(questionIndex+(reviewActive?1:0))/Math.max(1,activeQuestions.length)*100}%`;
  if(reviewActive){$("#questionText").classList.remove("review-page-transition");void $("#questionText").offsetWidth;$("#questionText").classList.add("review-page-transition")}updateQuizStats();
@@ -591,22 +591,45 @@ async function askChatGPTExplanation(){
  if(!isExamResult&&!answered){showToast("Choose an answer first to get an explanation.");return}
  if(aiRequestPending)return;
  cancelAutoNext();
- const q=activeQuestions[questionIndex];if(!q)return;const selected=isExamResult?(Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null):chosenIndex;const cacheKey=`${questionIndex}:${q.question}:${selected}`;
+ const q=activeQuestions[questionIndex];if(!q)return;
+ const selected=isExamResult?(Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null):chosenIndex;
+ const cacheKey=`${questionIndex}:${q.question}:${selected}`;
  if(aiExplanationCache.has(cacheKey)){$("#aiExplanation").classList.remove("hidden");$("#aiExplanation").textContent=aiExplanationCache.get(cacheKey);return}
  const aiButton=$("#askChatGPT"),panel=$("#aiExplanation");
- aiRequestPending=true;aiButton.disabled=true;aiButton.textContent="Preparing explanation…";panel.classList.remove("hidden");panel.textContent="Generating a quick explanation…";
+ aiRequestPending=true;aiButton.disabled=true;aiButton.textContent="Preparing shared explanation…";
+ panel.classList.remove("hidden");panel.textContent="Checking DrMCQ's shared answer library…";
  try{
-  if(!window.drmcqAuth?.getCurrentUser?.())throw new Error("Sign in to use AI explanations.");
+  if(!window.drmcqAuth?.getCurrentUser?.())throw new Error("Sign in to use DrMCQ AI explanations.");
   if(!q.bankId||!q.questionId)throw new Error("AI explanations require a published Firebase question bank.");
   const isReview=isExamResult&&examReviewMode;
   if(isReview&&!activeExamResultId&&examSavePromise)await examSavePromise;
   if(isReview&&!activeExamResultId)throw new Error("This exam result could not be saved. Publish the updated Firestore rules, then submit another exam.");
-  const token=await window.drmcqAuth.getIdToken();const deviceCredential=window.drmcqAuth.getDeviceCredential();const payload={mode:isReview?"review":"practice",attemptId:isReview?activeExamResultId:null,bankId:q.bankId,questionId:q.questionId,program:path.program,year:path.year,subject:path.subject,topic:q.topic||path.topic||"",question:q.question,options:q.options,selectedOption:selected};
-  const response=await fetch("/api/ask-explanation",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`,"X-DrMCQ-Device-Credential":deviceCredential},body:JSON.stringify(payload)});
-  const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"AI explanation could not be generated. Please try again.");const explanation=String(data.explanation||"").trim();if(!explanation)throw new Error("The AI service returned an empty explanation. Please try again.");
-  aiExplanationCache.set(cacheKey,explanation);aiRemainingToday=Number.isInteger(data.remaining)?data.remaining:aiRemainingToday;panel.textContent=explanation;$("#aiAllowanceText").textContent=aiRemainingToday===null?"Daily allowance applies":`${aiRemainingToday} quick explanation${aiRemainingToday===1?"":"s"} remaining today`;
- }catch(error){panel.textContent=error.message||"Could not generate an explanation. Please try again."}
- finally{aiRequestPending=false;aiButton.disabled=false;aiButton.innerHTML='<span aria-hidden="true">✦</span> Ask ChatGPT'}
+  const token=await window.drmcqAuth.getIdToken();
+  const deviceCredential=window.drmcqAuth.getDeviceCredential();
+  const payload={mode:isReview?"review":"practice",attemptId:isReview?activeExamResultId:null,bankId:q.bankId,questionId:q.questionId,program:path.program,year:path.year,subject:path.subject,topic:q.topic||path.topic||"",question:q.question,options:q.options,selectedOption:selected};
+  let response=null,data={};
+  for(let attempt=0;attempt<10;attempt++){
+   response=await fetch("/api/ask-explanation",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`,"X-DrMCQ-Device-Credential":deviceCredential},body:JSON.stringify(payload)});
+   data=await response.json().catch(()=>({}));
+   if(response.status!==202||data.status!=="processing")break;
+   panel.textContent="Another student is generating this explanation. DrMCQ will share it here as soon as it is saved…";
+   await new Promise(resolve=>setTimeout(resolve,Math.max(700,Math.min(1800,Number(data.retryAfterMs)||1200))));
+  }
+  if(!response||response.status===202)throw new Error("This explanation is still being prepared. Please try again in a few seconds.");
+  if(!response.ok)throw new Error(data.message||data.error||"AI explanation could not be generated. Please try again.");
+  const explanation=String(data.explanation||"").trim();
+  if(!explanation)throw new Error("The shared explanation service returned an empty result. Please try again.");
+  const sourceLabel=data.cached?"Shared DrMCQ answer · reused":"Saved to shared DrMCQ answer library";
+  const reviewLabel=data.verificationStatus==="approved"?"Reviewer approved":"AI-generated · awaiting medical review";
+  const display=sourceLabel+" · "+reviewLabel+"\n\n"+explanation;
+  aiExplanationCache.set(cacheKey,display);
+  aiRemainingToday=Number.isInteger(data.remaining)?data.remaining:aiRemainingToday;
+  panel.textContent=display;
+  $("#aiAllowanceText").textContent=data.cached
+   ?"Saved answer reused · no new AI generation used"
+   :(aiRemainingToday===null?"New-generation daily allowance applies":`${aiRemainingToday} new AI generation${aiRemainingToday===1?"":"s"} remaining today · saved answers are free`);
+ }catch(error){panel.textContent=error.message||"Could not retrieve a shared explanation. Please try again."}
+ finally{aiRequestPending=false;aiButton.disabled=false;aiButton.innerHTML='<span aria-hidden="true">✦</span> Explain this MCQ'}
 }
 function showFeedback(){
  const q=activeQuestions[questionIndex];if(!q)return;
