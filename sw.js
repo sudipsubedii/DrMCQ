@@ -4,9 +4,11 @@ const APP_SHELL = [
   "/index.html",
   "/offline.html",
   "/manifest.webmanifest",
-  "/payments.css?v=premium-account-glyph-gold-20261105-1",
+  "/payments.css",
+  "/app.js",
   "/firebase-auth.js?v=same-origin-auth-proxy-20261105-1",
-  "/payments.js?v=premium-account-glyph-gold-20261105-1",
+  "/payments-loader.js",
+  "/service-worker-register.js",
   "/firebase-config.js",
   "/assets/logos/app-icon.svg"
 ];
