@@ -84,6 +84,11 @@ export async function onRequestGet({ request, env }) {
   if (auth.response) return auth.response;
   if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
   try {
+    try {
+      await pruneOldExamResults(env, auth.user.uid);
+    } catch (retentionError) {
+      console.error("DrMCQ exam-history retention during read failed:", retentionError);
+    }
     const params = new URLSearchParams({ pageSize: "10", orderBy: "createdAt desc" });
     const result = await firestoreFetch(env, `users/${encodeURIComponent(auth.user.uid)}/examResults?${params.toString()}`);
     const rows = (result?.documents || []).map(decodeDocument);
