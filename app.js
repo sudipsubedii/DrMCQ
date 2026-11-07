@@ -599,6 +599,7 @@ const adminContext = {
   get adminBanks(){return adminBanks}, set adminBanks(value){adminBanks=value},
   get cloudBanks(){return cloudBanks}, set cloudBanks(value){cloudBanks=value},
   $: $,
+  $$: $$,
   escapeAttr: escapeAttr,
   escapeHTML: escapeHTML,
   slug: slug,
