@@ -321,6 +321,12 @@ async function refreshAdminSettings() {
 }
 async function saveAdminSettings() {
   const button = $("#savePaymentSettingsBtn");
+  if (!validateFormFields([
+    { element: $("#adminPlanName"), validate: value => value.length < 2 ? "Enter a plan name." : "" },
+    { element: $("#adminPrice1Month"), validate: value => !(Number(value) > 0) ? "Enter a positive one-month price." : "" },
+    { element: $("#adminPrice6Months"), validate: value => !(Number(value) > 0) ? "Enter a positive six-month price." : "" },
+    { element: $("#adminPrice12Months"), validate: value => !(Number(value) > 0) ? "Enter a positive twelve-month price." : "" }
+  ])) return;
   if (button.dataset.busy === "true") return;
   button.dataset.busy = "true";
   button.disabled = true;
@@ -403,6 +409,13 @@ async function refreshCouponCards() {
 }
 async function createCouponCard() {
   const button = $("#createCouponBtn");
+  const discountType = $("#couponDiscountType").value;
+  if (!validateFormFields([
+    { element: $("#couponTitle"), validate: value => value.length < 2 ? "Enter a coupon title." : "" },
+    { element: $("#couponCode"), validate: value => value && !/^[A-Z0-9-]{4,32}$/i.test(value) ? "Use 4–32 letters, numbers or hyphens for the coupon code." : "" },
+    { element: $("#couponDiscountValue"), validate: value => !(Number(value || 100) > 0) || (discountType === "percent" && Number(value) > 100) ? "Enter a valid positive discount (up to 100%)." : "" },
+    { element: $("#couponMaxUses"), validate: value => value && (!Number.isInteger(Number(value)) || Number(value) < 0) ? "Maximum uses must be a non-negative whole number." : "" }
+  ])) return;
   if (button.dataset.busy === "true") return;
   button.dataset.busy = "true";
   button.disabled = true;
