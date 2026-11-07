@@ -19,6 +19,7 @@ let selectedMethod = "esewa";
 let planConfig = null;
 let currentQuote = null;
 let lastRequest = null;
+let pendingPaymentRequestId = null;
 let mySubscriptions = [];
 let selectedProgram = "";
 let selectedYear = "";
@@ -40,6 +41,7 @@ async function paymentApi(action, { method = "GET", body = null, params = {} } =
     "X-DrMCQ-Device-Credential": auth.getDeviceCredential()
   };
   if (body !== null) headers["Content-Type"] = "application/json";
+  if (body?.requestId) headers["Idempotency-Key"] = body.requestId;
   const query = new URLSearchParams({ action, ...Object.fromEntries(Object.entries(params).map(([key, value]) => [key, String(value)])) });
   const url = "/api/payments" + (method === "GET" ? "?" + query.toString() : "");
   const response = await fetchWithRetry(url, {
@@ -596,10 +598,12 @@ async function initializePayments() {
     button.setAttribute("aria-busy", "true");
     setMessage($("#paymentFormMessage"), "Submitting your payment request…");
     try {
+      pendingPaymentRequestId ||= crypto.randomUUID().replace(/-/g, "");
       const request = await paymentApi("", {
         method: "POST",
         body: {
           action: "create-request",
+          requestId: pendingPaymentRequestId,
           method: selectedMethod,
           program: selectedProgram,
           year: Number(selectedYear),
@@ -611,6 +615,7 @@ async function initializePayments() {
         }
       });
       lastRequest = request;
+      pendingPaymentRequestId = null;
       $("#paymentReference").value = "";
       $("#paymentCouponCode").value = "";
       $("#paymentCouponMessage").textContent = "";

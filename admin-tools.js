@@ -3,14 +3,14 @@ function openAdmin(){refreshUploadSubjects();renderUploadedFiles();ctx.$("#admin
 
 function refreshUploadSubjects(){const p=ctx.$("#uploadProgram").value,yearSelect=ctx.$("#uploadYear"),yearMap=ctx.curriculum[p]||{},availableYears=Object.keys(yearMap).sort((a,b)=>Number(a)-Number(b)),previousYear=yearSelect.value;yearSelect.replaceChildren();availableYears.forEach(y=>{const option=document.createElement("option");option.value=y;option.textContent="Year "+y;yearSelect.append(option)});yearSelect.value=availableYears.includes(previousYear)?previousYear:(availableYears[0]||"");const y=yearSelect.value,select=ctx.$("#uploadSubject");select.replaceChildren();Object.keys(yearMap[y]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;select.append(o)});if(ctx.path.program===p&&String(ctx.path.year)===y&&ctx.path.subject&&[...select.options].some(o=>o.value===ctx.path.subject))select.value=ctx.path.subject;ctx.$("#uploadTopic").value=ctx.path.program===p&&String(ctx.path.year)===y&&ctx.path.subject?ctx.path.topic||"":""}
 
-function parseImport(raw){let data=JSON.parse(raw);let meta={};let qs;if(Array.isArray(data))qs=data;else if(data&&typeof data==="object"){meta={program:data.program,year:data.year,subject:data.subject,topic:data.topic};qs=data.questions||data.mcqs||data.items}if(!Array.isArray(qs))throw new Error("JSON must be an array or an object containing a questions array.");return {meta,qs}}
+async function parseImport(raw){let data;if(raw.length>262144&&typeof Worker!=="undefined"){data=await new Promise((resolve,reject)=>{const worker=new Worker("./json-import-worker.js",{type:"module"});const timer=setTimeout(()=>{worker.terminate();reject(new Error("Question file parsing timed out. Try a smaller file."))},20000);worker.onmessage=event=>{clearTimeout(timer);worker.terminate();event.data?.error?reject(new Error(event.data.error)):resolve(event.data.data)};worker.onerror=event=>{clearTimeout(timer);worker.terminate();reject(new Error(event.message||"Could not parse question file."))};worker.postMessage(raw)})}else data=JSON.parse(raw);let meta={};let qs;if(Array.isArray(data))qs=data;else if(data&&typeof data==="object"){meta={program:data.program,year:data.year,subject:data.subject,topic:data.topic};qs=data.questions||data.mcqs||data.items}if(!Array.isArray(qs))throw new Error("JSON must be an array or an object containing a questions array.");return {meta,qs}}
 
 async function previewSelectedFile(){
  const file=ctx.$("#jsonFile").files[0],host=ctx.$("#filePicked");
  if(!file){host.textContent="";host.classList.add("hidden");return;}
  host.classList.remove("hidden");host.textContent="Reading JSON preview…";
  try{
-  const {meta,qs}=parseImport(await file.text());
+  const {meta,qs}=await parseImport(await file.text());
   const program=String(meta.program||ctx.$("#uploadProgram").value).toUpperCase();
   const year=String(meta.year||ctx.$("#uploadYear").value).replace(/\D/g,"");
   const subject=String(meta.subject||ctx.$("#uploadSubject").value);

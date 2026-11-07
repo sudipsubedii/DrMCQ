@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
 const generated = path.join(dist, "assets", "build");
 const publicFiles = [
-  "index.html", "privacy.html", "terms.html", "offline.html", "manifest.webmanifest",
+  "index.html", "privacy.html", "terms.html", "offline.html", "manifest.webmanifest", "json-import-worker.js",
   "_headers", "sw.js", "payments.css", "service-worker-register.js", "assets"
 ];
 

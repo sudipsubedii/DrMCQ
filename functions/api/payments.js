@@ -287,6 +287,18 @@ async function handleGet(request, env, user) {
   return json({ error: "INVALID_ACTION" }, 400);
 }
 async function createPaymentRequest(env, user, body) {
+  const requestId = String(body.requestId || "").trim().toLowerCase();
+  if (requestId && !/^[a-f0-9]{32}$/.test(requestId)) {
+    return json({ error: "INVALID_REQUEST_ID", message: "Refresh the payment form and try again." }, 400);
+  }
+  if (requestId) {
+    const existing = await getDocument(env, "paymentRequests/" + requestId);
+    if (existing) {
+      const prior = decodeDocument(existing);
+      if (prior.userUid !== user.uid) return json({ error: "IDEMPOTENCY_CONFLICT", message: "This request key is already in use. Refresh the form and try again." }, 409);
+      return json({ ...prior, autoApproved: prior.status === "approved" && prior.method === "coupon", idempotentReplay: true }, 200);
+    }
+  }
   const couponCode = String(body.couponCode || "").trim().toUpperCase();
   const program = String(body.program || "").trim();
   const year = Number(body.year);
@@ -330,7 +342,7 @@ async function createPaymentRequest(env, user, body) {
     couponRecord = found.record;
   }
 
-  const id = crypto.randomUUID().replace(/-/g, "");
+  const id = requestId || crypto.randomUUID().replace(/-/g, "");
   const now = new Date().toISOString();
   const autoApproved = isCouponOnly;
   const fields = {
