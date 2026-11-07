@@ -117,7 +117,7 @@ async function beginExam(){
 }
 function startExamTimer(){
  clearInterval(ctx.examTimerInterval);updateExamTimer();
- ctx.examTimerInterval=setInterval(()=>{if(!ctx.examMode){clearInterval(ctx.examTimerInterval);return}updateExamTimer();if(Date.now()>=ctx.examDeadline)finishExam("time expired")},250);
+ ctx.examTimerInterval=setInterval(()=>{if(!ctx.examMode){clearInterval(ctx.examTimerInterval);return}updateExamTimer();if(Date.now()>=ctx.examDeadline)finishExam("time expired")},1000);
 }
 function updateExamTimer(){
  const remaining=Math.max(0,Math.ceil((ctx.examDeadline-Date.now())/1000));
