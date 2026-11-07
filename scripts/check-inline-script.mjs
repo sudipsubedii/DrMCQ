@@ -17,4 +17,20 @@ for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi))
   new vm.Script(source, { filename: "index.html:inline-script-" + (++checked) });
 }
 if (!checked) console.log("No inline JavaScript scripts remain; app.js syntax checked separately.");
-console.log(`Checked syntax for ${checked} inline JavaScript script(s).`);
+
+const appSource = fs.readFileSync("app.js", "utf8");
+const indexSource = fs.readFileSync("index.html", "utf8");
+if (!appSource.includes("activeQuestions=randomSample(pool,pool.length)")) {
+  throw new Error("Premium topic practice must load the complete question pool.");
+}
+if (/activeQuestions\s*=\s*randomSample\(pool,\s*10\)/.test(appSource)) {
+  throw new Error("The demo question cap must not be applied to premium topic practice.");
+}
+if (!appSource.includes("rows.slice(0,10)")) {
+  throw new Error("The 10-question year-preview cap must remain in place.");
+}
+if (!indexSource.includes(".study-premium-badge.hidden{display:none!important}")) {
+  throw new Error("The premium crown hidden state must override its visible layout rule.");
+}
+
+console.log(`Checked syntax for ${checked} inline JavaScript script(s) and premium access UI guards.`);
