@@ -146,7 +146,6 @@ async function refreshCloudBanks({rerender=false}={}){
  }catch(error){console.error("DrMCQ could not refresh published question banks:",error);}
 }
 function escapeAttr(v){return escapeHTML(v).replace(/`/g,"&#96;")}
-function saveBank(){localStorage.setItem(STORE_KEY,JSON.stringify(questionBank))}
 function escapeHTML(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function slug(v){return String(v||"").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")}
 function allTopics(){let list=[];for(const program of Object.keys(curriculum))for(const year of Object.keys(curriculum[program]))for(const subject of Object.keys(curriculum[program][year]))for(const topic of curriculum[program][year][subject])list.push({program,year,subject,topic});return list}
@@ -294,7 +293,6 @@ function renderYears(program){
   });
   $("#browseContent").replaceChildren(grid);updateStats();
 }
-async function startYearPreview(program,year){renderSubjects(program,String(year));}
 function createDemoPreviewPanel(program,year){
  const panel=document.createElement("section");panel.className="demo-preview-panel";
  const top=document.createElement("div");top.className="demo-preview-panel-top";
