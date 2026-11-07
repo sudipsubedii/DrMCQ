@@ -1,0 +1,12 @@
+{
+  "name": "drmcq",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check-inline-script.mjs && node scripts/check-two-device-security.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

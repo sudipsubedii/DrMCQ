@@ -1,0 +1,67 @@
+import { build } from "esbuild";
+import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const dist = path.join(root, "dist");
+const generated = path.join(dist, "assets", "build");
+const excluded = new Set([".git", "node_modules", "dist", "device-registry-worker", "scripts", ".github"]);
+const publicFiles = [
+  "index.html", "privacy.html", "terms.html", "offline.html", "manifest.webmanifest",
+  "_headers", "sw.js", "payments.css", "assets"
+];
+
+await rm(dist, { recursive: true, force: true });
+await mkdir(generated, { recursive: true });
+for (const entry of publicFiles) {
+  await cp(path.join(root, entry), path.join(dist, entry), { recursive: true });
+}
+
+const result = await build({
+  absWorkingDir: root,
+  entryPoints: {
+    app: "app.js",
+    "firebase-auth": "firebase-auth.js",
+    "payments-loader": "payments-loader.js"
+  },
+  outdir: generated,
+  entryNames: "[name]-[hash]",
+  chunkNames: "chunks/[name]-[hash]",
+  bundle: true,
+  splitting: true,
+  format: "esm",
+  target: ["es2022"],
+  minify: true,
+  treeShaking: true,
+  sourcemap: false,
+  metafile: true,
+  external: ["https://www.gstatic.com/*"]
+});
+
+const outputs = result.metafile.outputs;
+const entryFile = name => {
+  const item = Object.entries(outputs).find(([file, meta]) => meta.entryPoint === name);
+  if (!item) throw new Error("Missing generated entry: " + name);
+  return "./" + path.relative(dist, path.join(root, item[0])).split(path.sep).join("/");
+};
+let html = await readFile(path.join(dist, "index.html"), "utf8");
+html = html.replace('<script type="module" src="./app.js"></script>',
+  '<script type="module" src="' + entryFile("app.js") + '"></script>');
+html = html.replace('<script type="module" src="./firebase-auth.js?v=same-origin-auth-proxy-20261105-1"></script>',
+  '<script type="module" src="' + entryFile("firebase-auth.js") + '"></script>');
+html = html.replace('<script src="./payments-loader.js"></script>',
+  '<script type="module" src="' + entryFile("payments-loader.js") + '"></script>');
+await writeFile(path.join(dist, "index.html"), html);
+
+const appShell = [
+  "/", "/index.html", "/offline.html", "/manifest.webmanifest",
+  "/payments.css", ...Object.keys(outputs).map(file => "/" + path.relative(dist, path.join(root, file)).split(path.sep).join("/"))
+];
+const swPath = path.join(dist, "sw.js");
+let sw = await readFile(swPath, "utf8");
+sw = sw.replace(/const APP_SHELL = \[[\s\S]*?\];/,
+  "const APP_SHELL = " + JSON.stringify([...new Set(appShell)]) + ";");
+await writeFile(swPath, sw);
+
+console.log("DrMCQ production build complete: " + Object.keys(outputs).length + " hashed JavaScript files.");
