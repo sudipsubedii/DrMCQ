@@ -132,7 +132,7 @@ async function renderAiLibrary({append=false}={}){
  const host=ctx.$("#aiLibraryList");
  if(!host)return;
  const renderRun=++aiLibraryRenderRun;
- const status=ctx.$("#aiLibraryStatusFilter")?.value||"unreviewed";
+ const status=ctx.$("#aiLibraryStatusFilter")?.value||"all";
  const query=ctx.$("#aiLibrarySearch")?.value||"";
  renderAiLibraryBreadcrumbs();
  const hint=ctx.$("#aiLibraryFolderHint");
