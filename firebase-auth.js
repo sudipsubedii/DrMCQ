@@ -31,6 +31,7 @@ function setDeviceGate(title, detail, { checking = false, retry = false, signOut
       status = document.createElement("span");
       status.id = statusId;
       status.className = "device-verification-status";
+      status.style.cssText = "display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--muted);font-size:11px;font-weight:650";
       status.setAttribute("role", "status");
       status.setAttribute("aria-live", "polite");
       const topbar = document.querySelector(".topbar");
