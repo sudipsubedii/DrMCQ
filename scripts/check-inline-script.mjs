@@ -3,8 +3,6 @@ import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 
 const html = fs.readFileSync("index.html", "utf8");
-const app = fs.readFileSync("app.js", "utf8");
-new vm.Script(app, { filename: "app.js" });
 for (const file of ["app.js", "exam-mode.js", "admin-tools.js", "payments-loader.js", "firebase-auth.js", "runtime.js", "json-import-worker.js"]) {
   const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
   if (result.status !== 0) throw new Error("Syntax check failed for " + file + ": " + (result.stderr || result.stdout));
