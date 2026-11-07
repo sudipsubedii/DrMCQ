@@ -52,9 +52,79 @@ export async function onRequestGet({ request, env }) {
   }
 
   const url = new URL(request.url);
-  if (url.searchParams.get("action") !== "health") {
-    return json({ error: "INVALID_ACTION" }, 400);
+  const action = url.searchParams.get("action") || "health";
+
+  if (action === "list") {
+    if (!env.DB || typeof env.DB.prepare !== "function") return json({ error: "D1_BINDING_MISSING" }, 503);
+    const status = url.searchParams.get("status") || "all";
+    const allowedStatuses = ["all", "unreviewed", "approved", "rejected"];
+    if (!allowedStatuses.includes(status)) return json({ error: "INVALID_STATUS" }, 400);
+    const search = String(url.searchParams.get("q") || "").trim().slice(0, 120);
+    const limit = Math.max(1, Math.min(50, Number(url.searchParams.get("limit")) || 30));
+    try {
+      const where = [];
+      const binds = [];
+      if (status !== "all") { where.push("e.verification_status = ?"); binds.push(status); }
+      if (search) {
+        where.push("(q.question_text LIKE ? OR q.subject LIKE ? OR q.topic LIKE ? OR q.program LIKE ?)");
+        const term = "%" + search.replace(/[\\%_]/g, value => "\\" + value) + "%";
+        binds.push(term, term, term, term);
+      }
+      const clause = where.length ? "WHERE " + where.join(" AND ") : "";
+      const rows = await env.DB.prepare(`
+        SELECT e.explanation_id, e.question_hash, e.model_id, e.prompt_version,
+          e.explanation_json, e.verification_status, e.reviewed_by_uid,
+          e.reviewed_at, e.created_at,
+          q.program, q.academic_year, q.subject, q.topic, q.question_text,
+          q.options_json, q.correct_option_index
+        FROM ai_explanations e
+        INNER JOIN questions q ON q.question_hash = e.question_hash
+        ${clause}
+        ORDER BY e.created_at DESC
+        LIMIT ?
+      `).bind(...binds, limit).all();
+      const counts = await env.DB.prepare(
+        "SELECT verification_status, COUNT(*) AS total FROM ai_explanations GROUP BY verification_status"
+      ).all();
+      const summary = { unreviewed: 0, approved: 0, rejected: 0, total: 0 };
+      for (const row of counts?.results || []) {
+        const key = String(row.verification_status || "");
+        const count = Math.max(0, Number(row.total) || 0);
+        if (Object.prototype.hasOwnProperty.call(summary, key) && key !== "total") summary[key] = count;
+        summary.total += count;
+      }
+      const explanations = (rows?.results || []).map(row => {
+        let explanation = {};
+        try { explanation = JSON.parse(row.explanation_json || "{}"); } catch {}
+        let options = [];
+        try { options = JSON.parse(row.options_json || "[]"); } catch {}
+        return {
+          explanationId: row.explanation_id,
+          questionHash: row.question_hash,
+          model: row.model_id,
+          promptVersion: row.prompt_version,
+          text: String(explanation.text || explanation.explanation || ""),
+          correctAnswer: String(explanation.correctAnswer || ""),
+          program: row.program,
+          year: Number(row.academic_year),
+          subject: row.subject,
+          topic: row.topic,
+          question: row.question_text,
+          options,
+          correctOption: Number(row.correct_option_index),
+          verificationStatus: row.verification_status,
+          reviewedAt: row.reviewed_at,
+          createdAt: row.created_at
+        };
+      });
+      return json({ ok: true, explanations, summary, limit });
+    } catch (error) {
+      console.error("DrMCQ AI explanation list failed:", error);
+      return json({ error: "Could not load the AI explanation library." }, 502);
+    }
   }
+
+  if (action !== "health") return json({ error: "INVALID_ACTION" }, 400);
 
   try {
     const result = await env.DB.prepare(
@@ -87,5 +157,42 @@ export async function onRequestGet({ request, env }) {
       error: "D1_QUERY_FAILED",
       message: "DrMCQ could not query the AI library database. Check the D1 binding and schema."
     }, 502);
+  }
+}
+
+export async function onRequestPost({ request, env }) {
+  const auth = await authorizeRegisteredRequest(request, env);
+  if (auth.response) return auth.response;
+  let admin = false;
+  try { admin = await isAdmin(env, auth.user); }
+  catch (error) {
+    console.error("DrMCQ AI library review authorization failed:", error);
+    return json({ error: "ADMIN_CHECK_UNAVAILABLE" }, 503);
+  }
+  if (!admin) return json({ error: "ADMIN_REQUIRED" }, 403);
+  if (!env.DB || typeof env.DB.prepare !== "function") return json({ error: "D1_BINDING_MISSING" }, 503);
+  if (!(request.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) {
+    return json({ error: "JSON_REQUIRED" }, 415);
+  }
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "INVALID_JSON" }, 400); }
+  const explanationId = String(body?.explanationId || "");
+  const status = String(body?.status || "");
+  if (!/^[A-Za-z0-9-]{20,64}$/.test(explanationId) || !["approved", "rejected"].includes(status)) {
+    return json({ error: "INVALID_REVIEW", message: "Choose an explanation and approve or reject it." }, 400);
+  }
+  const reviewedAt = new Date().toISOString();
+  try {
+    const result = await env.DB.prepare(`
+      UPDATE ai_explanations
+      SET verification_status = ?, reviewed_by_uid = ?, reviewed_at = ?, updated_at = ?
+      WHERE explanation_id = ?
+      RETURNING explanation_id, verification_status, reviewed_at
+    `).bind(status, auth.user.uid, reviewedAt, reviewedAt, explanationId).first();
+    if (!result) return json({ error: "EXPLANATION_NOT_FOUND" }, 404);
+    return json({ ok: true, explanationId: result.explanation_id, status: result.verification_status, reviewedAt: result.reviewed_at });
+  } catch (error) {
+    console.error("DrMCQ AI explanation review failed:", error);
+    return json({ error: "Could not save the explanation review." }, 502);
   }
 }
