@@ -7,6 +7,14 @@
     rejectReady = reject;
   });
 
+  // Fail closed until the verified payment module has loaded.
+  window.drmcqPayments = {
+    hasAccess: () => false,
+    getSubscriptions: () => [],
+    refresh: () => loadPayments().then(api => api.refresh()),
+    openSubscription: (...args) => loadPayments().then(api => api.openSubscription(...args))
+  };
+
   const loadPayments = () => {
     if (!loading) {
       loading = import("./payments.js?v=premium-account-glyph-gold-20261105-1")
