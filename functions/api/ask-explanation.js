@@ -223,8 +223,12 @@ function normalizeForFingerprint(value) {
   return String(value || "").normalize("NFKC").trim().toLocaleLowerCase("en").replace(/\s+/g, " ");
 }
 
-async function questionFingerprint(question, options, correctOption) {
+async function questionFingerprint(question, options, correctOption, context = {}) {
   const canonical = JSON.stringify({
+    program: normalizeForFingerprint(context.program),
+    year: normalizeForFingerprint(context.year),
+    subject: normalizeForFingerprint(context.subject),
+    topic: normalizeForFingerprint(context.topic),
     question: normalizeForFingerprint(question),
     options: options.map(normalizeForFingerprint),
     correctOption
@@ -463,12 +467,12 @@ export async function onRequestPost({ request, env }) {
 
   let cached;
   try {
-    cached = await findSharedExplanation(env.DB, await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption));
+    cached = await findSharedExplanation(env.DB, await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program: body.program, year: body.year, subject: body.subject, topic: body.topic }));
   } catch (error) {
     console.error("DrMCQ shared explanation lookup failed:", error);
     return json({ error: "Could not read the shared explanation library. Please try again." }, 503);
   }
-  const fingerprint = await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption);
+  const fingerprint = await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program: body.program, year: body.year, subject: body.subject, topic: body.topic });
   const kathmanduDate = nepalDateParts(new Date());
   const daily = await readUserDailyUsage(env.DB, kathmanduDate, user.uid).catch(() => ({ used: 0, remaining: DAILY_USER_GENERATION_LIMIT }));
   if (cached?.rejected) {
