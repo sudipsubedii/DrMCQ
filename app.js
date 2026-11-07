@@ -40,11 +40,13 @@ let examSetupLoading = false;
 let bookmarkRecords = [];
 let bookmarkLoadPromise = null;
 let selectedBookmarkIds = new Set();
+let selectedBookmarkPlaylistKeys = new Set();
 let activeBookmarkPlaylistKey = null;
 let autoNextTimer = null;
 let autoNextToken = 0;
 
 let examBookmarkQuestions = [];
+let examBookmarkOnly = false;
 
 function readBank(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"{}")}catch{return {}}}
 const FILES_KEY = "drmcq.uploaded-json-files.v1";
@@ -168,6 +170,7 @@ const examContext = {
   get examTimerInterval(){return examTimerInterval}, set examTimerInterval(value){examTimerInterval=value},
   get examHistoryCache(){return examHistoryCache}, set examHistoryCache(value){examHistoryCache=value},
   get examBookmarkQuestions(){return examBookmarkQuestions}, set examBookmarkQuestions(value){examBookmarkQuestions=value},
+  get examBookmarkOnly(){return examBookmarkOnly}, set examBookmarkOnly(value){examBookmarkOnly=value},
   $: $,
   $$: $$,
   topicQuestionCount: topicQuestionCount,
@@ -522,14 +525,14 @@ async function openBookmarks(){
  $("#bookmarkDialogTitle").textContent="My bookmark playlists";
  $("#bookmarkDialogSubtitle").textContent="Each course, year and subject has its own saved-question playlist.";
  host.innerHTML='<div class="empty-state">Loading your playlists…</div>';
- $("#bookmarkDialogToolbar").classList.add("hidden");$("#startBookmarkedExamBtn").disabled=true;selectedBookmarkIds.clear();activeBookmarkPlaylistKey=null;dialog.showModal();
+ $("#bookmarkDialogToolbar").classList.add("hidden");$("#bookmarkPlaylistToolbar").classList.remove("hidden");$("#startBookmarkPlaylistsExamBtn").classList.remove("hidden");$("#startBookmarkPlaylistsExamBtn").disabled=true;$("#startBookmarkedExamBtn").classList.add("hidden");$("#startBookmarkedExamBtn").disabled=true;selectedBookmarkIds.clear();selectedBookmarkPlaylistKeys.clear();activeBookmarkPlaylistKey=null;updateBookmarkPlaylistSelection();dialog.showModal();
  try{await loadMyBookmarks({force:true});renderBookmarkPlaylists();}
  catch(error){console.error("DrMCQ bookmarks could not be loaded:",error);host.innerHTML='<div class="empty-state">'+escapeHTML(error.message||"Could not load bookmarks. Check your connection and try again.")+'</div>';}
 }
 function bookmarkPlaylistKey(item){return [item.program,String(item.year),item.subject].join("::")}
 function renderBookmarkPlaylists(){
  activeBookmarkPlaylistKey=null;
- $("#bookmarkDialogToolbar").classList.add("hidden");
+ $("#bookmarkDialogToolbar").classList.add("hidden");$("#bookmarkPlaylistToolbar").classList.remove("hidden");$("#startBookmarkPlaylistsExamBtn").classList.remove("hidden");$("#startBookmarkedExamBtn").classList.add("hidden");updateBookmarkPlaylistSelection();
  $("#bookmarkDialogTitle").textContent="My bookmark playlists";
  $("#bookmarkDialogSubtitle").textContent="Each course, year and subject has its own saved-question playlist.";
  const host=$("#bookmarkQuestionList");host.replaceChildren();
@@ -539,19 +542,22 @@ function renderBookmarkPlaylists(){
  });
  if(!groups.size){host.innerHTML='<div class="empty-state">No bookmarks yet. Open a published question and select ☆ Bookmark to start a playlist.</div>';return}
  [...groups.entries()].sort((a,b)=>a[0].localeCompare(b[0])).forEach(([key,items])=>{
-  const first=items[0],button=document.createElement("button");button.type="button";button.className="bookmark-playlist-card";
+  const first=items[0],row=document.createElement("div");row.className="bookmark-playlist-select-row";
+  const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=selectedBookmarkPlaylistKeys.has(key);checkbox.setAttribute("aria-label","Select "+first.subject+" playlist");checkbox.addEventListener("change",()=>{if(checkbox.checked)selectedBookmarkPlaylistKeys.add(key);else selectedBookmarkPlaylistKeys.delete(key);updateBookmarkPlaylistSelection()});
+  const button=document.createElement("button");button.type="button";button.className="bookmark-playlist-card";
   const heading=document.createElement("strong");heading.textContent=first.program+" · Year "+first.year;
   const subject=document.createElement("span");subject.textContent=first.subject;
   const count=document.createElement("small");count.textContent=items.length+" saved question"+(items.length===1?"":"s");
   const arrow=document.createElement("span");arrow.className="bookmark-playlist-arrow";arrow.textContent="→";
   const details=document.createElement("span");details.className="bookmark-playlist-details";details.append(heading,subject,count);
-  button.append(details,arrow);button.addEventListener("click",()=>showBookmarkPlaylist(key));host.append(button);
+  button.append(details,arrow);button.addEventListener("click",()=>showBookmarkPlaylist(key));row.append(checkbox,button);host.append(row);
  });
 }
 function showBookmarkPlaylist(key){
  const host=$("#bookmarkQuestionList"),rows=bookmarkRecords.filter(item=>bookmarkPlaylistKey(item)===key);
  if(!rows.length){renderBookmarkPlaylists();return}
  activeBookmarkPlaylistKey=key;selectedBookmarkIds.clear();
+ $("#bookmarkPlaylistToolbar").classList.add("hidden");$("#startBookmarkPlaylistsExamBtn").classList.add("hidden");$("#startBookmarkedExamBtn").classList.remove("hidden");
  $("#bookmarkDialogTitle").textContent="Bookmark playlist";
  $("#bookmarkDialogSubtitle").textContent=rows[0].program+" · Year "+rows[0].year+" · "+rows[0].subject;
  $("#bookmarkDialogToolbar").classList.remove("hidden");$("#bookmarkSelectionCount").textContent="0 selected";
@@ -581,15 +587,30 @@ function setBookmarkPlaylistSelection(checked){
  $("#bookmarkQuestionList").querySelectorAll("[data-bookmark-select]").forEach(input=>{input.checked=checked});
  updateBookmarkExamButton();
 }
-async function startBookmarkedExam(){
- const chosen=bookmarkRecords.filter(item=>selectedBookmarkIds.has(item.id));
+function updateBookmarkPlaylistSelection(){
+ const count=selectedBookmarkPlaylistKeys.size;
+ $("#bookmarkPlaylistSelectionCount").textContent=count+" selected";
+ $("#startBookmarkPlaylistsExamBtn").disabled=count===0;
+ const all=$("#bookmarkPlaylistSelectAll"),keys=[...document.querySelectorAll(".bookmark-playlist-select-row input[type=checkbox]")];
+ if(all){all.checked=keys.length>0&&keys.every(input=>input.checked);all.indeterminate=count>0&&!all.checked;}
+}
+async function openBookmarkOnlyExam(chosen){
  if(!chosen.length)return;
+ const inaccessible=chosen.find(item=>window.drmcqPayments?.hasAccess&&!window.drmcqPayments.hasAccess(item.program,String(item.year)));
+ if(inaccessible){$("#bookmarkDialog").close();window.drmcqPayments.openSubscription({program:inaccessible.program,year:String(inaccessible.year)});return;}
  const first=chosen[0],program=first.program,year=String(first.year),subject=first.subject;
- if(chosen.some(item=>bookmarkPlaylistKey(item)!==bookmarkPlaylistKey(first))){showToast("Select questions from one playlist at a time.");return}
  examBookmarkQuestions=chosen.map(item=>({...item,correct_option:Number(item.correct_option),options:Array.isArray(item.options)?item.options:[]}));
  $("#bookmarkDialog").close();
- try{await openExamSetup(program,year,subject,{bookmarks:examBookmarkQuestions});}
+ try{await openExamSetup(program,year,subject,{bookmarks:examBookmarkQuestions,bookmarkOnly:true,playlistCount:new Set(chosen.map(bookmarkPlaylistKey)).size});}
  catch(error){examBookmarkQuestions=[];showToast(error.message||"Could not open Exam Mode with these bookmarks.");}
+}
+async function startBookmarkedExam(){
+ const chosen=bookmarkRecords.filter(item=>selectedBookmarkIds.has(item.id));
+ await openBookmarkOnlyExam(chosen);
+}
+async function startSelectedBookmarkPlaylistsExam(){
+ const chosen=bookmarkRecords.filter(item=>selectedBookmarkPlaylistKeys.has(bookmarkPlaylistKey(item)));
+ await openBookmarkOnlyExam(chosen);
 }
 function showToast(msg){const t=$("#toast");t.textContent=msg;t.setAttribute("role","status");t.setAttribute("aria-live","polite");t.classList.remove("hidden");clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.add("hidden"),3600)}
 const adminContext = {
@@ -678,7 +699,7 @@ startINPMonitoring();
 let appInitialized = false;
 async function init(){
  if(appInitialized)return;
- appInitialized=true;try{curriculum=JSON.parse(document.getElementById("curriculum-data").textContent)}catch(e){curriculum={}}try{JSON.parse(localStorage.getItem(CUSTOM_TOPICS_KEY)||"[]").forEach(x=>{if(curriculum[x.program]?.[x.year]?.[x.subject]&&!curriculum[x.program][x.year][x.subject].some(t=>t.toLowerCase()===x.topic.toLowerCase()))curriculum[x.program][x.year][x.subject].push(x.topic)})}catch(e){}const savedTheme=localStorage.getItem(THEME_KEY);if(savedTheme==="dark")document.body.classList.add("dark");updateThemeLogoAndIcon();$("#yearNow").textContent=new Date().getFullYear();$$("[data-program]").forEach(b=>b.addEventListener("click",()=>renderYears(b.dataset.program)));$("#homeBtn").onclick=goHome;$("#themeBtn").onclick=()=>{document.body.classList.toggle("dark");localStorage.setItem(THEME_KEY,document.body.classList.contains("dark")?"dark":"light");updateThemeLogoAndIcon()};$("#adminBtn").onclick=openAdmin;$("#uploadProgram").onchange=refreshUploadSubjects;$("#uploadYear").onchange=refreshUploadSubjects;$("#uploadSubject").onchange=refreshUploadSubjects;$("#jsonFile").onchange=previewSelectedFile;$("#uploadNow").onclick=importFile;$("#downloadTemplate").onclick=downloadSample;$("#refreshUploads").onclick=renderUploadedFiles;$("#bookmarkQuestionBtn").onclick=toggleCurrentBookmark;$("#openBookmarksBtn")?.addEventListener("click",()=>openBookmarks(path.program,path.year,path.subject));$("#bookmarkQuestionList")?.addEventListener("change",event=>{if(event.target.matches("[data-bookmark-select]")){const id=event.target.value;if(event.target.checked)selectedBookmarkIds.add(id);else selectedBookmarkIds.delete(id);updateBookmarkExamButton()}});$("#bookmarkSelectAll")?.addEventListener("change",event=>setBookmarkPlaylistSelection(event.target.checked));$("#startBookmarkedExamBtn")?.addEventListener("click",startBookmarkedExam);$("#closeBookmarkDialog")?.addEventListener("click",()=>$("#bookmarkDialog").close());$("#bookmarkBackBtn")?.addEventListener("click",renderBookmarkPlaylists);$("#autoNextToggle").addEventListener("change",event=>{if(!event.target.checked)cancelAutoNext();else if(answered)scheduleAutoNext()});
+ appInitialized=true;try{curriculum=JSON.parse(document.getElementById("curriculum-data").textContent)}catch(e){curriculum={}}try{JSON.parse(localStorage.getItem(CUSTOM_TOPICS_KEY)||"[]").forEach(x=>{if(curriculum[x.program]?.[x.year]?.[x.subject]&&!curriculum[x.program][x.year][x.subject].some(t=>t.toLowerCase()===x.topic.toLowerCase()))curriculum[x.program][x.year][x.subject].push(x.topic)})}catch(e){}const savedTheme=localStorage.getItem(THEME_KEY);if(savedTheme==="dark")document.body.classList.add("dark");updateThemeLogoAndIcon();$("#yearNow").textContent=new Date().getFullYear();$$("[data-program]").forEach(b=>b.addEventListener("click",()=>renderYears(b.dataset.program)));$("#homeBtn").onclick=goHome;$("#themeBtn").onclick=()=>{document.body.classList.toggle("dark");localStorage.setItem(THEME_KEY,document.body.classList.contains("dark")?"dark":"light");updateThemeLogoAndIcon()};$("#adminBtn").onclick=openAdmin;$("#uploadProgram").onchange=refreshUploadSubjects;$("#uploadYear").onchange=refreshUploadSubjects;$("#uploadSubject").onchange=refreshUploadSubjects;$("#jsonFile").onchange=previewSelectedFile;$("#uploadNow").onclick=importFile;$("#downloadTemplate").onclick=downloadSample;$("#refreshUploads").onclick=renderUploadedFiles;$("#bookmarkQuestionBtn").onclick=toggleCurrentBookmark;$("#openBookmarksBtn")?.addEventListener("click",()=>openBookmarks(path.program,path.year,path.subject));$("#bookmarkQuestionList")?.addEventListener("change",event=>{if(event.target.matches("[data-bookmark-select]")){const id=event.target.value;if(event.target.checked)selectedBookmarkIds.add(id);else selectedBookmarkIds.delete(id);updateBookmarkExamButton()}});$("#bookmarkSelectAll")?.addEventListener("change",event=>setBookmarkPlaylistSelection(event.target.checked));$("#bookmarkPlaylistSelectAll")?.addEventListener("change",event=>{document.querySelectorAll(".bookmark-playlist-select-row input[type=checkbox]").forEach(input=>{input.checked=event.target.checked;input.dispatchEvent(new Event("change"))})});$("#startBookmarkPlaylistsExamBtn")?.addEventListener("click",startSelectedBookmarkPlaylistsExam);$("#startBookmarkedExamBtn")?.addEventListener("click",startBookmarkedExam);$("#closeBookmarkDialog")?.addEventListener("click",()=>$("#bookmarkDialog").close());$("#bookmarkBackBtn")?.addEventListener("click",renderBookmarkPlaylists);$("#autoNextToggle").addEventListener("change",event=>{if(!event.target.checked)cancelAutoNext();else if(answered)scheduleAutoNext()});
 $("#options").addEventListener("click",event=>{const button=event.target.closest(".option");if(!button||button.disabled)return;const index=[...$("#options").children].indexOf(button);if(index>=0)selectOption(index)});
 $("#browseContent").addEventListener("click",event=>{
  const card=event.target.closest("[data-search-program]");if(!card)return;
