@@ -513,7 +513,7 @@ async function loadBankQuestions(bankId) {
   const data = await protectedApiRequest("/api/question-banks?action=questions&bankId=" + encodeURIComponent(bankId));
   return Array.isArray(data.questions) ? data.questions : [];
 }
-async function previewYearQuestions(program, year, topics = null) {
+async function previewYearQuestions(program, year, topics = null, includeQuestions = false) {
   requireTrustedDevice();
   const scope = { program: String(program), year: Number(year) };
   if (Array.isArray(topics) && topics.length) {
@@ -527,6 +527,7 @@ async function previewYearQuestions(program, year, topics = null) {
     program: scope.program,
     year: String(scope.year)
   });
+  if (includeQuestions) params.set("includeQuestions", "true");
   return protectedApiRequest("/api/question-banks?" + params.toString());
 }
 async function loadBankQuestionById(bankId, questionId) {
