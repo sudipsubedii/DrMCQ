@@ -122,202 +122,69 @@ function getSubjectQuestionPool(p,y,s){
  topics.forEach(topic=>getQuestions(p,String(y),s,topic).forEach(q=>pool.push({...q,topic:q.topic||topic})));
  return pool;
 }
-function getSelectedExamTopics(){
- return $$("#examTopicSelection [data-exam-topic]:checked").map(input=>input.value);
-}
-function getSelectedExamPool(){
- const {program,year,subject}=examSelected;
- const selected=new Set(getSelectedExamTopics());
- return getSubjectQuestionPool(program,year,subject).filter(question=>selected.has(question.topic));
-}
-function refreshExamTopicSelection(){
- const {program,year,subject}=examSelected;
- const allTopics=curriculum[program]?.[String(year)]?.[subject]||[];
- const selected=getSelectedExamTopics();
- examSelected.topics=selected;
- const selectAll=$("#examSelectAllTopics");
- if(selectAll){
-  selectAll.checked=allTopics.length>0&&selected.length===allTopics.length;
-  selectAll.indeterminate=selected.length>0&&selected.length<allTopics.length;
-  selectAll.disabled=allTopics.length===0;
+const examContext = {
+  get examSelected(){return examSelected}, set examSelected(value){examSelected=value},
+  get curriculum(){return curriculum}, set curriculum(value){curriculum=value},
+  get examSetupLoading(){return examSetupLoading}, set examSetupLoading(value){examSetupLoading=value},
+  get examMode(){return examMode}, set examMode(value){examMode=value},
+  get examAnswers(){return examAnswers}, set examAnswers(value){examAnswers=value},
+  get activeQuestions(){return activeQuestions}, set activeQuestions(value){activeQuestions=value},
+  get questionIndex(){return questionIndex}, set questionIndex(value){questionIndex=value},
+  get chosenIndex(){return chosenIndex}, set chosenIndex(value){chosenIndex=value},
+  get answered(){return answered}, set answered(value){answered=value},
+  get score(){return score}, set score(value){score=value},
+  get path(){return path}, set path(value){path=value},
+  get isExamResult(){return isExamResult}, set isExamResult(value){isExamResult=value},
+  get examReviewMode(){return examReviewMode}, set examReviewMode(value){examReviewMode=value},
+  get activeExamResultId(){return activeExamResultId}, set activeExamResultId(value){activeExamResultId=value},
+  get examSavePromise(){return examSavePromise}, set examSavePromise(value){examSavePromise=value},
+  get reviewAnswerCorrectness(){return reviewAnswerCorrectness}, set reviewAnswerCorrectness(value){reviewAnswerCorrectness=value},
+  get examEndReason(){return examEndReason}, set examEndReason(value){examEndReason=value},
+  get examStartedAt(){return examStartedAt}, set examStartedAt(value){examStartedAt=value},
+  get examDeadline(){return examDeadline}, set examDeadline(value){examDeadline=value},
+  get examTimerInterval(){return examTimerInterval}, set examTimerInterval(value){examTimerInterval=value},
+  get examHistoryCache(){return examHistoryCache}, set examHistoryCache(value){examHistoryCache=value},
+  $: $,
+  $$: $$,
+  topicQuestionCount: topicQuestionCount,
+  getSubjectQuestionPool: getSubjectQuestionPool,
+  loadCloudForSubject: loadCloudForSubject,
+  randomSample: randomSample,
+  setActive: setActive,
+  makeBreadcrumbs: makeBreadcrumbs,
+  goHome: goHome,
+  renderYears: renderYears,
+  renderSubjects: renderSubjects,
+  renderTopics: renderTopics,
+  renderQuestion: renderQuestion,
+  normalizeQuestion: normalizeQuestion,
+  showToast: showToast
+};
+let examModeModulePromise;
+let examModeApi;
+function loadExamMode(){
+ if(!examModeModulePromise){
+  examModeModulePromise=import("./exam-mode.js").then(({createExamMode})=>{
+   examModeApi=createExamMode(examContext);
+   return examModeApi;
+  }).catch(error=>{examModeModulePromise=null;console.error("Exam Mode could not be loaded:",error);showToast("Exam Mode could not be loaded. Check your connection and retry.");throw error});
  }
- $$("#examTopicSelection [data-exam-topic]").forEach(input=>{
-  const count=topicQuestionCount(program,year,subject,input.value);
-  const countLabel=input.closest(".exam-topic-option")?.querySelector("small");
-  if(countLabel)countLabel.textContent=`${count} ${count===1?"question":"questions"}`;
- });
- const pool=getSelectedExamPool();
- const countInput=$("#examQuestionCount");
- countInput.max=String(Math.max(1,pool.length));
- const current=Number(countInput.value)||30;
- if(pool.length&&current>pool.length)countInput.value=String(pool.length);
- else if(!Number.isFinite(current)||current<1)countInput.value="1";
- const startButton=$("#startExamBtn");
- startButton.disabled=examSetupLoading||selected.length===0||pool.length===0;
- if(!selected.length){
-  $("#examAvailable").textContent="No topics selected. Select at least one topic to continue.";
-  $("#examSetupMessage").textContent="Select one or more topics for this exam.";
- }else if(!pool.length){
-  $("#examAvailable").textContent=`No questions are currently available across the ${selected.length} selected ${selected.length===1?"topic":"topics"}.`;
-  $("#examSetupMessage").textContent="Upload question banks for at least one selected topic before starting this exam.";
- }else{
-  $("#examAvailable").textContent=`${pool.length} question${pool.length===1?"":"s"} available across ${selected.length} of ${allTopics.length} selected topics.`;
-  if(!examSetupLoading)$("#examSetupMessage").textContent="";
- }
+ return examModeModulePromise;
 }
-async function openExamSetup(program,year,subject){
- if(window.drmcqPayments?.hasAccess && !window.drmcqPayments.hasAccess(program,String(year))){
-  window.drmcqPayments.openSubscription({program,year:String(year)});
-  return;
- }
- const topics=curriculum[program]?.[String(year)]?.[subject]||[];
- examSelected={program,year:String(year),subject,topics:[...topics]};
- $("#examSetupDescription").textContent=`${program} · Year ${year} · ${subject}. All topics are included by default. Choose one, several, or keep the whole subject.`;
- $("#examAvailable").textContent="Loading published questions…";
- $("#examQuestionCount").value="30";$("#examDurationMinutes").value="30";$("#examSetupMessage").textContent="";
- const topicHost=$("#examTopicSelection");topicHost.replaceChildren();
- topics.forEach(topic=>{
-  const label=document.createElement("label");label.className="exam-topic-option";
-  const input=document.createElement("input");input.type="checkbox";input.checked=true;input.value=topic;input.dataset.examTopic="true";
-  const name=document.createElement("span");name.className="exam-topic-name";name.textContent=topic;
-  const count=document.createElement("small");const total=topicQuestionCount(program,String(year),subject,topic);count.textContent=`${total} ${total===1?"question":"questions"}`;
-  label.append(input,name,count);topicHost.append(label);
- });
- $("#examSelectAllTopics").checked=true;$("#examSelectAllTopics").indeterminate=false;
- examSetupLoading=true;refreshExamTopicSelection();
- $("#examSetupDialog").showModal();
- try{
-  await loadCloudForSubject(program,String(year),subject);
- }catch(error){
-  console.error("DrMCQ exam question loading failed:",error);
-  $("#examSetupMessage").textContent="Some published questions could not be loaded. Check your connection and retry.";
- }finally{
-  examSetupLoading=false;
-  refreshExamTopicSelection();
- }
-}
-async function beginExam(){
- const {program,year,subject}=examSelected;
- if(window.drmcqPayments?.hasAccess && !window.drmcqPayments.hasAccess(program,String(year))){
-  $("#examSetupDialog").close();
-  window.drmcqPayments.openSubscription({program,year:String(year)});
-  return;
- }
- const startButton=$("#startExamBtn");startButton.disabled=true;startButton.textContent="Loading questions…";
- try{
-  await loadCloudForSubject(program,String(year),subject);
- }catch(error){
-  console.error("DrMCQ exam question loading failed:",error);
-  $("#examSetupMessage").textContent="Could not load questions from Firebase. Check Firestore rules and retry.";
-  startButton.disabled=false;startButton.textContent="Start exam →";return;
- }
- const selectedTopics=getSelectedExamTopics();
- const selectedSet=new Set(selectedTopics);
- const pool=getSubjectQuestionPool(program,year,subject).filter(question=>selectedSet.has(question.topic));
- startButton.disabled=false;startButton.textContent="Start exam →";
- const count=Number($("#examQuestionCount").value);
- const minutes=Number($("#examDurationMinutes").value);
- if(!selectedTopics.length){$("#examSetupMessage").textContent="Select at least one topic for this exam.";return}
- if(!pool.length){$("#examSetupMessage").textContent="No questions are available in the selected topics. Choose other topics or upload question banks first.";return}
- if(!Number.isInteger(count)||count<1||count>pool.length){$("#examSetupMessage").textContent=`Enter a question count from 1 to ${pool.length}, the number currently available in the selected topics.`;return}
- if(!Number.isFinite(minutes)||!Number.isInteger(minutes)||minutes<1||minutes>240){$("#examSetupMessage").textContent="Enter a whole-number time limit from 1 to 240 minutes.";return}
- examSelected.topics=selectedTopics;
- $("#examSetupDialog").close();
- path={program,year:String(year),subject,topic:null};
- activeQuestions=randomSample(pool,count);questionIndex=0;chosenIndex=null;answered=false;score=0;
- examAnswers={};examMode=true;isExamResult=false;examReviewMode=false;activeExamResultId=null;examSavePromise=null;reviewAnswerCorrectness=[];examEndReason="submitted";examStartedAt=Date.now();examDeadline=Date.now()+minutes*60*1000;$("#remainingText").nextElementSibling.textContent="Remaining questions";
- setActive("quizSection");$(".persistent-search").classList.add("hidden");$("#quizSection").classList.add("exam-running");
- makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:program,action:()=>renderYears(program)},{label:"Year "+year,action:()=>renderSubjects(program,String(year))},{label:subject,action:()=>renderTopics(program,String(year),subject)},{label:"Exam Mode",action:()=>{}}]);
- $("#quizTitle").textContent=`${subject} Exam`;
- const allTopics=curriculum[program]?.[String(year)]?.[subject]||[];
- const topicScope=selectedTopics.length===allTopics.length?"All topics":selectedTopics.length===1?selectedTopics[0]:selectedTopics.length+" selected topics";
- $("#quizMeta").textContent=`${program} · Year ${year} · ${topicScope} · ${count} random questions · ${minutes} minutes`;
- $("#showAnswer").classList.add("hidden");$(".auto-next-label").classList.add("hidden");
- $("#examTimerPill").classList.remove("hidden");
- $("#scoreText").nextElementSibling.textContent="Answered questions";
- $("#nextQuestion").textContent=count===1?"Submit exam":"Next question →";
- renderQuestion();startExamTimer();
-}
-function startExamTimer(){
- clearInterval(examTimerInterval);updateExamTimer();
- examTimerInterval=setInterval(()=>{if(!examMode){clearInterval(examTimerInterval);return}updateExamTimer();if(Date.now()>=examDeadline)finishExam("time expired")},250);
-}
-function updateExamTimer(){
- const remaining=Math.max(0,Math.ceil((examDeadline-Date.now())/1000));
- const m=String(Math.floor(remaining/60)).padStart(2,"0"),sec=String(remaining%60).padStart(2,"0");
- const el=$("#examTimerPill");if(el){el.textContent=`${m}:${sec}`;el.classList.toggle("warning",remaining<=300)}
-}
-function finishExam(reason="submitted"){
- if(!examMode)return;
- clearInterval(examTimerInterval);examTimerInterval=null;
- examEndReason=reason;
- score=activeQuestions.reduce((n,q,i)=>n+(examAnswers[i]===q.correct_option?1:0),0);
- activeExamResultId=null;examSavePromise=persistExamResult(reason,score);
- examMode=false;isExamResult=true;examReviewMode=false;questionIndex=activeQuestions.length;chosenIndex=null;answered=false;$(".persistent-search").classList.remove("hidden");
- $("#quizSection").classList.remove("exam-running");
- $(".auto-next-label").classList.remove("hidden");
- $("#examTimerPill").classList.add("hidden");
- $("#scoreText").nextElementSibling.textContent="Correct answers";$("#remainingText").nextElementSibling.textContent="Questions in this set";
- renderQuestion();
-}
-
-async function persistExamResult(reason, correctCount){
- try{
-  const answeredCount=Object.keys(examAnswers).length,total=activeQuestions.length,unansweredCount=total-answeredCount;
-  const compactAnswers=activeQuestions.map((q,i)=>({bankId:q.bankId||"",questionId:q.questionId||"",selectedOption:Object.prototype.hasOwnProperty.call(examAnswers,i)?examAnswers[i]:null,correct:Object.prototype.hasOwnProperty.call(examAnswers,i)?examAnswers[i]===q.correct_option:null}));
-  const reviewAvailable=compactAnswers.length===total&&compactAnswers.every(a=>a.bankId&&a.questionId);
-  const saved=await window.drmcqProgress?.saveExamResult?.({program:path.program,year:path.year,subject:path.subject,totalQuestions:total,answeredCount,correctCount,incorrectCount:Math.max(0,answeredCount-correctCount),unansweredCount,percent:Math.round(correctCount/Math.max(1,total)*100),endReason:reason,durationSeconds:examStartedAt?Math.round((Date.now()-examStartedAt)/1000):0,reviewAvailable,answers:reviewAvailable?compactAnswers:[]});
-  if(saved){activeExamResultId=saved.id;showToast("Exam result saved to your study history");return saved;}
-  return null;
- }catch(error){console.warn("DrMCQ could not save exam history:",error);const permissionsDenied=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"");showToast(permissionsDenied?"Firestore blocked saving exam history. Publish the users/{UID}/examResults rule from GitHub main/firestore.rules in Firebase Console → Firestore Database → Rules, then try another exam.":"Exam finished, but progress could not be saved: "+(error.message||"check your connection and Firestore rules."));return null;}
-}
-async function loadExamHistory(){
- const host=$("#examHistoryList");host.innerHTML='<p class="history-empty">Loading your exam history…</p>';
- try{
-  if(!window.drmcqProgress)throw new Error("Study progress is not ready. Refresh and try again.");
-  examHistoryCache=await window.drmcqProgress.listMyExamResults();
-  if(!examHistoryCache.length){host.innerHTML='<p class="history-empty">No completed exams yet. Finish an Exam Mode session to build your history.</p>';return}
-  host.replaceChildren();
-  examHistoryCache.forEach(result=>{
-   const row=document.createElement("article");row.className="exam-history-row";
-   const summary=document.createElement("div");summary.className="exam-history-summary";
-   const title=document.createElement("strong");title.textContent=`${result.subject||"Exam"} · ${result.program||""} Year ${result.year||""}`;
-   const date=result.createdAt?.toDate?result.createdAt.toDate().toLocaleString():(result.createdAt?new Date(result.createdAt).toLocaleString():"Saved exam");
-   const details=document.createElement("small");details.textContent=`${result.correctCount||0}/${result.totalQuestions||0} correct · ${Number(result.percent)||0}% · ${date}`;
-   summary.append(title,details);
-   const actions=document.createElement("div");actions.className="exam-history-actions";
-   if(result.reviewAvailable){const review=document.createElement("button");review.className="button button-outline";review.type="button";review.textContent="Review";review.onclick=()=>openSavedExam(result.id);actions.append(review)}
-   const remove=document.createElement("button");remove.className="button button-outline";remove.type="button";remove.textContent="Delete";remove.onclick=()=>deleteSavedExam(result.id);actions.append(remove);
-   row.append(summary,actions);host.append(row);
-  });
- }catch(error){host.replaceChildren();const p=document.createElement("p");p.className="history-empty";p.textContent=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"")?"Firestore blocked access to exam history. Publish the current firestore.rules from GitHub main in Firebase Console → Firestore Database → Rules, then click Publish and Refresh here.":(error.message||"Could not load exam history.");host.append(p)}
-}
-async function openSavedExam(resultId){
- const result=examHistoryCache.find(item=>item.id===resultId);if(!result||!result.reviewAvailable)return showToast("This saved result contains scores only; answer review is unavailable.");
- const api=window.drmcqFirestore;if(!api?.loadBankQuestionById)return showToast("Question-bank access is not ready.");
- try{
-  showToast("Loading saved exam review…");
-  const hydrated=await Promise.all(result.answers.map(async answer=>({...normalizeQuestion(await api.loadBankQuestionById(answer.bankId,answer.questionId)),bankId:answer.bankId,questionId:answer.questionId})));
-  activeQuestions=hydrated;examAnswers={};result.answers.forEach((answer,i)=>{if(Number.isInteger(answer.selectedOption))examAnswers[i]=answer.selectedOption});
-  score=Number(result.correctCount)||0;reviewAnswerCorrectness=result.answers.map(answer=>typeof answer.correct==="boolean"?answer.correct:null);path={program:result.program,year:String(result.year),subject:result.subject,topic:null};examEndReason=result.endReason||"submitted";activeExamResultId=result.id;examSavePromise=Promise.resolve(result);examMode=false;isExamResult=true;examReviewMode=true;questionIndex=0;chosenIndex=null;answered=false;
-  $("#authDialog").close();$(".persistent-search").classList.add("hidden");$("#quizSection").classList.remove("exam-running");
-  $("#quizTitle").textContent=`${result.subject} Exam Review`;$("#quizMeta").textContent=`${result.program} · Year ${result.year} · Saved result · ${result.percent||0}%`;
-  makeBreadcrumbs($("#quizBreadcrumbs"),[{label:"Home",action:goHome},{label:"Study progress",action:()=>{setActive("hero");$("#authDialog").showModal();$("#signedInActions").classList.remove("hidden");$("#studyProgressPanel").classList.remove("hidden");loadExamHistory()}},{label:"Saved exam review",action:()=>{}}]);
-  setActive("quizSection");renderQuestion();
- }catch(error){showToast(error.message||"This saved exam can no longer be reviewed. Its question bank may have been removed.");}
-}
-async function deleteSavedExam(resultId){
- if(!confirm("Delete this saved exam result from your study history?"))return;
- try{await window.drmcqProgress.deleteMyExamResult(resultId);await loadExamHistory();showToast("Exam result deleted")}
- catch(error){showToast(error.message||"Could not delete exam result")}
-}
-function previousQuestion(){if((examMode||examReviewMode)&&questionIndex>0){questionIndex--;renderQuestion()}}
-function cancelCurrentExam(){
- clearInterval(examTimerInterval);examTimerInterval=null;examMode=false;isExamResult=false;$(".persistent-search").classList.remove("hidden");
- $("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");
- $(".auto-next-label").classList.remove("hidden");renderTopics(path.program,path.year,path.subject);
-}
-
+function getSelectedExamTopics(...args){return loadExamMode().then(api=>api.getSelectedExamTopics(...args))}
+function getSelectedExamPool(...args){return loadExamMode().then(api=>api.getSelectedExamPool(...args))}
+function refreshExamTopicSelection(...args){return loadExamMode().then(api=>api.refreshExamTopicSelection(...args))}
+function openExamSetup(...args){return loadExamMode().then(api=>api.openExamSetup(...args))}
+function beginExam(...args){return loadExamMode().then(api=>api.beginExam(...args))}
+function startExamTimer(...args){return loadExamMode().then(api=>api.startExamTimer(...args))}
+function updateExamTimer(...args){return loadExamMode().then(api=>api.updateExamTimer(...args))}
+function finishExam(...args){return loadExamMode().then(api=>api.finishExam(...args))}
+function persistExamResult(...args){return loadExamMode().then(api=>api.persistExamResult(...args))}
+function loadExamHistory(...args){return loadExamMode().then(api=>api.loadExamHistory(...args))}
+function openSavedExam(...args){return loadExamMode().then(api=>api.openSavedExam(...args))}
+function deleteSavedExam(...args){return loadExamMode().then(api=>api.deleteSavedExam(...args))}
+function previousQuestion(...args){return loadExamMode().then(api=>api.previousQuestion(...args))}
+function cancelCurrentExam(...args){return loadExamMode().then(api=>api.cancelCurrentExam(...args))}
 function setActive(section){["hero","browse","quizSection"].forEach(id=>$("#"+id).classList.toggle("hidden",id!==section));$("#statsRow").classList.toggle("hidden",section==="quizSection");window.scrollTo({top:0,behavior:"smooth"})}
 function updateThemeLogoAndIcon(){
  const dark=document.body.classList.contains("dark");
