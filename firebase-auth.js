@@ -107,7 +107,8 @@ async function deviceApiRequest(user, credential, { method = "GET", body = null 
   if (body !== null) headers["Content-Type"] = "application/json";
   let response;
   try {
-    response = await fetch("/api/devices", {
+    const request = method === "GET" ? fetchWithRetry : fetch;
+    response = await request("/api/devices", {
       method, headers, body: body === null ? undefined : JSON.stringify(body),
       cache: "no-store", credentials: "same-origin"
     });
@@ -135,7 +136,8 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
   if (!user || !credential) throw new Error("Sign in and verify this registered device before continuing.");
   const headers = { "Authorization": "Bearer " + await user.getIdToken(), "X-DrMCQ-Device-Credential": credential };
   if (body !== null) headers["Content-Type"] = "application/json";
-  const response = await fetch(path, {
+  const request = method === "GET" ? fetchWithRetry : fetch;
+  const response = await request(path, {
     method, headers, body: body === null ? undefined : JSON.stringify(body),
     cache: "no-store", credentials: "same-origin"
   });
@@ -733,7 +735,7 @@ $("#signOutBtn").addEventListener("click", async () => {
 
 async function initializeDrMCQAuth() {
   try {
-    const response = await fetch("/api/firebase-config", { cache: "no-store", credentials: "same-origin" });
+    const response = await fetchWithRetry("/api/firebase-config", { cache: "no-store", credentials: "same-origin" });
     const firebaseConfig = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new Error(firebaseConfig.message || "Firebase is not configured for this environment. Ask the administrator to configure the Pages environment variables.");
