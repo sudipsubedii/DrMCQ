@@ -43,7 +43,12 @@ if (!askAiQuotaSource.includes("if (cached)") || askAiQuotaSource.indexOf("if (c
   throw new Error("Saved AI explanations must be returned before applying new-generation quotas.");
 }
 const aiLibraryMarkup = fs.readFileSync("index.html", "utf8");
-if (!/id="aiLibraryStatusFilter"[\\s\\S]*?<option value="all" selected>All explanations<\\/option>/.test(aiLibraryMarkup)) {
+const aiLibraryFilterStart = aiLibraryMarkup.indexOf('id="aiLibraryStatusFilter"');
+const aiLibraryFilterEnd = aiLibraryMarkup.indexOf("</select>", aiLibraryFilterStart);
+const aiLibraryFilterMarkup = aiLibraryFilterStart >= 0 && aiLibraryFilterEnd > aiLibraryFilterStart
+  ? aiLibraryMarkup.slice(aiLibraryFilterStart, aiLibraryFilterEnd)
+  : "";
+if (!aiLibraryFilterMarkup.includes('<option value="all" selected>All explanations</option>')) {
   throw new Error("AI explanation library must default to All explanations so approved folders are visible.");
 }
 const sharedAiSource = fs.readFileSync("functions/api/ask-explanation.js", "utf8");
