@@ -101,6 +101,17 @@ body.dark .answer-feedback strong{color:#eef6ef}
 .exam-mode-bar strong{display:block;font-size:13px}
 .exam-mode-bar small{display:block;margin-top:4px;color:var(--muted);font-size:11px;line-height:1.45}
 .exam-mode-btn{white-space:nowrap;flex-shrink:0}
+.bookmark-btn{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:10px;padding:9px 12px;font-size:11px;font-weight:750;cursor:pointer}
+.bookmark-btn.is-bookmarked{color:#a97818;border-color:#d9b65e;background:#fff9e8}
+.bookmark-row{display:flex;align-items:flex-start;gap:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
+.bookmark-row input{margin-top:3px;accent-color:var(--green);width:16px;height:16px;flex:0 0 auto}
+.bookmark-row-copy{display:grid;gap:5px;min-width:0}
+.bookmark-row-copy strong{font-size:12px;line-height:1.5;font-weight:650}
+.bookmark-row-copy small{font-size:10px;color:var(--muted)}
+.bookmark-list{display:grid;gap:8px;max-height:45dvh;overflow:auto}
+.bookmark-selection-meta{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);margin:12px 0}
+.bookmark-toolbar{display:flex;gap:9px;flex-wrap:wrap}
+@media(max-width:560px){.bookmark-toolbar{width:100%}.bookmark-toolbar .button{flex:1}.exam-mode-bar{align-items:flex-start;flex-wrap:wrap}}
 .exam-setup-description,.exam-available{font-size:12px;color:var(--muted);line-height:1.6}
 .exam-available{background:var(--surface-2);padding:10px 12px;border-radius:10px;margin-bottom:0}
 .exam-timer{font-size:13px;font-weight:800;letter-spacing:.02em;border:1px solid var(--line);border-radius:11px;padding:10px 13px;background:var(--surface);color:var(--text);font-variant-numeric:tabular-nums}
@@ -1008,7 +1019,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
         <div class="progress-line"><span id="progressBar"></span></div>
         <div class="quiz-layout">
           <article class="question-card">
-            <div class="question-meta"><span class="quiz-type">✣ MULTIPLE CHOICE</span><span id="questionCount">QUESTION 1 / 10</span><span id="examTimerPill" class="exam-timer hidden" aria-live="polite">30:00</span><label class="auto-next-label"><input type="checkbox" id="autoNextToggle"> Auto next question</label><span class="difficulty" id="difficulty">Standard</span></div>
+            <div class="question-meta"><span class="quiz-type">✣ MULTIPLE CHOICE</span><span id="questionCount">QUESTION 1 / 10</span><span id="examTimerPill" class="exam-timer hidden" aria-live="polite">30:00</span><label class="auto-next-label"><input type="checkbox" id="autoNextToggle"> Auto next question</label><button class="bookmark-btn" id="bookmarkQuestionBtn" type="button" title="Save this question">☆ Bookmark</button><span class="difficulty" id="difficulty">Standard</span></div>
             <h3 id="questionText">Upload a question set to begin.</h3>
             <div class="options" id="options"></div>
             <section class="exam-review-tools hidden" id="examReviewTools" aria-label="Post-exam answer review"><p class="review-answer-status" id="reviewAnswerStatus" aria-live="polite"></p><div class="ai-explain-actions"><div><strong>Need a quick explanation?</strong><small id="aiAllowanceText">5 AI explanations per day</small><small class="ai-privacy-note">This question and your selected option are sent to OpenAI for an explanation.</small></div><button class="button button-primary" id="askChatGPT" type="button"><span aria-hidden="true">✦</span> Ask ChatGPT</button></div><div class="ai-explanation hidden" id="aiExplanation" aria-live="polite"></div></section>
@@ -1091,6 +1102,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
         <button class="button button-outline" id="cancelExamSetup" type="button">Cancel</button>
         <button class="button button-primary" id="startExamBtn" type="button">Start exam →</button>
       </div>
+    </div>
+  </dialog>
+  <dialog id="bookmarkDialog" class="modal" aria-labelledby="bookmarkDialogTitle">
+    <form method="dialog" class="modal-head"><div><span class="eyebrow">YOUR STUDY LIBRARY</span><h2 id="bookmarkDialogTitle">Bookmarked questions</h2><p id="bookmarkDialogSubtitle" class="exam-setup-description"></p></div><button class="icon-btn" aria-label="Close bookmarks">×</button></form>
+    <div class="modal-body">
+      <div id="bookmarkQuestionList" class="bookmark-list"></div>
+      <div class="bookmark-selection-meta"><span id="bookmarkSelectionCount">0 selected</span><label>Time limit (minutes) <input id="bookmarkExamMinutes" type="number" min="1" max="240" value="30" style="width:72px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)"></label></div>
+      <div class="modal-actions"><button class="button button-outline" type="button" onclick="document.getElementById('bookmarkDialog').close()">Close</button><button class="button button-primary" id="startBookmarkedExamBtn" type="button" disabled>Start selected exam →</button></div>
     </div>
   </dialog>
   <dialog id="noteDialog" class="modal small-modal">

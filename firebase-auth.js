@@ -758,7 +758,10 @@ async function initializeDrMCQAuth() {
       msg(explain(error) + suffix, true);
     });
     window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
-    window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult };
+    async function saveBookmark(bookmark) { return protectedApiRequest("/api/bookmarks", { method: "POST", body: { action: "save", bookmark } }); }
+async function listMyBookmarks() { const data = await protectedApiRequest("/api/bookmarks"); return Array.isArray(data.bookmarks) ? data.bookmarks : []; }
+async function deleteMyBookmark(bookmarkId) { await protectedApiRequest("/api/bookmarks?bookmarkId=" + encodeURIComponent(bookmarkId), { method: "DELETE" }); return true; }
+window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, saveBookmark, listMyBookmarks, deleteMyBookmark };
     window.drmcqAuth = {
       getCurrentUser: () => auth?.currentUser || null,
       isDeviceAuthorized: () => deviceAccessAuthorized,

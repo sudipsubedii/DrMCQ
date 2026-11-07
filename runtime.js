@@ -80,7 +80,9 @@ export function installGlobalErrorHandlers(notify = () => {}) {
   });
   window.addEventListener("unhandledrejection", event => {
     console.error("Unhandled DrMCQ promise rejection:", event.reason);
-    report("A request could not be completed. Check your connection and try again.");
+    const reason = event.reason;
+    const detail = reason instanceof Error ? reason.message : (typeof reason === "string" ? reason : "");
+    report(detail ? "Request failed: " + detail : "A request could not be completed. Check your connection and try again.");
   });
   window.addEventListener("offline", () => {
     document.documentElement.dataset.connection = "offline";
