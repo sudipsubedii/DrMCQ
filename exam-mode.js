@@ -1,6 +1,6 @@
 export function createExamMode(ctx) {
 function getSelectedExamTopics(){
- return ctx.ctx.$("#examTopicSelection [data-exam-topic]:checked").map(input=>input.value);
+ return ctx.$("#examTopicSelection [data-exam-topic]:checked").map(input=>input.value);
 }
 function getSelectedExamPool(){
  const {program,year,subject}=ctx.examSelected;
@@ -18,7 +18,7 @@ function refreshExamTopicSelection(){
   selectAll.indeterminate=selected.length>0&&selected.length<allTopics.length;
   selectAll.disabled=allTopics.length===0;
  }
- ctx.ctx.$("#examTopicSelection [data-exam-topic]").forEach(input=>{
+ ctx.$("#examTopicSelection [data-exam-topic]").forEach(input=>{
   const count=ctx.topicQuestionCount(program,year,subject,input.value);
   const countLabel=input.closest(".exam-topic-option")?.querySelector("small");
   if(countLabel)countLabel.textContent=`${count} ${count===1?"question":"questions"}`;
