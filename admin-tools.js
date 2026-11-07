@@ -34,7 +34,7 @@ async function importFile(){
  if(!file){ctx.$("#uploadMessage").textContent="Choose a JSON file first.";return;}
  button.disabled=true;button.textContent="Publishing to Firebase…";ctx.$("#uploadMessage").textContent="Validating JSON before upload…";
  try{
-  const {meta,qs}=parseImport(await file.text());
+  const {meta,qs}=await parseImport(await file.text());
   const program=String(meta.program||ctx.$("#uploadProgram").value).toUpperCase();
   const year=String(meta.year||ctx.$("#uploadYear").value).replace(/\D/g,"");
   const subject=String(meta.subject||ctx.$("#uploadSubject").value);

@@ -587,6 +587,13 @@ async function initializePayments() {
     selectedMethod = button.dataset.paymentMethod;
     renderMethod();
   });
+  ["#paymentPayerName", "#paymentPayerPhone", "#paymentReference", "#paymentCouponCode"].forEach(selector => {
+    $(selector)?.addEventListener("input", () => { pendingPaymentRequestId = null; });
+  });
+  document.querySelectorAll("[data-payment-method], [data-payment-plan]").forEach(element => {
+    element.addEventListener("click", () => { pendingPaymentRequestId = null; });
+    element.addEventListener("change", () => { pendingPaymentRequestId = null; });
+  });
   $("#paymentSubmitBtn").addEventListener("click", async () => {
     const payerName = $("#paymentPayerName").value.trim();
     const payerPhone = $("#paymentPayerPhone").value.trim();
