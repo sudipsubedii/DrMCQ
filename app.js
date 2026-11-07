@@ -417,7 +417,7 @@ function selectOption(i){
   examAnswers[questionIndex]=i;chosenIndex=i;answered=true;
   $$(".option").forEach((b,j)=>{b.classList.toggle("selected",j===i);b.classList.remove("correct","incorrect")});
   updateQuizStats();
-  if($("#autoNextToggle")?.checked)screenLifecycle.timeout("auto-next",nextQuestion,1400);
+  if($("#autoNextToggle")?.checked)screenLifecycle.timeout("auto-next",()=>{if($("#autoNextToggle")?.checked&&!examReviewMode&&!isExamResult){nextQuestion()}},1400);
   return;
  }
  if(answered)return;chosenIndex=i;answered=true;
