@@ -456,17 +456,6 @@ export async function onRequestPost({ request, env }) {
   const year = verifiedAnswer.year ?? body.year;
   const subject = verifiedAnswer.subject || (typeof body.subject === "string" ? body.subject : "");
   const topic = verifiedAnswer.topic || (typeof body.topic === "string" ? body.topic : "");
-  const entitlementAllowed = await hasActiveCourseYearAccess({
-    env, uid: user.uid, email: user.email, emailVerified: user.emailVerified,
-    program, year
-  }).catch(() => false);
-  if (!entitlementAllowed) {
-    return json({
-      error: "PREMIUM_REQUIRED",
-      message: "AI explanations for this course and year require an active DrMCQ Premium subscription."
-    }, 402);
-  }
-
   let migrationReady;
   try {
     await ensureQuotaMigration(env.DB);
@@ -499,6 +488,17 @@ export async function onRequestPost({ request, env }) {
       limit: DAILY_USER_GENERATION_LIMIT,
       shared: true
     });
+  }
+
+  const entitlementAllowed = await hasActiveCourseYearAccess({
+    env, uid: user.uid, email: user.email, emailVerified: user.emailVerified,
+    program, year
+  }).catch(() => false);
+  if (!entitlementAllowed) {
+    return json({
+      error: "PREMIUM_REQUIRED",
+      message: "No saved explanation exists for this question yet. Unlock this course and year with DrMCQ Premium to generate a new shared explanation."
+    }, 402);
   }
 
   const options = body.options.map(option => option.trim());
