@@ -4,7 +4,7 @@ let adminEventsBound=false;
 let isUploading=false;
 const MAX_FILES=30,MAX_FILE_BYTES=20*1024*1024,MAX_TOTAL_BYTES=100*1024*1024;
 function programLabel(p){return ({MBBS:"MBBS",BDS:"BDS",BSC_NURSING:"B.Sc. Nursing",BMLT:"BMLT / B.Sc. Laboratory Medicine",BPT:"BPT"})[p]||p;}
-function normalizeProgram(v){const p=String(v||"").trim().toUpperCase().replace(/[.\s-]+/g,"_");return p==="BSCNURSING"?"BSC_NURSING":p;}
+function normalizeProgram(v){const raw=String(v||"").trim().toUpperCase();if(/B\.?\s*SC\.?\s*NURSING/.test(raw)||raw.replace(/[^A-Z]/g,"")==="BSCNURSING")return "BSC_NURSING";const p=raw.replace(/[.\s-]+/g,"_");return p==="BSCNURSING"?"BSC_NURSING":p;}
 function setAdminTab(tab){
  const upload=tab==="upload";ctx.$("#adminUploadPanel").classList.toggle("hidden",!upload);ctx.$("#adminManagerPanel").classList.toggle("hidden",upload);
  ctx.$$("#adminTabButtons [data-admin-tab]").forEach(b=>{const active=b.dataset.adminTab===tab;b.classList.toggle("active",active);b.setAttribute("aria-selected",String(active));});
@@ -47,6 +47,7 @@ function bindAdminEvents(){
   renderUploadQueue();
  });
  ctx.$("#managerSearch").addEventListener("input",renderUploadedFiles);
+ ctx.$("#refreshUploads").addEventListener("click",async()=>{const button=ctx.$("#refreshUploads");button.disabled=true;button.textContent="Refreshing…";try{await ctx.refreshCloudBanks({rerender:false});renderUploadedFiles();}finally{button.disabled=false;button.textContent="Refresh";}});
 }
 function openAdmin(){bindAdminEvents();refreshUploadSubjects();renderUploadQueue();setAdminTab("upload");ctx.$("#adminDialog").showModal();}
 function refreshUploadSubjects(){
@@ -82,8 +83,15 @@ function suggestTopic(file,subject){
  let name=file.name.replace(/\.json$/i,"").replace(/[_-]+/g," ").trim();
  name=name.replace(/\b(MBBS|BDS|BMLT|BPT|BSC NURSING|BSCNURSING)\b/ig," ");
  name=name.replace(/\b(?:YEAR\s*)?Y?\s*[1-9]\b/ig," ");
+ if(subject){const escaped=subject.replace(/[.*+?^$()|[\]\\]/g,"\\function suggestTopic(file,subject){
+ let name=file.name.replace(/\.json$/i,"").replace(/[_-]+/g," ").trim();
+ name=name.replace(/\b(MBBS|BDS|BMLT|BPT|BSC NURSING|BSCNURSING)\b/ig," ");
+ name=name.replace(/\b(?:YEAR\s*)?Y?\s*[1-9]\b/ig," ");
  if(subject){const escaped=subject.replace(/[.*+?^$()|[\]\\]/g,"\\$&");name=name.replace(new RegExp(escaped,"ig")," ");}
  name=name.replace(/\s+/g," ").replace(/^[\s_-]+|[\s_-]+$/g,"").trim();
+ return name||file.name.replace(/\.json$/i,"");
+}");name=name.replace(new RegExp(escaped,"ig")," ");}
+ name=name.replace(/\s+(?:\d+\s*)?(?:MCQ|MCQs|QUESTIONS?)?$/i," ").replace(/\s+/g," ").replace(/^[\s_-]+|[\s_-]+$/g,"").trim();
  return name||file.name.replace(/\.json$/i,"");
 }
 function defaultRoute(){return {program:ctx.$("#uploadProgram").value,year:ctx.$("#uploadYear").value,subject:ctx.$("#uploadSubject").value,topic:""};}
@@ -112,7 +120,9 @@ async function previewSelectedFile(){
     const subjects=Object.keys(ctx.curriculum[item.route.program]?.[item.route.year]||{});
     item.route.subject=subjects.includes(rawSubject)?rawSubject:(subjects.includes(fallback.subject)?fallback.subject:(subjects[0]||""));
     if(meta.subject&&!subjects.includes(rawSubject))item.warnings.push("Subject in JSON is not available for this course and year.");
-    item.route.topic=String(meta.topic||suggestTopic(file,item.route.subject)).trim();
+    const questionTopics=[...new Set(questions.map(q=>String(q?.topic||"").trim()).filter(Boolean))];
+    if(questionTopics.length>1)item.warnings.push("This JSON contains more than one topic label. Split it into one file per topic.");
+    item.route.topic=String(meta.topic|| (questionTopics.length===1?questionTopics[0]:"") ||suggestTopic(file,item.route.subject)).trim();
     const match=file.name.match(/(^|[^A-Z])(MBBS|BDS|BSC[_-]?NURSING|BMLT|BPT)(?=[^A-Z]|$)/i);
     if(match&&normalizeProgram(match[2])!==item.route.program)item.warnings.push("Filename suggests "+normalizeProgram(match[2])+"; check the destination.");
     const count=file.name.match(/(?:^|[_\s-])(\d+)[_\s-]*MCQs\b/i);
@@ -270,7 +280,7 @@ function renderUploadedFiles(){
  const compare=(a,b)=>String(a).localeCompare(String(b));
  for(const [program,years] of [...tree.entries()].sort((a,b)=>compare(a[0],b[0]))){
   const pFiles=[...years.values()].flatMap(subjects=>[...subjects.values()].flatMap(topics=>[...topics.values()].flat()));
-  const pNode=detailsBlock(programLabel(program),pFiles.length+" files · "+pFiles.reduce((n,x)=>n+(Number(x.questionCount)||0),0)+" questions","program",Boolean(query));
+  const pNode=detailsBlock(programLabel(program),pFiles.length+" files · "+pFiles.reduce((n,x)=>n+(Number(x.questionCount)||0),0)+" questions","program",true);
   for(const [year,subjects] of [...years.entries()].sort((a,b)=>Number(a[0])-Number(b[0]))){
    const yFiles=[...subjects.values()].flatMap(topics=>[...topics.values()].flat());
    const yNode=detailsBlock("Year "+year,yFiles.length+" files · "+yFiles.reduce((n,x)=>n+(Number(x.questionCount)||0),0)+" questions","year",Boolean(query));
