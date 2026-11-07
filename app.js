@@ -8,6 +8,7 @@ let curriculum = {};
 let path = {program:null, year:null, subject:null, topic:null};
 let activeQuestions = [];
 let questionIndex = 0;
+let bulkReviewMode = false;
 let chosenIndex = null;
 let answered = false;
 let score = 0;
@@ -170,6 +171,7 @@ const examContext = {
   get examTimerInterval(){return examTimerInterval}, set examTimerInterval(value){examTimerInterval=value},
   get examHistoryCache(){return examHistoryCache}, set examHistoryCache(value){examHistoryCache=value},
   get examBookmarkQuestions(){return examBookmarkQuestions}, set examBookmarkQuestions(value){examBookmarkQuestions=value},
+  setBulkReviewMode: setBulkReviewMode,
   get examBookmarkOnly(){return examBookmarkOnly}, set examBookmarkOnly(value){examBookmarkOnly=value},
   $: $,
   $$: $$,
@@ -204,13 +206,13 @@ function getSelectedExamTopics(...args){return loadExamMode().then(api=>api.getS
 function getSelectedExamPool(...args){return loadExamMode().then(api=>api.getSelectedExamPool(...args))}
 function refreshExamTopicSelection(...args){return loadExamMode().then(api=>api.refreshExamTopicSelection(...args))}
 function openExamSetup(...args){return loadExamMode().then(api=>api.openExamSetup(...args))}
-function beginExam(...args){return loadExamMode().then(api=>api.beginExam(...args))}
+function beginExam(...args){setBulkReviewMode(false);return loadExamMode().then(api=>api.beginExam(...args))}
 function startExamTimer(...args){return loadExamMode().then(api=>api.startExamTimer(...args))}
 function updateExamTimer(...args){return loadExamMode().then(api=>api.updateExamTimer(...args))}
 function finishExam(...args){return loadExamMode().then(api=>api.finishExam(...args))}
 function persistExamResult(...args){return loadExamMode().then(api=>api.persistExamResult(...args))}
 function loadExamHistory(...args){return loadExamMode().then(api=>api.loadExamHistory(...args))}
-function openSavedExam(...args){return loadExamMode().then(api=>api.openSavedExam(...args))}
+function openSavedExam(...args){setBulkReviewMode(false);return loadExamMode().then(api=>api.openSavedExam(...args))}
 function deleteSavedExam(...args){return loadExamMode().then(api=>api.deleteSavedExam(...args))}
 function previousQuestion(...args){return loadExamMode().then(api=>api.previousQuestion(...args))}
 function cancelCurrentExam(...args){return loadExamMode().then(api=>api.cancelCurrentExam(...args))}
@@ -340,9 +342,9 @@ function renderTopics(program,year,subject){
  if(!grid.children.length)grid.innerHTML='<div class="empty-state">No topics added for this subject yet.</div>';
  $("#browseContent").replaceChildren(toolbar,grid);updateStats();
 }
-function goHome(){searchRunId++;screenLifecycle.clear("search-debounce");cancelAutoNext();if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false}examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
+function goHome(){setBulkReviewMode(false);searchRunId++;screenLifecycle.clear("search-debounce");cancelAutoNext();if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false}examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
 async function startQuiz(program,year,subject,topic){
- searchRunId++;screenLifecycle.clear("search-debounce");cancelAutoNext();
+ setBulkReviewMode(false);searchRunId++;screenLifecycle.clear("search-debounce");cancelAutoNext();
  const hasPremiumAccess=window.drmcqPayments?.hasAccess?.(program,String(year))===true;
  if(!hasPremiumAccess){
   if(window.drmcqPayments?.openSubscription)window.drmcqPayments.openSubscription({program,year:String(year)});
@@ -370,8 +372,76 @@ async function startQuiz(program,year,subject,topic){
  renderQuestion();
 }
 function normalizeQuestion(q,defaults={}){const options=Array.isArray(q.options)?q.options:(q.options&&typeof q.options==="object"?Object.values(q.options):[]);let correct=q.correct_option??q.correctAnswer??q.answer??q.correct; if(typeof correct==="string"){const letter=correct.trim().toUpperCase();if(/^[A-Z]$/.test(letter))correct=letter.charCodeAt(0)-65;else if(options.includes(correct))correct=options.indexOf(correct);else if(/^\d+$/.test(correct))correct=Number(correct)}if(typeof correct==="string")correct=Number(correct);return {question:String(q.question??q.text??""),options:options.map(String),correct_option:Number.isFinite(correct)?correct:-1,explanation:String(q.explanation??q.rationale??""),difficulty:String(q.difficulty??"Standard"),topic:String(q.topic??defaults.topic??""),...({source:q.source||undefined})}}
+function prepareExamReview(){
+ if(reviewAnswerCorrectness.length!==activeQuestions.length)reviewAnswerCorrectness=activeQuestions.map((q,i)=>Object.prototype.hasOwnProperty.call(examAnswers,i)?examAnswers[i]===q.correct_option:null);
+ examReviewMode=true;
+}
+function updateBulkReviewToggle(){
+ const button=$("#bulkReviewBtn");
+ if(!button)return;
+ const available=activeQuestions.length>0&&!examMode&&(!isExamResult||examReviewMode)&&questionIndex<activeQuestions.length;
+ button.classList.toggle("hidden",!available);
+ button.textContent=bulkReviewMode?"Single-question view":"Bulk review";
+}
+function setBulkReviewMode(enabled){
+ if(enabled&&(!activeQuestions.length||examMode))return;
+ bulkReviewMode=Boolean(enabled);
+ $("#quizSection").classList.toggle("bulk-review-active",bulkReviewMode);
+ $("#quizLayout").classList.toggle("hidden",bulkReviewMode);
+ $("#bulkReviewView").classList.toggle("hidden",!bulkReviewMode);
+ if(bulkReviewMode)renderBulkReview();
+ else renderQuestion();
+ updateBulkReviewToggle();
+}
+function renderBulkReview(){
+ const host=$("#bulkReviewList");
+ if(!host)return;
+ const isSubmittedReview=isExamResult&&examReviewMode;
+ $("#bulkReviewTitle").textContent=isSubmittedReview?"Exam answer sheet":"Question & answer sheet";
+ $("#bulkReviewMeta").textContent=`${activeQuestions.length} questions · Answers shown together · Scroll to review`;
+ host.replaceChildren();
+ activeQuestions.forEach((q,index)=>{
+  const card=document.createElement("article");card.className="bulk-question-card";
+  const heading=document.createElement("div");heading.className="bulk-question-heading";
+  const number=document.createElement("strong");number.textContent=`Question ${index+1}`;
+  const meta=document.createElement("span");meta.textContent=[q.topic||path.topic||"",q.difficulty||"Standard"].filter(Boolean).join(" · ");
+  heading.append(number,meta);
+  const prompt=document.createElement("h3");prompt.className="bulk-question-prompt";prompt.textContent=q.question||"Question text unavailable.";
+  const options=document.createElement("div");options.className="bulk-question-options";
+  const selected=Object.prototype.hasOwnProperty.call(examAnswers,index)?examAnswers[index]:null;
+  const correctIndex=Number.isInteger(q.correct_option)?q.correct_option:-1;
+  (q.options||[]).forEach((option,optionIndex)=>{
+   const row=document.createElement("div");row.className="bulk-question-option";
+   if(optionIndex===correctIndex)row.classList.add("is-correct");
+   if(isSubmittedReview&&selected===optionIndex){row.classList.add("is-selected");if(selected!==correctIndex)row.classList.add("is-incorrect")}
+   const letter=document.createElement("strong");letter.className="bulk-option-letter";letter.textContent=String.fromCharCode(65+optionIndex)+".";
+   const textNode=document.createElement("span");textNode.textContent=option;
+   row.append(letter,textNode);
+   if(optionIndex===correctIndex){const marker=document.createElement("small");marker.className="bulk-option-marker";marker.textContent="Correct";row.append(marker)}
+   if(isSubmittedReview&&selected===optionIndex){const marker=document.createElement("small");marker.className="bulk-option-marker";marker.textContent="Your answer";row.append(marker)}
+   options.append(row);
+  });
+  const answer=document.createElement("div");answer.className="bulk-correct-answer";
+  answer.textContent=correctIndex>=0&&correctIndex<(q.options||[]).length?"Correct answer: "+String.fromCharCode(65+correctIndex)+". "+q.options[correctIndex]:"Correct answer is not available for this question.";
+  card.append(heading,prompt,options,answer);
+  if(isSubmittedReview){
+   const status=document.createElement("p");status.className="bulk-review-status";
+   status.textContent=selected===null?"Your answer: Not answered":(selected===correctIndex?"Your answer: Correct":"Your answer: Incorrect");
+   card.append(status);
+  }
+  if(q.explanation){
+   const explanation=document.createElement("div");explanation.className="bulk-explanation";
+   const label=document.createElement("strong");label.textContent="Explanation";
+   const body=document.createElement("p");body.textContent=q.explanation;
+   explanation.append(label,body);card.append(explanation);
+  }
+  host.append(card);
+ });
+}
 function renderQuestion(){
  cancelAutoNext();
+ if(bulkReviewMode){renderBulkReview();updateBulkReviewToggle();return;}
+ updateBulkReviewToggle();
  const q=activeQuestions[questionIndex];$("#feedback").classList.add("hidden");
  const bookmarkButton=$("#bookmarkQuestionBtn");
  if(bookmarkButton){
@@ -392,8 +462,8 @@ function renderQuestion(){
   if(isExamResult){
    const total=activeQuestions.length,answeredCount=Object.keys(examAnswers).length,unanswered=total-answeredCount;
    $("#questionCount").textContent="EXAM COMPLETE";$("#questionText").textContent=examEndReason==="time expired"?"Time is up — exam submitted":"Exam submitted";
-   $("#options").innerHTML=`<div class="exam-results"><div class="exam-result-stat"><strong>${score}/${total}</strong><span>Correct answers</span></div><div class="exam-result-stat"><strong>${answeredCount}</strong><span>Answered</span></div><div class="exam-result-stat"><strong>${unanswered}</strong><span>Unanswered</span></div></div><div class="exam-review-note">Review your submitted choices below. Only your selected answer is highlighted: green if correct and red if incorrect.</div><div class="exam-result-actions"><button class="button button-primary" id="reviewExamBtn" type="button">See your answers →</button></div>`;
-   $("#difficulty").textContent="Complete";$("#reviewExamBtn").onclick=()=>{if(reviewAnswerCorrectness.length!==activeQuestions.length)reviewAnswerCorrectness=activeQuestions.map((q,i)=>Object.prototype.hasOwnProperty.call(examAnswers,i)?examAnswers[i]===q.correct_option:null);examReviewMode=true;questionIndex=0;renderQuestion()};
+   $("#options").innerHTML=`<div class="exam-results"><div class="exam-result-stat"><strong>${score}/${total}</strong><span>Correct answers</span></div><div class="exam-result-stat"><strong>${answeredCount}</strong><span>Answered</span></div><div class="exam-result-stat"><strong>${unanswered}</strong><span>Unanswered</span></div></div><div class="exam-review-note">Review your submitted choices below. Only your selected answer is highlighted: green if correct and red if incorrect.</div><div class="exam-result-actions"><button class="button button-outline" id="reviewExamBtn" type="button">Review one by one →</button><button class="button button-primary" id="bulkAnswerSheetBtn" type="button">View all answers ↓</button></div>`;
+   $("#difficulty").textContent="Complete";$("#reviewExamBtn").onclick=()=>{prepareExamReview();bulkReviewMode=false;questionIndex=0;renderQuestion()};$("#bulkAnswerSheetBtn").onclick=()=>{prepareExamReview();setBulkReviewMode(true)};
   }else{$("#questionCount").textContent="SET COMPLETE";$("#questionText").textContent=activeQuestions.length?"You’ve reached the end of this question set.":"No questions available yet";$("#options").innerHTML=`<div class="empty-state">${activeQuestions.length?`Your score: ${score} out of ${activeQuestions.length}. Choose another topic to continue practising.`:"Ask the administrator to import a valid JSON question bank for this topic. Premium practice loads the complete published topic bank. Only the free year preview is limited to 10 sample questions."}</div>`;}
   updateQuizStats();return;
  }
@@ -704,7 +774,7 @@ $("#options").addEventListener("click",event=>{const button=event.target.closest
 $("#browseContent").addEventListener("click",event=>{
  const card=event.target.closest("[data-search-program]");if(!card)return;
  startQuiz(card.dataset.searchProgram,card.dataset.searchYear,card.dataset.searchSubject,card.dataset.searchTopic);
-});$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#includeBookmarksToggle").addEventListener("change",()=>refreshExamTopicSelection());$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback()};$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{const panel=$("#studyProgressPanel"),button=$("#viewProgressBtn"),expanded=panel.classList.toggle("hidden")===false;button.setAttribute("aria-expanded",String(expanded));button.textContent=expanded?"Hide study progress":"View study progress";if(expanded)loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");screenLifecycle.clear("search-debounce");const value=e.target.value;screenLifecycle.timeout("search-debounce",()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open],#bookmarkDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
+});$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#includeBookmarksToggle").addEventListener("change",()=>refreshExamTopicSelection());$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback()};$("#bulkReviewBtn").onclick=()=>setBulkReviewMode(!bulkReviewMode);$("#bulkReturnBtn").onclick=()=>{if(isExamResult&&examReviewMode)questionIndex=0;setBulkReviewMode(false)};$("#bulkPrintBtn").onclick=()=>window.print();$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#viewProgressBtn").onclick=()=>{const panel=$("#studyProgressPanel"),button=$("#viewProgressBtn"),expanded=panel.classList.toggle("hidden")===false;button.setAttribute("aria-expanded",String(expanded));button.textContent=expanded?"Hide study progress":"View study progress";if(expanded)loadExamHistory()};$("#refreshExamHistory").onclick=loadExamHistory;$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerAboutLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");screenLifecycle.clear("search-debounce");const value=e.target.value;screenLifecycle.timeout("search-debounce",()=>value.trim()?doSearch(value):goHome(),220)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open],#bookmarkDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats()}
 window.addEventListener("drmcq-device-access-ready",()=>{loadMyBookmarks({force:true}).then(()=>{if(!$("#quizSection").classList.contains("hidden"))renderQuestion()}).catch(error=>console.warn("DrMCQ bookmarks could not be loaded:",error));if(!$("#studyProgressPanel").classList.contains("hidden"))loadExamHistory().catch(error=>console.warn("DrMCQ study progress could not be loaded:",error))});
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rerender:true}));
