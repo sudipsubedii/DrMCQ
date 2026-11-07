@@ -23,7 +23,7 @@ assert.match(rules, /match \/{document=\*\*}\s*\{\s*allow read, write: if false;
 assert.doesNotMatch(auth, /firebase-firestore\.js/);
 assert.match(auth, /protectedApiRequest\("\/api\/question-banks\?action=published"/);
 assert.match(auth, /protectedApiRequest\("\/api\/progress"/);
-assert.match(auth, /fetch\("\/api\/firebase-config"/);
+assert.match(auth, /fetchWithRetry\("\/api\/firebase-config"/);
 
 for (const [name, source] of [["question-bank API", questionApi], ["progress API", progressApi]]) {
   assert.match(source, /authorizeRegisteredRequest\(request, env\)/, name + " must verify Firebase and device credentials");
