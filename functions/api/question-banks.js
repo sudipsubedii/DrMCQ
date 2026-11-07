@@ -252,10 +252,10 @@ async function loadDemoQuestions(env, program, year, refs) {
   }));
   return rows.filter(Boolean);
 }
-async function demoPreviewPayload(env, uid, program, year, document = null) {
+async function demoPreviewPayload(env, uid, program, year, document = null, includeQuestions = false) {
   const fields = decodeFields(document?.fields || {});
   const refs = normalizeDemoRefs(fields.questionRefs);
-  const questions = await loadDemoQuestions(env, program, year, refs);
+  const questions = includeQuestions ? await loadDemoQuestions(env, program, year, refs) : [];
   return {
     program,
     year,
@@ -277,9 +277,9 @@ function isDemoWriteConflict(error) {
   const status = String(error?.data?.error?.status || error?.data?.status || "");
   return error?.status === 409 || ["ABORTED", "FAILED_PRECONDITION", "ALREADY_EXISTS"].includes(status);
 }
-async function getPreviewStatus(env, uid, program, year) {
+async function getPreviewStatus(env, uid, program, year, includeQuestions = false) {
   const document = await getDemoRecord(env, uid, program, year);
-  return demoPreviewPayload(env, uid, program, year, document);
+  return demoPreviewPayload(env, uid, program, year, document, includeQuestions);
 }
 async function issueDemoPreview(env, user, body) {
   const program = String(body.program || "");
@@ -344,7 +344,7 @@ async function issueDemoPreview(env, user, body) {
     }
 
     if (!newRefs.length) {
-      const current = await demoPreviewPayload(env, user.uid, program, year, existingDocument);
+      const current = await demoPreviewPayload(env, user.uid, program, year, existingDocument, true);
       return json(current);
     }
 
@@ -368,7 +368,7 @@ async function issueDemoPreview(env, user, body) {
     try {
       await commitWrites(env, [write]);
       const savedDocument = { fields: encodeFields(record) };
-      return json(await demoPreviewPayload(env, user.uid, program, year, savedDocument));
+      return json(await demoPreviewPayload(env, user.uid, program, year, savedDocument, true));
     } catch (error) {
       if (isDemoWriteConflict(error) && attempt < 2) continue;
       if (isDemoWriteConflict(error)) {
@@ -413,7 +413,7 @@ async function handleGet(request, env, user) {
     if (!validDemoScope(program, year)) {
       return json({ error: "INVALID_SUBSCRIPTION_SCOPE", message: "Choose a valid course and year." }, 400);
     }
-    return json(await getPreviewStatus(env, user.uid, program, year));
+    return json(await getPreviewStatus(env, user.uid, program, year, url.searchParams.get("includeQuestions") === "true"));
   }
 
   const bankId = url.searchParams.get("bankId") || "";
