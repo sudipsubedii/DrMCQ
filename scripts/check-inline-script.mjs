@@ -32,6 +32,20 @@ if (!aiLibraryApiSource.includes('action === "folders"') ||
     !aiLibraryHtmlSource.includes('id="aiLibraryBreadcrumbs"')) {
   throw new Error("The AI explanation library must use Programme > Year > Subject > Topic folders with paginated topic results and working breadcrumbs.");
 }
+const askAiQuotaSource = fs.readFileSync("functions/api/ask-explanation.js", "utf8");
+if (!askAiQuotaSource.includes("FREE_DAILY_GENERATION_LIMIT = 5") ||
+    !askAiQuotaSource.includes("PREMIUM_DAILY_GENERATION_LIMIT = 100") ||
+    !askAiQuotaSource.includes("const dailyLimit = premiumAccess ? PREMIUM_DAILY_GENERATION_LIMIT : FREE_DAILY_GENERATION_LIMIT;") ||
+    !askAiQuotaSource.includes("reserveUserGeneration(env.DB, kathmanduDate, user.uid, dailyLimit)")) {
+  throw new Error("AI explanations must enforce five new generations per day for Free and 100 for Premium.");
+}
+if (!askAiQuotaSource.includes("if (cached)") || askAiQuotaSource.indexOf("if (cached)") > askAiQuotaSource.indexOf("const dailyLimit")) {
+  throw new Error("Saved AI explanations must be returned before applying new-generation quotas.");
+}
+const aiLibraryMarkup = fs.readFileSync("index.html", "utf8");
+if (!/id="aiLibraryStatusFilter"[\\s\\S]*?<option value="all" selected>All explanations<\\/option>/.test(aiLibraryMarkup)) {
+  throw new Error("AI explanation library must default to All explanations so approved folders are visible.");
+}
 const sharedAiSource = fs.readFileSync("functions/api/ask-explanation.js", "utf8");
 if (sharedAiSource.includes("OPENAI_API_KEY") || sharedAiSource.includes("api.openai.com")) {
   throw new Error("The shared DrMCQ AI route must not depend on a paid OpenAI API.");
