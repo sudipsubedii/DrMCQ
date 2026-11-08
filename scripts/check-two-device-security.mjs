@@ -62,7 +62,7 @@ assert.match(shared, /FIREBASE_SERVER_API_KEY/);
 assert.match(shared, /RATE_LIMIT_DATABASE_UNAVAILABLE/, "Rate limits must fail closed when D1 is unavailable.");
 assert.match(devicesApi, /FIREBASE_SERVER_API_KEY/);
 assert.match(aiApi, /FIREBASE_SERVER_API_KEY/);
-assert.match(payments, /feature\\/personal-qr-payments/);
+assert.match(payments, /feature\/personal-qr-payments/);
 assert.match(shared, /global-api:/, "Protected APIs need an account-scoped rate limit.");
 assert.match(auth, /initializeAppCheck/);
 assert.match(auth, /X-Firebase-AppCheck/);
