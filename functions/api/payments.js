@@ -352,6 +352,41 @@ async function handleGet(request, env, user) {
     if (denied) return denied;
     return json({ coupons: await listCollection(env, "paymentCoupons", 100) });
   }
+  if (action === "admin-audit") {
+    const denied = await requireAdmin(env, user);
+    if (denied) return denied;
+    if (!env.DB || typeof env.DB.prepare !== "function") return json({ error: "AUDIT_DATABASE_UNAVAILABLE" }, 503);
+    try {
+      await env.DB.prepare(`
+        CREATE TABLE IF NOT EXISTS admin_audit_events (
+          event_id TEXT PRIMARY KEY, actor_uid TEXT NOT NULL, actor_email TEXT,
+          action TEXT NOT NULL, resource_type TEXT, resource_id TEXT,
+          details_json TEXT NOT NULL, created_at TEXT NOT NULL
+        )
+      `).run();
+      const rows = await env.DB.prepare(`
+        SELECT event_id, actor_uid, actor_email, action, resource_type, resource_id, details_json, created_at
+        FROM admin_audit_events ORDER BY created_at DESC LIMIT 100
+      `).all();
+      const events = (rows?.results || []).map(row => {
+        let details = {};
+        try { details = JSON.parse(row.details_json || "{}"); } catch {}
+        return {
+          id: String(row.event_id || ""),
+          actorUid: String(row.actor_uid || ""),
+          actorEmail: String(row.actor_email || ""),
+          action: String(row.action || ""),
+          resourceType: String(row.resource_type || ""),
+          resourceId: String(row.resource_id || ""),
+          details,
+          createdAt: String(row.created_at || "")
+        };
+      });
+      return json({ events });
+    } catch {
+      return json({ error: "AUDIT_READ_FAILED" }, 503);
+    }
+  }
   return json({ error: "INVALID_ACTION" }, 400);
 }
 async function createPaymentRequest(env, user, body) {
