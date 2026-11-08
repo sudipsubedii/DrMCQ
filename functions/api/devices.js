@@ -1,5 +1,3 @@
-import { verifyAppCheckToken } from "../_shared/security.js";
-
 import { verifyAppCheckToken, enforceUserRateLimit } from "../_shared/security.js";
 
 const CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
@@ -43,6 +41,16 @@ function getDeviceCredential(request) {
 }
 
 async function validateUser(request, env) {
+  const origin = request.headers.get("Origin");
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== new URL(request.url).origin) {
+        return { response: json({ error: "REQUEST_ORIGIN_NOT_ALLOWED" }, 403) };
+      }
+    } catch {
+      return { response: json({ error: "REQUEST_ORIGIN_NOT_ALLOWED" }, 403) };
+    }
+  }
   const appCheck = await verifyAppCheckToken(env, request.headers.get("X-Firebase-AppCheck") || "");
   if (!appCheck.ok) return { response: json({ error: appCheck.error || "APP_CHECK_REQUIRED" }, appCheck.error === "APP_CHECK_VERIFICATION_UNAVAILABLE" ? 503 : 401) };
   const token = getBearerToken(request);
