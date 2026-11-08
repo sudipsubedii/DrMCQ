@@ -746,6 +746,8 @@ function setAuthMode(mode) {
   $("#authModeToggleBtn").textContent = authMode === "signup" ? "Already have an account? Sign in" : "Create an account";
   $("#forgotPasswordBtn").classList.toggle("hidden", authMode === "signup");
   $("#authPassword").autocomplete = authMode === "signup" ? "new-password" : "current-password";
+  $("#authPassword").minLength = authMode === "signup" ? 12 : 8;
+  $("#authPassword").placeholder = authMode === "signup" ? "At least 12 characters" : "At least 8 characters";
   $("#authDialogTitle").textContent = authMode === "signup" ? "Create your DrMCQ account" : (auth?.currentUser ? "Your account" : "Welcome to DrMCQ");
   $("#authDialogSubtitle").textContent = authMode === "signup" ? "Create an account to save your study progress." : "Sign in to continue your study journey.";
 }
@@ -753,7 +755,11 @@ $("#authModeToggleBtn").addEventListener("click", () => { setAuthMode(authMode =
 $("#emailAuthBtn").addEventListener("click", async event => {
   const button = event.currentTarget, email = $("#authEmail").value.trim(), password = $("#authPassword").value;
   if (!email) { $("#authEmail").focus(); return msg("Enter your email address first.", true); }
-  if (!password || password.length < 8) { $("#authPassword").focus(); return msg("Enter a password with at least 8 characters.", true); }
+  const minimumPasswordLength = authMode === "signup" ? 12 : 8;
+  if (!password || password.length < minimumPasswordLength) {
+    $("#authPassword").focus();
+    return msg("Enter a password with at least " + minimumPasswordLength + " characters.", true);
+  }
   busy(button, true, authMode === "signup" ? "Creating account…" : "Signing in…");
   msg("");
   try {
