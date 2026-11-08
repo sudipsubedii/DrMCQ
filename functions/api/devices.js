@@ -57,13 +57,14 @@ async function validateUser(request, env) {
   if (!token) {
     return { response: json({ error: "AUTH_REQUIRED", message: "Sign in with Google to continue." }, 401) };
   }
-  if (!env.FIREBASE_API_KEY) {
+  const firebaseServerApiKey = env.FIREBASE_SERVER_API_KEY || env.FIREBASE_API_KEY;
+  if (!firebaseServerApiKey) {
     return { response: json({ error: "SERVER_CONFIGURATION_ERROR" }, 503) };
   }
 
   let user;
   try {
-    user = await getFirebaseUser(token, env.FIREBASE_API_KEY);
+    user = await getFirebaseUser(token, firebaseServerApiKey);
   } catch {
     return { response: json({ error: "AUTH_VERIFICATION_UNAVAILABLE", message: "We could not verify your sign-in. Please retry." }, 503) };
   }
