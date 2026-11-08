@@ -1,3 +1,5 @@
+import { verifyAppCheckToken } from "../_shared/security.js";
+
 const CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 const MAX_BODY_BYTES = 2048;
 
