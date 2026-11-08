@@ -59,6 +59,14 @@ Question access is served by `GET /api/question-banks`; admin operations use `PO
 
 The Firebase Web API key is visible in browsers by design; it is not an authentication credential and must not be treated as a secret. Restrict its allowed APIs in Google Cloud Console and monitor usage. Because DrMCQ also uses Firebase Identity Toolkit from Pages Functions, test any API restrictions against both browser and server-side requests before rollout. Never put the Firebase service-account private key or any third-party secret in `FIREBASE_WEB_CONFIG_JSON`, HTML, JavaScript bundles or GitHub.
 
+## Administrator account hardening
+
+In Firebase Console → Authentication → Settings, enable **Email enumeration protection** and review the managed password policy. Prefer a minimum password length of at least 12 characters for new or reset passwords, and use notify/gradual enforcement for existing accounts so users are not unexpectedly locked out. The DrMCQ email/password registration flow sends a verification email. Do not set `DRMCQ_REQUIRE_VERIFIED_EMAIL=true` until the Preview verification and refresh flow has been tested.
+
+Protect every administrator identity with multi-factor authentication. Firebase MFA for web apps requires Firebase Authentication with Identity Platform and a client-side second-factor challenge flow; this Preview branch does not yet implement that challenge UI, so do not globally force Firebase MFA until that work is completed. In the meantime, use a Google admin account with Google 2-Step Verification, limit the server-side `DRMCQ_ADMIN_EMAILS` list, and avoid using an ordinary student account as an administrator.
+
+Create Cloudflare WAF rate-limiting rules in addition to D1 account quotas. At minimum, monitor and limit bursts on `/api/devices`, `/api/ask-explanation`, `/api/payments`, and authentication helper routes. Free-plan rule fields and IP counting are limited; treat WAF controls as an IP-based complement rather than a replacement for authenticated per-user limits.
+
 ## Social links
 
 Facebook and Instagram links currently open their general sites because official DrMCQ profile URLs were not provided. Update the URLs in `index.html` when those profile links are available. WhatsApp is currently a share link for the DrMCQ homepage.
@@ -129,7 +137,7 @@ WhatsApp currently opens a prefilled click-to-chat message for one of the two ad
 ### Preview environment setup
 
 Configure Cloudflare Pages **Preview** variables/secrets/bindings:
-- Variable `DRMCQ_ADMIN_EMAILS=sudipsubedi1024@gmail.com`. The allowlisted Firebase account must be email-verified.
+- Variable `DRMCQ_ADMIN_EMAILS`: comma-separated administrator email allowlist. Each allowlisted account must be email-verified.
 - Variable `FIREBASE_API_KEY` for the same Firebase project as the browser config.
 - Variable `FIREBASE_PROJECT_ID` for the same Firebase project.
 - Variable `FIREBASE_WEB_CONFIG_JSON` containing that project's public Web config (`apiKey`, `authDomain`, `projectId`, `messagingSenderId`, `appId`, plus optional storage and measurement fields).
@@ -140,11 +148,11 @@ Do not use the Production Durable Object namespace for Preview. The Preview Fire
 
 ### Test checklist
 
-1. Verify the Firebase web config endpoint and registered-device verification on the current branch Preview.
+1. Verify Firebase web config, App Check token issuance, and registered-device verification on the current branch Preview.
 2. Sign in with the verified administrator account and open Payment requests.
-3. Confirm the three term prices default to NPR 1; change each price and confirm it persists after refresh.
+3. Configure Preview-only test prices in the admin panel; confirm they persist after refresh. Verify payment submission stays blocked until all three prices and private QR assets are configured.
 4. Create and test percentage, fixed and free coupons, including expiry, redemption limits and disable/enable.
-5. Submit a scoped payment claim for one test programme/year/term. Confirm it appears under Awaiting approval.
+5. Configure the private R2 bucket and wallet metadata first. Submit a scoped payment claim for one test programme/year/term and confirm it appears under Awaiting approval.
 6. Approve it and confirm it moves to Reviewed requests, then verify the student sees the gold tick and only that programme/year opens.
 7. Confirm a different year/course remains locked; confirm its ten-question preview returns no more than ten questions.
 8. Verify AI explanations also require the matching course/year entitlement.
