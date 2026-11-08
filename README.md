@@ -18,7 +18,7 @@ The application-level daily neuron ceiling does not replace Cloudflare account-l
 
 ## App Check, API throttling and browser security headers
 
-The web client initializes Firebase App Check using a reCAPTCHA v3 site key and attaches tokens in the `X-Firebase-AppCheck` header. Protected Pages APIs verify the JWT signature using Google's App Check JWK endpoint and validate the issuer, audience, timestamps and exact expected Firebase App ID. When a site key is configured, verification is required by default; `FIREBASE_APPCHECK_REQUIRED=true` also requires the site key and project number to be present. Do not set it to `false` in Preview or Production.
+The web client initializes Firebase App Check using a reCAPTCHA v3 site key and attaches tokens in the `X-Firebase-AppCheck` header. Protected Pages APIs verify the JWT signature using Google's App Check JWK endpoint and validate the issuer, audience, timestamps and exact expected Firebase App ID. App Check is mandatory on every deployed Cloudflare Pages branch; missing site key, project number or App ID configuration causes the web-config endpoint to return 503. Local development may opt out for isolated testing, but never set `FIREBASE_APPCHECK_REQUIRED=false` in Preview or Production.
 
 For Preview, register the DrMCQ web app in Firebase Console → App Check and configure:
 - Variable `FIREBASE_APPCHECK_SITE_KEY`: public reCAPTCHA v3 site key.
