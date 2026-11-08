@@ -2,31 +2,38 @@
 
 ## Current deployment status
 
-The two-device registry and server-protected question/progress APIs have been merged to `main`. Cloudflare Pages is configured to deploy `main` automatically. Do not publish the restrictive Firestore rules until the updated production Pages deployment is confirmed healthy, because those rules apply to the entire Firebase project.
+Production must remain unchanged while this branch is being hardened. Preview must use an isolated staging Firebase project, Preview Durable Object namespace, Preview D1 database and Preview R2 bucket. Do not publish Firestore rules to a Firebase project shared with the live site until an explicitly approved production cutover.
 
 ## Firebase Authentication
 
 In Firebase Console → Authentication → Sign-in method, keep Google enabled and enable **Email/Password**. Phone sign-in is no longer shown in DrMCQ. Existing Google accounts and their UIDs are preserved. A user who previously signed in with Google does not automatically gain an email/password credential; account linking is a separate flow.
 
-## Cloudflare Pages Function: Ask ChatGPT
+## Cloudflare Pages Function: AI explanations
 
-The endpoint is `functions/api/ask-explanation.js`; the browser calls `/api/ask-explanation`. The OpenAI secret must never be included in `index.html`, `firebase-auth.js`, or any GitHub file.
+The endpoint is `functions/api/ask-explanation.js`; the browser calls `/api/ask-explanation`. It uses the Cloudflare Workers AI binding named `AI`; it does not call the OpenAI API and does not require an `OPENAI_API_KEY`.
 
-In Cloudflare Dashboard → Workers & Pages → your DrMCQ Pages project → Settings → Variables and Secrets, add:
+Bind a Cloudflare D1 database as **`DB`** in Preview and Production. The AI library stores question metadata, shared explanations, source references, review queue, per-account daily usage and the global daily neuron budget in D1. The endpoint verifies Firebase identity, registered-device credentials, published question ownership and the matching Premium course/year entitlement before generating an explanation. Free accounts receive five new generations per Nepal calendar day; Premium accounts receive up to 100, subject to the global daily AI budget. Reusing an existing shared explanation does not trigger a new model generation or consume that generation quota.
 
-- **Secret** `OPENAI_API_KEY`: the replacement OpenAI API key, stored server-side.
-- **Variable** `FIREBASE_API_KEY`: the Firebase Web API key for the same Firebase project used by that Pages environment. This is a public client configuration value and is also used to verify ID tokens through Firebase's account lookup endpoint. Do not put an OpenAI key here.
-- **Variable** `FIREBASE_PROJECT_ID`: the Firebase project ID used by that Pages environment.
-- **Variable** `FIREBASE_WEB_CONFIG_JSON`: JSON containing that project's public Firebase Web config (`apiKey`, `authDomain`, `projectId`, `messagingSenderId`, `appId`, and optionally `storageBucket`/`measurementId`). This is served by `/api/firebase-config` and can differ between Preview and Production; do not put service-account keys in it.
+The application-level daily neuron ceiling does not replace Cloudflare account-level usage monitoring or billing controls. Configure provider usage alerts and budget limits in the Cloudflare dashboard. Keep Preview and Production D1 databases separate.
 
-Create a Workers KV namespace for daily AI usage and bind it in Cloudflare Pages:
+## App Check, API throttling and browser security headers
 
-1. Open Workers & Pages → KV and create a namespace, for example `drmcq-ai-limits`.
-2. In the DrMCQ Pages project, open Settings → Bindings → Add → KV namespace.
-3. Set the binding name to **`DRMCQ_AI_LIMITS`** and select that namespace.
-4. Configure production and preview environments as appropriate, then redeploy.
+The web client initializes Firebase App Check using a reCAPTCHA v3 site key and attaches tokens in the `X-Firebase-AppCheck` header. Protected Pages APIs verify the JWT signature using Google's App Check JWK endpoint and validate the issuer, audience, timestamps and expected App ID. Enforcement is controlled by `FIREBASE_APPCHECK_REQUIRED` so it can be enabled after Preview registration and testing.
 
-The first version limits each authenticated Firebase UID to five AI explanations per Nepal calendar day. It supports both practice mode (after the student chooses an answer) and post-exam review, but never during a timed exam. Practice requests are checked against a published Firestore question; review requests are checked against a saved exam result owned by the signed-in user and the matching published question/options. KV is eventually consistent; it is a lightweight limit and can allow edge-case overages during simultaneous requests. Set a budget/usage alert in the OpenAI platform as well. A daily app limit does not replace provider-side billing controls. OpenAI API usage is billed separately from a ChatGPT subscription.
+For Preview, register the DrMCQ web app in Firebase Console → App Check and configure:
+- Variable `FIREBASE_APPCHECK_SITE_KEY`: public reCAPTCHA v3 site key.
+- Variable `FIREBASE_PROJECT_NUMBER`: numeric Firebase/Google Cloud project number.
+- Variable `FIREBASE_APP_ID`: matching Firebase web App ID (or keep it in `FIREBASE_WEB_CONFIG_JSON`).
+- Variable `FIREBASE_APPCHECK_REQUIRED=true`: enable only after valid Preview tokens are observed and tested on every protected route.
+
+Also configure:
+- `DRMCQ_RATE_LIMITS_REQUIRED=true`: require the D1 rate-limit store instead of silently skipping it.
+- `DRMCQ_AUDIT_REQUIRED=true`: require the D1 administrator audit store before changing payment/coupon/settings records.
+- `DRMCQ_REQUIRE_VERIFIED_EMAIL=true`: require verified email for the shared protected APIs after sign-up, verification and Google sign-in have been tested.
+
+Payment quote, submission and administrator mutation endpoints have account-based request throttles. Add Cloudflare WAF/rate-limit rules as an IP-based second layer, especially for sign-in, device registration and other high-volume endpoints. Client-side throttling is not a security control.
+
+Security headers are set in `_headers` for static content and `functions/_middleware.js` for Pages Function responses. CSP is **Report-Only** at present. Review browser console reports and test Google sign-in, Firebase auth helpers, App Check, images, AI explanations, payment QR loading and mobile layouts before enforcing a restrictive CSP.
 
 ## Two registered devices and server-protected data
 
@@ -40,7 +47,7 @@ Before deploying the preview backend, configure the Pages **Preview** environmen
 - Secret `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete JSON key for a dedicated Google Cloud service account with the Firestore data permissions required by these endpoints. Create it in Google Cloud IAM, grant only the permissions needed for DrMCQ's Firestore records, and store it only as a Cloudflare secret. Never commit the JSON key to GitHub or paste it into chat.
 - Durable Object binding `DRMCQ_DEVICE_REGISTRY`: bind the Preview Pages environment to the `UserDeviceRegistry` namespace of `drmcq-device-registry-preview`. Keep production unbound until separately approved.
 
-The protected API also needs the existing `OPENAI_API_KEY` secret and `DRMCQ_AI_LIMITS` KV binding for the AI explanation feature. Configure these in Preview as well if that feature is included in the preview test.
+The AI feature needs the Cloudflare Workers AI binding `AI` and the shared D1 binding `DB`; it no longer uses an OpenAI key or the old KV quota binding.
 
 **Firestore rules are a required security step, not optional documentation.** Review `firestore.rules`. These rules deny direct client access to `admins`, `questionBanks`, question subcollections, and `users/{uid}/examResults`; the protected Cloudflare API uses the server-side service account instead. A copy of rules in GitHub does not automatically update Firebase.
 
@@ -48,9 +55,9 @@ The protected API also needs the existing `OPENAI_API_KEY` secret and `DRMCQ_AI_
 
 Question access is served by `GET /api/question-banks`; admin operations use `POST /api/question-banks`; exam history uses `/api/progress`. All require the Firebase bearer token and `X-DrMCQ-Device-Credential`. If device registry verification, Firestore service-account access, or Firebase token verification fails, the API fails closed instead of returning protected data.
 
-## OpenAI key safety
+## Firebase API key safety
 
-A key previously pasted into the ChatGPT conversation should be revoked in the OpenAI API platform. Create a fresh key and store it only as the Cloudflare `OPENAI_API_KEY` secret. Do not send the replacement key in chat.
+The Firebase Web API key is visible in browsers by design; it is not an authentication credential and must not be treated as a secret. Restrict its allowed APIs in Google Cloud Console and monitor usage. Because DrMCQ also uses Firebase Identity Toolkit from Pages Functions, test any API restrictions against both browser and server-side requests before rollout. Never put the Firebase service-account private key or any third-party secret in `FIREBASE_WEB_CONFIG_JSON`, HTML, JavaScript bundles or GitHub.
 
 ## Social links
 
@@ -72,13 +79,13 @@ Facebook and Instagram links currently open their general sites because official
 
 The feature branch `feature/personal-qr-payments` adds subscription checkout, payment approval, coupon cards, course/year entitlements, ten-question previews and a gold liquid-glass Premium button.
 
-### Personal wallet details
+### Payment QR storage and private wallet configuration
 
-- eSewa and Khalti QR files are stored in `assets/payments/`.
-- Account holder shown to users: `Sandeep Subedi`.
-- Wallet ID shown to users: `9745997040`.
-- Admin WhatsApp click-to-chat destinations: `+977 9740261041` and `+977 9745997040`.
-- Admin email allowlist: `sudipsubedi1024@gmail.com`.
+Personal eSewa/Khalti QR images and wallet identifiers must not be committed to this repository or served from public static assets. The Preview code expects a **private Cloudflare R2 bucket** bound as `DRMCQ_PAYMENT_QR`. Do not enable public bucket access, an R2.dev URL or a public custom domain.
+
+Upload QR images to this private bucket with exact object keys `esewa.png` and `khalti.png`. Set the Preview secret/variable `DRMCQ_PAYMENT_METHODS_JSON` to JSON with `esewa` and `khalti` objects, each containing `walletId` and `holder`. Enter the real wallet data in Cloudflare only, not in GitHub. The app returns QR images only through authenticated `GET /api/payment-qr?method=...` after Firebase sign-in and registered-device verification. Payments remain disabled until wallet details and QR objects are configured.
+
+Admin email allowlisting is handled through the Cloudflare `DRMCQ_ADMIN_EMAILS` variable. Never rely on a client-side admin email list.
 
 ### Subscription scope and terms
 
@@ -89,7 +96,7 @@ A subscription is specific to one programme and one academic year. Supported pro
 - BMLT: Years 1–4.
 - BPT: Years 1–4.
 
-The student chooses their programme, year and one of three terms: 1 month, 6 months or 12 months. Each term has a separate administrator-configurable NPR price. The initial test price for each term is NPR 1. Expiry is calculated using calendar months. The backend stores the entitlement in `users/{uid}.subscriptions[]` with programme, year, term, start and expiry dates. The previous single `users/{uid}.subscription` property remains readable for legacy accounts.
+The student chooses their programme, year and one of three terms: 1 month, 6 months or 12 months. Each term has a separate administrator-configurable NPR price. Preview can use low test prices. Production enforces a minimum price of NPR 100 unless `DRMCQ_MIN_PRICE_NPR` is explicitly configured to a higher value. Never configure test prices in Production. Expiry is calculated using calendar months. The backend stores the entitlement in `users/{uid}.subscriptions[]` with programme, year, term, start and expiry dates. The previous single `users/{uid}.subscription` property remains readable for legacy accounts.
 
 Approving a wallet payment adds or renews only that matching programme/year entitlement. The Premium tick appears beside the student's greeting when they have at least one active subscription. Other programme/year combinations remain locked.
 
