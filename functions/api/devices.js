@@ -115,6 +115,8 @@ export async function onRequestPost({ request, env }) {
   const auth = await validateUser(request, env);
   if (auth.response) return auth.response;
 
+  const rate = await enforceUserRateLimit(env, "device-write:" + auth.user.uid, 10, 3600);
+  if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED" }, rate.status || 429);
   const credential = getDeviceCredential(request);
   if (!credential) return json({ error: "INVALID_DEVICE_CREDENTIAL" }, 400);
 
