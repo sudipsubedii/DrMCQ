@@ -147,9 +147,7 @@ export async function verifyAppCheckToken(env, token) {
 let lastRateLimitPruneAt = 0;
 export async function enforceUserRateLimit(env, key, limit, windowSeconds) {
   if (!env.DB || typeof env.DB.prepare !== "function") {
-    return String(env.DRMCQ_RATE_LIMITS_REQUIRED || "").toLowerCase() === "true"
-      ? { allowed: false, status: 503, error: "RATE_LIMIT_DATABASE_UNAVAILABLE" }
-      : { allowed: true, skipped: true };
+    return { allowed: false, status: 503, error: "RATE_LIMIT_DATABASE_UNAVAILABLE" };
   }
   try {
     await env.DB.prepare(`
@@ -180,9 +178,7 @@ export async function enforceUserRateLimit(env, key, limit, windowSeconds) {
       : { allowed: false, status: 429, error: "RATE_LIMITED", retryAfter: Math.max(1, seconds - (now - windowStart)) };
   } catch (error) {
     console.error("DrMCQ rate-limit service failed:", error);
-    return String(env.DRMCQ_RATE_LIMITS_REQUIRED || "").toLowerCase() === "true"
-      ? { allowed: false, status: 503, error: "RATE_LIMIT_SERVICE_UNAVAILABLE" }
-      : { allowed: true, skipped: true };
+    return { allowed: false, status: 503, error: "RATE_LIMIT_SERVICE_UNAVAILABLE" };
   }
 }
 
