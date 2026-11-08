@@ -62,6 +62,7 @@ assert.match(auth, /initializeAppCheck/);
 assert.match(auth, /X-Firebase-AppCheck/);
 assert.match(devicesApi, /enforceUserRateLimit/);
 assert.match(aiApi, /enforceUserRateLimit/);
+assert.ok(aiApi.indexOf("verifyRegisteredDevice(env, user.uid") < aiApi.indexOf('enforceUserRateLimit(env, "ai-request:"'), "AI quota throttle must only be consumed after registered-device verification.");
 assert.match(payments, /couponRedemptionLocks/);
 assert.match(payments, /enforceUserRateLimit/);
 assert.match(payments, /admin_audit_events/);
