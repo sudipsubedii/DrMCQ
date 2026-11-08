@@ -91,7 +91,7 @@ The feature branch `feature/personal-qr-payments` adds subscription checkout, pa
 
 Personal eSewa/Khalti QR images and wallet identifiers must not be committed to this repository or served from public static assets. The Preview code expects a **private Cloudflare R2 bucket** bound as `DRMCQ_PAYMENT_QR`. Do not enable public bucket access, an R2.dev URL or a public custom domain.
 
-Upload QR images to this private bucket with exact object keys `esewa.png` and `khalti.png`. Set the Preview secret/variable `DRMCQ_PAYMENT_METHODS_JSON` to JSON with `esewa` and `khalti` objects, each containing `walletId` and `holder`. Enter the real wallet data in Cloudflare only, not in GitHub. The app returns QR images only through authenticated `GET /api/payment-qr?method=...` after Firebase sign-in and registered-device verification. Payments remain disabled until wallet details and QR objects are configured.
+Upload QR images to this private bucket with exact object keys `esewa.png` and `khalti.png`. Set the Preview **Secret** `DRMCQ_PAYMENT_METHODS_JSON` to JSON with `esewa` and `khalti` objects, each containing `walletId` and `holder`. Enter the real wallet data in Cloudflare only, not in GitHub. The app returns QR images only through authenticated `GET /api/payment-qr?method=...` after Firebase sign-in and registered-device verification. Payments remain disabled until wallet details and QR objects are configured.
 
 Admin email allowlisting is handled through the Cloudflare `DRMCQ_ADMIN_EMAILS` variable. Never rely on a client-side admin email list.
 
@@ -104,7 +104,7 @@ A subscription is specific to one programme and one academic year. Supported pro
 - BMLT: Years 1–4.
 - BPT: Years 1–4.
 
-The student chooses their programme, year and one of three terms: 1 month, 6 months or 12 months. Each term has a separate administrator-configurable NPR price. Preview can use low test prices. Production enforces a minimum price of NPR 100 unless `DRMCQ_MIN_PRICE_NPR` is explicitly configured to a higher value. Never configure test prices in Production. Expiry is calculated using calendar months. The backend stores the entitlement in `users/{uid}.subscriptions[]` with programme, year, term, start and expiry dates. The previous single `users/{uid}.subscription` property remains readable for legacy accounts.
+The student chooses their programme, year and one of three terms: 1 month, 6 months or 12 months. Each term has a separate administrator-configurable NPR price. Preview can use low test prices. Production enforces a minimum price of NPR 100 unless the Production `DRMCQ_MIN_PRICE_NPR` secret/variable is set to a higher value. Never configure test prices in Production. Expiry is calculated using calendar months. The backend stores the entitlement in `users/{uid}.subscriptions[]` with programme, year, term, start and expiry dates. The previous single `users/{uid}.subscription` property remains readable for legacy accounts.
 
 Approving a wallet payment adds or renews only that matching programme/year entitlement. The Premium tick appears beside the student's greeting when they have at least one active subscription. Other programme/year combinations remain locked.
 
