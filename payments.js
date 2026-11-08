@@ -497,6 +497,29 @@ async function openPaymentDialog({ program = "", year = "" } = {}) {
 function openSubscriptionFor(program, year) {
   return openPaymentDialog({ program, year });
 }
+async function refreshAdminAudit() {
+  const data = await paymentApi("admin-audit");
+  const list = $("#adminAuditList");
+  if (!list) return;
+  list.replaceChildren();
+  if (!Array.isArray(data.events) || !data.events.length) {
+    const empty = document.createElement("p");
+    empty.className = "payment-empty";
+    empty.textContent = "No administrator actions recorded yet.";
+    list.append(empty);
+    return;
+  }
+  data.events.forEach(event => {
+    const row = document.createElement("article");
+    row.className = "payment-admin-card";
+    const heading = document.createElement("strong");
+    heading.textContent = event.action.replace(/-/g, " ") + " · " + (event.resourceType || "record");
+    const meta = document.createElement("p");
+    meta.textContent = [event.actorEmail || event.actorUid, event.resourceId, event.createdAt ? new Date(event.createdAt).toLocaleString() : ""].filter(Boolean).join(" · ");
+    row.append(heading, meta);
+    list.append(row);
+  });
+}
 async function refreshAdminQueue() {
   const data = await paymentApi("admin-list");
   const list = $("#paymentAdminList");
