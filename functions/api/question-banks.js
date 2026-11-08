@@ -147,7 +147,9 @@ async function deleteCollection(env, path) {
 async function premiumAccessRequired(env) {
   try {
     const doc = await firestoreFetch(env, "paymentSettings/default");
-    return decodeValue(doc?.fields?.premiumRequired) === true;
+    // Premium is required unless an administrator explicitly disables it.
+    // Missing or malformed settings must never open the question bank.
+    return decodeValue(doc?.fields?.premiumRequired) !== false;
   } catch (error) {
     if (error?.status === 404) return false;
     throw error;
