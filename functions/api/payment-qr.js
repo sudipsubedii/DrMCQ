@@ -13,8 +13,13 @@ export async function onRequestGet({ request, env }) {
   try {
     const object = await env.DRMCQ_PAYMENT_QR.get(method + ".png");
     if (!object) return json({ error: "PAYMENT_QR_NOT_FOUND" }, 404);
+    const contentType = String(object.httpMetadata?.contentType || "image/png").toLowerCase();
+    if (!["image/png", "image/jpeg", "image/webp"].includes(contentType)) {
+      return json({ error: "INVALID_PAYMENT_QR_CONTENT_TYPE" }, 415);
+    }
     const headers = new Headers();
-    headers.set("Content-Type", object.httpMetadata?.contentType || "image/png");
+    headers.set("Content-Type", contentType);
+    headers.set("Content-Disposition", "inline");
     headers.set("Cache-Control", "no-store, private");
     headers.set("X-Content-Type-Options", "nosniff");
     headers.set("Content-Security-Policy", "default-src 'none'; sandbox");
