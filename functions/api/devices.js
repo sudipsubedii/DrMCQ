@@ -41,6 +41,8 @@ function getDeviceCredential(request) {
 }
 
 async function validateUser(request, env) {
+  const appCheck = await verifyAppCheckToken(env, request.headers.get("X-Firebase-AppCheck") || "");
+  if (!appCheck.ok) return { response: json({ error: appCheck.error || "APP_CHECK_REQUIRED" }, appCheck.error === "APP_CHECK_VERIFICATION_UNAVAILABLE" ? 503 : 401) };
   const token = getBearerToken(request);
   if (!token) {
     return { response: json({ error: "AUTH_REQUIRED", message: "Sign in with Google to continue." }, 401) };
