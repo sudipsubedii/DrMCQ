@@ -67,6 +67,83 @@ export async function verifyRegisteredDevice(env, uid, credential) {
   }
 }
 
+let appCheckKeys = null;
+let appCheckKeysExpiresAt = 0;
+let appCheckKeysPromise = null;
+
+function decodeBase64Url(value) {
+  const normalized = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+function decodeBase64UrlJson(value) {
+  const bytes = decodeBase64Url(value);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+async function getAppCheckKeys() {
+  if (appCheckKeys && Date.now() < appCheckKeysExpiresAt) return appCheckKeys;
+  if (!appCheckKeysPromise) {
+    appCheckKeysPromise = (async () => {
+      const response = await fetch("https://firebaseappcheck.googleapis.com/v1/jwks");
+      if (!response.ok) throw new Error("App Check signing keys could not be loaded.");
+      const data = await response.json();
+      if (!Array.isArray(data.keys) || data.keys.length === 0) throw new Error("App Check signing keys are unavailable.");
+      appCheckKeys = data.keys;
+      const cacheControl = response.headers.get("Cache-Control") || "";
+      const maxAge = Number(cacheControl.match(/max-age=(\\d+)/i)?.[1]) || 21600;
+      appCheckKeysExpiresAt = Date.now() + Math.max(300, Math.min(maxAge, 21600)) * 1000;
+      return appCheckKeys;
+    })().finally(() => { appCheckKeysPromise = null; });
+  }
+  return appCheckKeysPromise;
+}
+
+export async function verifyAppCheckToken(env, token) {
+  if (String(env.FIREBASE_APPCHECK_REQUIRED || "").toLowerCase() !== "true") return { ok: true, required: false };
+  if (typeof token !== "string" || token.length < 100 || token.length > 8192) return { ok: false, error: "APP_CHECK_REQUIRED" };
+  const projectNumber = String(env.FIREBASE_PROJECT_NUMBER || "").trim();
+  if (!/^\\d{6,20}$/.test(projectNumber)) return { ok: false, error: "APP_CHECK_NOT_CONFIGURED" };
+  let header, claims, signingInput, signature;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return { ok: false, error: "INVALID_APP_CHECK_TOKEN" };
+    header = decodeBase64UrlJson(parts[0]);
+    claims = decodeBase64UrlJson(parts[1]);
+    signingInput = new TextEncoder().encode(parts[0] + "." + parts[1]);
+    signature = decodeBase64Url(parts[2]);
+  } catch {
+    return { ok: false, error: "INVALID_APP_CHECK_TOKEN" };
+  }
+  if (header?.alg !== "RS256" || header?.typ !== "JWT" || typeof header?.kid !== "string") return { ok: false, error: "INVALID_APP_CHECK_TOKEN" };
+  const now = Math.floor(Date.now() / 1000);
+  const audiences = Array.isArray(claims?.aud) ? claims.aud : [claims?.aud];
+  if (claims?.iss !== "https://firebaseappcheck.googleapis.com/" + projectNumber ||
+      !audiences.includes("projects/" + projectNumber) ||
+      !Number.isFinite(Number(claims?.exp)) || Number(claims.exp) <= now ||
+      !Number.isFinite(Number(claims?.iat)) || Number(claims.iat) > now + 60 ||
+      typeof claims?.sub !== "string" || !claims.sub) return { ok: false, error: "INVALID_APP_CHECK_CLAIMS" };
+  let expectedAppId = String(env.FIREBASE_APP_ID || "").trim();
+  if (!expectedAppId && env.FIREBASE_WEB_CONFIG_JSON) {
+    try { expectedAppId = String(JSON.parse(env.FIREBASE_WEB_CONFIG_JSON)?.appId || "").trim(); } catch {}
+  }
+  if (expectedAppId && claims.sub !== expectedAppId) return { ok: false, error: "APP_CHECK_APP_MISMATCH" };
+  try {
+    let jwk = (await getAppCheckKeys()).find(key => key?.kid === header.kid && key?.kty === "RSA");
+    if (!jwk) {
+      appCheckKeysExpiresAt = 0;
+      jwk = (await getAppCheckKeys()).find(key => key?.kid === header.kid && key?.kty === "RSA");
+    }
+    if (!jwk) return { ok: false, error: "UNKNOWN_APP_CHECK_KEY" };
+    const publicKey = await crypto.subtle.importKey("jwk", jwk, {
+      name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"
+    }, false, ["verify"]);
+    const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, signature, signingInput);
+    return valid ? { ok: true, appId: claims.sub } : { ok: false, error: "INVALID_APP_CHECK_SIGNATURE" };
+  } catch {
+    return { ok: false, error: "APP_CHECK_VERIFICATION_UNAVAILABLE" };
+  }
+}
+
 export async function authorizeRegisteredRequest(request, env) {
   const url = new URL(request.url);
   const origin = request.headers.get("Origin");
