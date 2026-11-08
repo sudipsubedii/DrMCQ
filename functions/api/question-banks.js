@@ -649,11 +649,7 @@ async function handlePost(request, env, user) {
   return json({ error: "INVALID_ACTION" }, 400);
 }
 
-async function appendQuestionBankAuditEvent(env, user, action, body) {
-  if (!env.DB || typeof env.DB.prepare !== "function") {
-    if (String(env.DRMCQ_AUDIT_REQUIRED || "").toLowerCase() === "true") throw new Error("ADMIN_AUDIT_UNAVAILABLE");
-    return false;
-  }
+async function appendQuestionBankAuditEvent(env, user, action, body) {  if (!env.DB || typeof env.DB.prepare !== "function") throw new Error("ADMIN_AUDIT_UNAVAILABLE");
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS admin_audit_events (
       event_id TEXT PRIMARY KEY,
