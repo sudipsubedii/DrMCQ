@@ -1,4 +1,4 @@
-import { firestoreFetch, verifyAppCheckToken, enforceUserRateLimit } from "../_shared/security.js";
+import { firestoreFetch, verifyAppCheckToken, enforceUserRateLimit, isEmailVerificationRequired } from "../_shared/security.js";
 
 const MAX_BODY_CHARS = 14000;
 
@@ -442,7 +442,7 @@ export async function onRequestPost({ request, env }) {
   try { user = await getFirebaseUser(match[1], firebaseServerApiKey); }
   catch { return json({ error: "Could not verify the signed-in account. Please try again." }, 502); }
   if (!user) return json({ error: "Your sign-in session is invalid or expired. Sign in again." }, 401);
-  if (String(env.DRMCQ_REQUIRE_VERIFIED_EMAIL || "").toLowerCase() !== "false" && (!user.email || user.emailVerified !== true)) {
+  if (isEmailVerificationRequired(env) && (!user.email || user.emailVerified !== true)) {
     return json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before using AI explanations." }, 403);
   }
 
