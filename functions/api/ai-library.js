@@ -283,9 +283,7 @@ export async function onRequestPost({ request, env }) {
     await appendAiReviewAuditEvent(env, auth.user, explanationId, status);
   } catch (error) {
     console.error("DrMCQ AI library audit log unavailable:", error);
-    if (String(env.DRMCQ_AUDIT_REQUIRED || "").toLowerCase() === "true") {
-      return json({ error: "ADMIN_AUDIT_UNAVAILABLE", message: "The audit log is unavailable. No review change was made." }, 503);
-    }
+    return json({ error: "ADMIN_AUDIT_UNAVAILABLE", message: "The audit log is unavailable. No review change was made." }, 503);
   }
   try {
     const result = await env.DB.prepare(`
