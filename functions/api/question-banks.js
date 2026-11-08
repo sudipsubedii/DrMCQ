@@ -151,7 +151,7 @@ async function premiumAccessRequired(env) {
     // Missing or malformed settings must never open the question bank.
     return decodeValue(doc?.fields?.premiumRequired) !== false;
   } catch (error) {
-    if (error?.status === 404) return false;
+    if (error?.status === 404) return true;
     throw error;
   }
 }
