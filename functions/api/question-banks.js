@@ -649,6 +649,47 @@ async function handlePost(request, env, user) {
   return json({ error: "INVALID_ACTION" }, 400);
 }
 
+async function appendQuestionBankAuditEvent(env, user, action, body) {
+  if (!env.DB || typeof env.DB.prepare !== "function") {
+    if (String(env.DRMCQ_AUDIT_REQUIRED || "").toLowerCase() === "true") throw new Error("ADMIN_AUDIT_UNAVAILABLE");
+    return false;
+  }
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_audit_events (
+      event_id TEXT PRIMARY KEY,
+      actor_uid TEXT NOT NULL,
+      actor_email TEXT,
+      action TEXT NOT NULL,
+      resource_type TEXT,
+      resource_id TEXT,
+      details_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `).run();
+  await env.DB.prepare(`
+    INSERT INTO admin_audit_events
+      (event_id, actor_uid, actor_email, action, resource_type, resource_id, details_json, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    user.uid,
+    String(user.email || "").slice(0, 254),
+    "question-bank." + String(action || "").slice(0, 60),
+    "question-bank",
+    String(body.bankId || body.filename || "").slice(0, 120),
+    JSON.stringify({
+      program: String(body.program || "").slice(0, 20),
+      year: Number.isSafeInteger(Number(body.year)) ? Number(body.year) : null,
+      subject: String(body.subject || "").slice(0, 120),
+      topic: String(body.topic || "").slice(0, 160),
+      questionCount: Number.isSafeInteger(Number(body.questionCount)) ? Number(body.questionCount) : (Array.isArray(body.questions) ? body.questions.length : null),
+      published: typeof body.published === "boolean" ? body.published : null
+    }).slice(0, 2000),
+    new Date().toISOString()
+  ).run();
+  return true;
+}
+
 export async function onRequestGet({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
@@ -665,8 +706,25 @@ export async function onRequestPost({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
   if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
-  const rate = await enforceUserRateLimit(env, "question-write:" + auth.user.uid, 60, 3600);
+  const rate = await enforceUserRateLimit(env, "question-write:" + auth.user.uid, 600, 3600);
   if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED", message: "Too many question-bank changes. Wait and retry." }, rate.status || 429);
+  let auditPayload = null;
+  try {
+    if (Number(request.headers.get("Content-Length") || 0) <= MAX_REQUEST_CHARS) {
+      const raw = await request.clone().text();
+      if (raw.length <= MAX_REQUEST_CHARS) auditPayload = JSON.parse(raw);
+    }
+  } catch {}
+  const adminActions = new Set(["create-bank", "upload-questions", "publish", "set-published", "delete"]);
+  if (auditPayload && adminActions.has(auditPayload.action)) {
+    const denied = await requireAdmin(env, auth.user.uid, auth.user.email, auth.user.emailVerified);
+    if (denied) return denied;
+    try {
+      await appendQuestionBankAuditEvent(env, auth.user, auditPayload.action, auditPayload);
+    } catch {
+      return json({ error: "ADMIN_AUDIT_UNAVAILABLE", message: "The administrator audit log is unavailable. No question-bank change was made." }, 503);
+    }
+  }
   try { return await handlePost(request, env, auth.user); }
   catch (error) {
     return json({ error: "QUESTION_SERVICE_UNAVAILABLE", message: safeError(error) }, error.status === 400 ? 400 : 502);
