@@ -222,6 +222,9 @@ export async function authorizeRegisteredRequest(request, env) {
   const credential = request.headers.get("X-DrMCQ-Device-Credential") || "";
   const device = await verifyRegisteredDevice(env, user.uid, credential);
   if (!device.ok) return { response: json({ error: "DEVICE_ACCESS_DENIED", message: device.error }, device.status) };
+  const globalLimit = Math.max(60, Math.min(2000, Number(env.DRMCQ_GLOBAL_API_LIMIT_PER_MINUTE) || 300));
+  const rate = await enforceUserRateLimit(env, "global-api:" + user.uid, globalLimit, 60);
+  if (!rate.allowed) return { response: json({ error: rate.error || "RATE_LIMITED", message: "Too many requests. Please wait and retry." }, rate.status || 429) };
   return { user, idToken: match[1], credential };
 }
 
