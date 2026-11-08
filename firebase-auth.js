@@ -1,6 +1,9 @@
 import { fetchWithRetry } from "./runtime.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
+  initializeAppCheck, ReCaptchaV3Provider, getToken as getFirebaseAppCheckToken
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
+import {
   getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
@@ -8,7 +11,7 @@ import {
 const $ = selector => document.querySelector(selector);
 const dialog = $("#authDialog");
 const message = $("#authMessage");
-let auth = null, authMode = "signin";
+let auth = null, authMode = "signin", appCheck = null;
 const DEVICE_CREDENTIAL_STORAGE_PREFIX = "drmcq.device.credential.v1:";
 const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 let deviceAccessAuthorized = false;
@@ -107,6 +110,10 @@ function deviceLabel() {
 async function deviceApiRequest(user, credential, { method = "GET", body = null } = {}) {
   const token = await user.getIdToken();
   const headers = { "Authorization": "Bearer " + token, "X-DrMCQ-Device-Credential": credential };
+  if (appCheck) {
+    const result = await getFirebaseAppCheckToken(appCheck, false);
+    if (result?.token) headers["X-Firebase-AppCheck"] = result.token;
+  }
   if (body !== null) headers["Content-Type"] = "application/json";
   let response;
   try {
@@ -138,6 +145,10 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
   const credential = currentDeviceCredential;
   if (!user || !credential) throw new Error("Sign in and verify this registered device before continuing.");
   const headers = { "Authorization": "Bearer " + await user.getIdToken(), "X-DrMCQ-Device-Credential": credential };
+  if (appCheck) {
+    const result = await getFirebaseAppCheckToken(appCheck, false);
+    if (result?.token) headers["X-Firebase-AppCheck"] = result.token;
+  }
   if (body !== null) headers["Content-Type"] = "application/json";
   const request = method === "GET" ? fetchWithRetry : fetch;
   const response = await request(path, {
@@ -790,6 +801,14 @@ async function initializeDrMCQAuth() {
       throw new Error("Firebase Web configuration is incomplete for this environment.");
     }
     const app = initializeApp(firebaseConfig);
+    if (firebaseConfig.appCheckSiteKey) {
+      appCheck = initializeAppCheck(app, {
+        provider: new ReCaptchaV3Provider(firebaseConfig.appCheckSiteKey),
+        isTokenAutoRefreshEnabled: true
+      });
+    } else if (firebaseConfig.appCheckRequired === true) {
+      throw new Error("App Check is required, but FIREBASE_APPCHECK_SITE_KEY is missing from this Pages environment.");
+    }
     auth = getAuth(app);
     // Complete a redirect-based Google sign-in when the browser cannot use popups.
     getRedirectResult(auth).then(result => {
@@ -815,6 +834,11 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
         requireTrustedDevice();
         if (!currentDeviceCredential) throw new Error("This browser has not been registered.");
         return currentDeviceCredential;
+      },
+      getAppCheckToken: async () => {
+        if (!appCheck) return "";
+        const result = await getFirebaseAppCheckToken(appCheck, false);
+        return result?.token || "";
       }
     };
     onAuthStateChanged(auth, async user => {
