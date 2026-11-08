@@ -152,7 +152,11 @@ async function getPaymentSettings(env) {
   const doc = await getDocument(env, SETTINGS_PATH);
   const stored = decodeFields(doc?.fields || {});
   const legacyAmount = Number(stored.amountNPR ?? 0);
-  const validPrice = value => Number.isSafeInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 1000000;
+  const configuredMinimum = Number(env.DRMCQ_MIN_PRICE_NPR);
+  const minimumPrice = Number.isSafeInteger(configuredMinimum) && configuredMinimum >= 1
+    ? configuredMinimum
+    : (String(env.CF_PAGES_BRANCH || "") === "main" ? 100 : 1);
+  const validPrice = value => Number.isSafeInteger(Number(value)) && Number(value) >= minimumPrice && Number(value) <= 1000000;
   const prices = {
     "1m": validPrice(stored.prices?.["1m"]) ? Number(stored.prices["1m"]) : (validPrice(stored.price1MonthNPR) ? Number(stored.price1MonthNPR) : legacyAmount),
     "6m": validPrice(stored.prices?.["6m"]) ? Number(stored.prices["6m"]) : (validPrice(stored.price6MonthsNPR) ? Number(stored.price6MonthsNPR) : legacyAmount),
