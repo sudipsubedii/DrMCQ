@@ -498,9 +498,20 @@ function openSubscriptionFor(program, year) {
   return openPaymentDialog({ program, year });
 }
 async function refreshAdminAudit() {
-  const data = await paymentApi("admin-audit");
   const list = $("#adminAuditList");
   if (!list) return;
+  let data;
+  try {
+    data = await paymentApi("admin-audit");
+  } catch (error) {
+    list.replaceChildren();
+    const unavailable = document.createElement("p");
+    unavailable.className = "payment-empty";
+    unavailable.textContent = "Audit history is temporarily unavailable. Administrator actions remain subject to server-side audit settings.";
+    list.append(unavailable);
+    console.warn("DrMCQ administrator audit history unavailable:", error?.message || "unknown error");
+    return;
+  }
   list.replaceChildren();
   if (!Array.isArray(data.events) || !data.events.length) {
     const empty = document.createElement("p");
