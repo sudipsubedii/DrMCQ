@@ -1,5 +1,5 @@
 import {
-  authorizeRegisteredRequest, firestoreFetch, json
+  authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit
 } from "../_shared/security.js";
 
 const MAX_BANK_ID = /^[A-Za-z0-9_-]{1,160}$/;
