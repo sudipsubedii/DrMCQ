@@ -161,6 +161,8 @@ export async function enforceUserRateLimit(env, key, limit, windowSeconds) {
     const seconds = Math.max(1, Math.floor(Number(windowSeconds) || 60));
     const now = Math.floor(Date.now() / 1000);
     const windowStart = Math.floor(now / seconds) * seconds;
+    const keyDigest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(key)));
+    const bucketKey = Array.from(new Uint8Array(keyDigest), byte => byte.toString(16).padStart(2, "0")).join("");
     const row = await env.DB.prepare(`
       INSERT INTO api_rate_limits (bucket_key, window_start, request_count)
       VALUES (?, ?, 1)
@@ -168,7 +170,7 @@ export async function enforceUserRateLimit(env, key, limit, windowSeconds) {
         request_count = api_rate_limits.request_count + 1
       WHERE api_rate_limits.request_count < ?
       RETURNING request_count
-    `).bind(String(key).slice(0, 180), windowStart, Math.max(1, Math.floor(Number(limit) || 1))).first();
+    `).bind(bucketKey, windowStart, Math.max(1, Math.floor(Number(limit) || 1))).first();
     if (now - lastRateLimitPruneAt > 3600) {
       lastRateLimitPruneAt = now;
       await env.DB.prepare("DELETE FROM api_rate_limits WHERE window_start < ?").bind(now - 86400).run();
