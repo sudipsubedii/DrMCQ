@@ -18,10 +18,10 @@ The application-level daily neuron ceiling does not replace Cloudflare account-l
 
 ## App Check, API throttling and browser security headers
 
-The web client initializes Firebase App Check using a reCAPTCHA v3 site key and attaches tokens in the `X-Firebase-AppCheck` header. Protected Pages APIs verify the JWT signature using Google's App Check JWK endpoint and validate the issuer, audience, timestamps and exact expected Firebase App ID. App Check is mandatory on every deployed Cloudflare Pages branch; missing site key, project number or App ID configuration causes the web-config endpoint to return 503. Local development may opt out for isolated testing, but never set `FIREBASE_APPCHECK_REQUIRED=false` in Preview or Production.
+The web client initializes Firebase App Check using the Firebase JavaScript SDK's ReCaptchaEnterpriseProvider and a score-based reCAPTCHA Enterprise site key and attaches tokens in the `X-Firebase-AppCheck` header. Protected Pages APIs verify the JWT signature using Google's App Check JWK endpoint and validate the issuer, audience, timestamps and exact expected Firebase App ID. App Check is mandatory on every deployed Cloudflare Pages branch; missing site key, project number or App ID configuration causes the web-config endpoint to return 503. Local development may opt out for isolated testing, but never set `FIREBASE_APPCHECK_REQUIRED=false` in Preview or Production.
 
 For Preview, register the DrMCQ web app in Firebase Console → App Check and configure:
-- Variable `FIREBASE_APPCHECK_SITE_KEY`: public reCAPTCHA v3 site key.
+- Variable `FIREBASE_APPCHECK_SITE_KEY`: public reCAPTCHA Enterprise site key.
 - Variable `FIREBASE_PROJECT_NUMBER`: numeric Firebase/Google Cloud project number.
 - Variable `FIREBASE_APP_ID`: matching Firebase web App ID (or keep it in `FIREBASE_WEB_CONFIG_JSON`).
 - Variable `FIREBASE_APPCHECK_REQUIRED=true`: set this explicitly in Preview and Production. Deployed Pages branches require App Check regardless of this flag; the flag also enables enforcement during local testing.
@@ -73,7 +73,7 @@ Cloudflare Turnstile is **not yet wired into DrMCQ forms or API actions**. App C
 These cannot be configured by GitHub commits:
 1. **Firebase Authentication:** enable email-enumeration protection; set and enforce the password policy in Firebase Console/Identity Platform; add all Preview hostnames to Authorized domains.
 2. **Admin identity:** enable Google 2-Step Verification on every Google account in `DRMCQ_ADMIN_EMAILS`. Native Firebase TOTP/SMS MFA enforcement is not enabled by this branch; it requires Identity Platform and a second-factor sign-in/enrollment flow, which is not implemented yet.
-3. **Firebase App Check:** register the Preview web app, add reCAPTCHA v3, and set the four Preview values above. Once the site key is set, token verification is enforced by default. Test valid token traffic and every protected endpoint before opening Preview to users.
+3. **Firebase App Check:** register the Preview web app, add reCAPTCHA Enterprise, and set the four Preview values above. Once the site key is set, token verification is enforced by default. Test valid token traffic and every protected endpoint before opening Preview to users.
 4. **Cloudflare bindings:** bind the Preview D1 database as `DB`, Workers AI as `AI`, the Preview device Durable Object as `DRMCQ_DEVICE_REGISTRY`, and the private Preview R2 bucket as `DRMCQ_PAYMENT_QR`. Verify the D1 binding and schema before enabling Preview traffic; rate limiting and audit writes fail closed if D1 is absent or unavailable.
 5. **Private payments:** set `DRMCQ_PAYMENT_METHODS_JSON` as a Cloudflare Secret; upload only to the private R2 bucket. Confirm the bucket has no public development URL or custom public domain.
 6. **WAF and budgets:** add Cloudflare IP-based rate limits for device registration, authentication helper routes, AI generation and payment submission. Configure Workers AI usage/budget alerts; the app's daily neuron ceiling is not a Cloudflare account billing cap.
