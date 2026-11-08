@@ -206,6 +206,14 @@ export async function authorizeRegisteredRequest(request, env) {
     const status = appCheck.error === "APP_CHECK_VERIFICATION_UNAVAILABLE" ? 503 : 401;
     return { response: json({ error: appCheck.error || "APP_CHECK_REQUIRED" }, status) };
   }
+  const clientIp = String(request.headers.get("CF-Connecting-IP") || "").trim();
+  if (clientIp) {
+    const ipRate = await enforceUserRateLimit(env, "protected-api-ip:" + clientIp, 900, 60);
+    if (!ipRate.allowed) {
+      const status = ipRate.status === 503 ? 503 : 429;
+      return { response: json({ error: ipRate.error || "RATE_LIMITED", message: "Too many requests from this network. Please wait and retry." }, status) };
+    }
+  }
   const auth = request.headers.get("Authorization") || "";
   const match = /^Bearer\s+([A-Za-z0-9._~-]+)$/i.exec(auth);
   if (!match) return { response: json({ error: "AUTH_REQUIRED", message: "Sign in to continue." }, 401) };
