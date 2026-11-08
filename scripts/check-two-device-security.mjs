@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime, devicesApi, paymentQrApi, paymentClient, html, middleware] = await Promise.all([
+const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime, devicesApi, paymentQrApi, paymentClient, html, middleware, aiLibrary] = await Promise.all([
   read("../firestore.rules"),
   read("../firebase-auth.js"),
   read("../functions/api/question-banks.js"),
@@ -16,7 +16,8 @@ const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, 
   read("../functions/api/payment-qr.js"),
   read("../payments.js"),
   read("../index.html"),
-  read("../functions/_middleware.js")
+  read("../functions/_middleware.js"),
+  read("../functions/api/ai-library.js")
 ]);
 
 assert.match(rules, /match \/admins\/{adminUid}\s*\{\s*allow read, write: if false;/);
@@ -64,6 +65,10 @@ assert.match(aiApi, /enforceUserRateLimit/);
 assert.match(payments, /couponRedemptionLocks/);
 assert.match(payments, /enforceUserRateLimit/);
 assert.match(payments, /admin_audit_events/);
+assert.match(questionApi, /appendQuestionBankAuditEvent/);
+assert.match(aiLibrary, /appendAiReviewAuditEvent/);
+assert.match(auth, /sendEmailVerification/);
+assert.match(auth, /resendVerificationBtn/);
 assert.match(payments, /DRMCQ_PAYMENT_QR/);
 assert.match(paymentQrApi, /authorizeRegisteredRequest/);
 assert.match(paymentQrApi, /DRMCQ_PAYMENT_QR/);
