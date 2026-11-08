@@ -563,25 +563,36 @@ async function handlePost(request, env, user) {
     if (!bank || decodeValue(bank.fields?.createdBy) !== user.uid || decodeValue(bank.fields?.published) !== false) {
       return json({ error: "BANK_NOT_FOUND", message: "The draft question bank was not found or cannot be modified." }, 404);
     }
+    const startOrder = body.startOrder === undefined ? 0 : body.startOrder;
+    const bankTopic = String(decodeValue(bank.fields?.topic) || "");
+    if (!Number.isSafeInteger(startOrder) || startOrder < 0 || startOrder + body.questions.length > 100000) {
+      return json({ error: "INVALID_QUESTION_ORDER", message: "The question batch order is invalid." }, 400);
+    }
     let writes;
     try {
       writes = body.questions.map((question, index) => {
       if (!question || typeof question !== "object" || Array.isArray(question)) throw new Error("INVALID_QUESTION");
+      if (typeof question.question !== "string" || !question.question.trim() || question.question.length > 12000) throw new Error("INVALID_QUESTION");
+      if (!Array.isArray(question.options) || question.options.length < 2 || question.options.length > 10 ||
+          !question.options.every(value => typeof value === "string" && value.trim().length > 0 && value.length <= 3000)) throw new Error("INVALID_QUESTION");
+      const normalizedOptions = question.options.map(value => value.trim().replace(/\\s+/g, " ").toLocaleLowerCase("en"));
+      if (new Set(normalizedOptions).size !== normalizedOptions.length) throw new Error("INVALID_QUESTION");
+      if (!Number.isInteger(question.correct_option) || question.correct_option < 0 || question.correct_option >= question.options.length) throw new Error("INVALID_QUESTION");
+      if (question.topic !== undefined && (typeof question.topic !== "string" || question.topic.length > 160 || (question.topic.trim() && question.topic.trim() !== bankTopic))) throw new Error("INVALID_QUESTION");
+      if (question.explanation !== undefined && (typeof question.explanation !== "string" || question.explanation.length > 12000)) throw new Error("INVALID_QUESTION");
+      if (question.difficulty !== undefined && (typeof question.difficulty !== "string" || question.difficulty.length > 80)) throw new Error("INVALID_QUESTION");
+      if (question.source !== undefined && (typeof question.source !== "string" || question.source.length > 1000)) throw new Error("INVALID_QUESTION");
       const id = crypto.randomUUID().replace(/-/g, "");
       const row = {
-        question: String(question.question || "").slice(0, 12000),
-        options: Array.isArray(question.options) ? question.options.slice(0, 10).map(value => String(value).slice(0, 3000)) : [],
-        correct_option: Number(question.correct_option),
+        question: question.question.trim(),
+        options: question.options.map(value => value.trim()),
+        correct_option: question.correct_option,
         explanation: String(question.explanation || "").slice(0, 12000),
         difficulty: String(question.difficulty || "Standard").slice(0, 80),
-        topic: String(question.topic || "").slice(0, 160),
-        order: Number(body.startOrder || 0) + index
+        topic: bankTopic,
+        order: startOrder + index
       };
-      if (!row.question || row.options.length < 2 || !Number.isInteger(row.correct_option) ||
-          row.correct_option < 0 || row.correct_option >= row.options.length) {
-        throw new Error("INVALID_QUESTION");
-      }
-      if (question.source) row.source = String(question.source).slice(0, 1000);
+      if (question.source) row.source = question.source.trim();
       return { update: { name: firestoreDocumentName(env, "questionBanks/" + bankId + "/questions/" + id), fields: encodeFields(row) } };
       });
     } catch {
