@@ -480,6 +480,8 @@ function showUser(user) {
   chip.classList.remove("hidden");
   setAuthButtonLabel("Account");
   showAccountDetails(user);
+  const verificationNotice = $("#emailVerificationNotice");
+  verificationNotice?.classList.toggle("hidden", user.emailVerified === true || !user.email);
   $("#authDialogTitle").textContent = "Your account";
   $("#authDialogSubtitle").textContent = "Review your sign-in details and account access.";
   closeButton.hidden = false;
@@ -766,6 +768,38 @@ $("#emailAuthBtn").addEventListener("click", async event => {
       $("#authPassword").value = "";
       dialog.close();
     }
+  } catch (error) {
+    msg(explain(error), true);
+  } finally {
+    busy(button, false);
+  }
+});
+$("#resendVerificationBtn")?.addEventListener("click", async event => {
+  const button = event.currentTarget;
+  const user = auth?.currentUser;
+  if (!user || user.emailVerified || !user.email) return msg("This account does not need email verification.");
+  busy(button, true, "Sending…");
+  try {
+    await sendEmailVerification(user);
+    msg("Verification email sent. Check your inbox and spam folder.");
+  } catch (error) {
+    msg(explain(error), true);
+  } finally {
+    busy(button, false);
+  }
+});
+$("#refreshVerificationBtn")?.addEventListener("click", async event => {
+  const button = event.currentTarget;
+  const user = auth?.currentUser;
+  if (!user) return msg("Sign in again to refresh verification status.", true);
+  busy(button, true, "Checking…");
+  try {
+    await user.reload();
+    if (!auth.currentUser?.emailVerified) {
+      msg("The email is not verified yet. Open the verification link, then try again.", true);
+      return;
+    }
+    window.location.reload();
   } catch (error) {
     msg(explain(error), true);
   } finally {
