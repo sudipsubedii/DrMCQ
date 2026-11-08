@@ -1,4 +1,4 @@
-import { firestoreFetch } from "../_shared/security.js";
+import { firestoreFetch, verifyAppCheckToken } from "../_shared/security.js";
 
 const MAX_BODY_CHARS = 14000;
 
