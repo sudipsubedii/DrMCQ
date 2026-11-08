@@ -705,22 +705,27 @@ async function handlePost(request, env, user) {
   if (action === "create-request") return createPaymentRequest(env, user, body);
   const denied = await requireAdmin(env, user);
   if (denied) return denied;
-  if (action === "review") return reviewPayment(env, user, body);
-  if (action === "create-coupon") return createCoupon(env, user, body);
-  if (action === "set-coupon-active") return setCouponActive(env, body);
+
+  const adminActions = new Set(["review", "create-coupon", "set-coupon-active", "save-settings"]);
+  if (!adminActions.has(action)) return json({ error: "INVALID_ACTION" }, 400);
   const adminThrottle = await rateLimitError(env, "payment-admin:" + user.uid, 60, 3600);
   if (adminThrottle) return adminThrottle;
+
   try {
     await appendAdminAuditEvent(env, user, action, {
-      resourceType: action === "review" ? "payment-request" : action === "create-coupon" || action === "set-coupon-active" ? "coupon" : "payment-settings",
+      resourceType: action === "review" ? "payment-request" :
+        action === "create-coupon" || action === "set-coupon-active" ? "coupon" : "payment-settings",
       resourceId: String(body.requestId || body.code || "default"),
       metadata: action === "review" ? { decision: String(body.decision || "") } : {}
     });
   } catch {
     return json({ error: "ADMIN_AUDIT_UNAVAILABLE", message: "The audit log is unavailable. No administrative change was made." }, 503);
   }
-  if (action === "save-settings") return saveSettings(env, user, body);
-  return json({ error: "INVALID_ACTION" }, 400);
+
+  if (action === "review") return reviewPayment(env, user, body);
+  if (action === "create-coupon") return createCoupon(env, user, body);
+  if (action === "set-coupon-active") return setCouponActive(env, body);
+  return saveSettings(env, user, body);
 }
 async function authorizeAndRun({ request, env }, handler) {
   const auth = await authorizeRegisteredRequest(request, env);
