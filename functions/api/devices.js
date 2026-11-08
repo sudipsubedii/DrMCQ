@@ -79,7 +79,7 @@ async function validateUser(request, env) {
   if (!user) {
     return { response: json({ error: "INVALID_AUTH_TOKEN", message: "Your sign-in has expired. Please sign in again." }, 401) };
   }
-  if (String(env.DRMCQ_REQUIRE_VERIFIED_EMAIL || "").toLowerCase() !== "false" && user.email && !user.emailVerified) {
+  if (String(env.DRMCQ_REQUIRE_VERIFIED_EMAIL || "").toLowerCase() !== "false" && (!user.email || user.emailVerified !== true)) {
     return { response: json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before registering or managing a device." }, 403) };
   }
   return { user };
