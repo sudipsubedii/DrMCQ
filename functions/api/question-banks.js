@@ -1,5 +1,6 @@
 import {
-  authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit
+  authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit,
+  requireFirebaseProjectId
 } from "../_shared/security.js";
 
 const MAX_BANK_ID = /^[A-Za-z0-9_-]{1,160}$/;
@@ -52,7 +53,7 @@ function encodeFields(fields) {
 }
 
 function firestoreDocumentName(env, path) {
-  const projectId = env.FIREBASE_PROJECT_ID || "drmcq-fe509";
+  const projectId = requireFirebaseProjectId(env);
   return `projects/${projectId}/databases/(default)/documents/${path}`;
 }
 
