@@ -1,4 +1,4 @@
-import { authorizeRegisteredRequest, firestoreFetch, json } from "../_shared/security.js";
+import { authorizeRegisteredRequest, firestoreFetch, json, requireFirebaseProjectId } from "../_shared/security.js";
 
 function decodeValue(value) {
   if (!value || typeof value !== "object") return undefined;
@@ -38,7 +38,7 @@ function encodeFields(fields) {
   ]));
 }
 function documentName(env, uid, resultId) {
-  const project = env.FIREBASE_PROJECT_ID || "drmcq-fe509";
+  const project = requireFirebaseProjectId(env);
   return `projects/${project}/databases/(default)/documents/users/${uid}/examResults/${resultId}`;
 }
 function safeError(error) {
