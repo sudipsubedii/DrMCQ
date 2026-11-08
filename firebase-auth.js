@@ -5,7 +5,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
 import {
   getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
-  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
 const $ = selector => document.querySelector(selector);
@@ -756,10 +756,16 @@ $("#emailAuthBtn").addEventListener("click", async event => {
   msg("");
   try {
     if (!auth) throw new Error("Firebase setup is incomplete. Check firebase-config.js.");
-    if (authMode === "signup") await createUserWithEmailAndPassword(auth, email, password);
-    else await signInWithEmailAndPassword(auth, email, password);
-    $("#authPassword").value = "";
-    dialog.close();
+    if (authMode === "signup") {
+      const credential = await createUserWithEmailAndPassword(auth, email, password);
+      await sendEmailVerification(credential.user);
+      $("#authPassword").value = "";
+      msg("Your account was created. Verify your email using the link we sent, then refresh DrMCQ to finish account verification.");
+    } else {
+      await signInWithEmailAndPassword(auth, email, password);
+      $("#authPassword").value = "";
+      dialog.close();
+    }
   } catch (error) {
     msg(explain(error), true);
   } finally {
