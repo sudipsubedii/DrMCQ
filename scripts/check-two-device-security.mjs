@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime, devicesApi, paymentQrApi, paymentClient, html, middleware, aiLibrary, app] = await Promise.all([
+const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime, devicesApi, paymentQrApi, paymentClient, html, middleware, aiLibrary, app, staticHeaders] = await Promise.all([
   read("../firestore.rules"),
   read("../firebase-auth.js"),
   read("../functions/api/question-banks.js"),
@@ -18,7 +18,8 @@ const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, 
   read("../index.html"),
   read("../functions/_middleware.js"),
   read("../functions/api/ai-library.js"),
-  read("../app.js")
+  read("../app.js"),
+  read("../_headers")
 ]);
 
 assert.match(rules, /match \/admins\/{adminUid}\s*\{\s*allow read, write: if false;/);
@@ -96,6 +97,8 @@ assert.doesNotMatch(paymentDialog, /9745997040|Sandeep Subedi|assets\/payments\/
 assert.doesNotMatch(paymentClient, /Sandeep Subedi|assets\/payments\//, "Personal wallet holder names and public QR paths must not be embedded in client code.");
 assert.match(middleware, /X-Content-Type-Options/);
 assert.match(middleware, /Strict-Transport-Security/);
+assert.match(middleware, /FIREBASE_PROJECT_ID/);
+assert.doesNotMatch(middleware + staticHeaders, /drmcq-fe509/, "Preview security headers must not embed the production Firebase project.");
 assert.match(middleware, /Referrer-Policy/);
 assert.match(middleware, /Permissions-Policy/);
 assert.match(middleware, /Content-Security-Policy-Report-Only/);
