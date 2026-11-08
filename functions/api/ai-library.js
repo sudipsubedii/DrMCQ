@@ -228,6 +228,7 @@ export async function onRequestGet({ request, env }) {
 }
 
 async function appendAiReviewAuditEvent(env, user, explanationId, status) {
+  if (!env.DB || typeof env.DB.prepare !== "function") throw new Error("ADMIN_AUDIT_UNAVAILABLE");
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS admin_audit_events (
       event_id TEXT PRIMARY KEY,
