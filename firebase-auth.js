@@ -39,6 +39,9 @@ function setDeviceGate(title, detail, { checking = false, retry = false, signOut
       if (topbar) topbar.append(status);
     }
     if (status) status.textContent = "Verifying this device…";
+  } else if (title === "Sign in to continue") {
+    status?.remove();
+    gate.classList.add("hidden");
   } else {
     status?.remove();
     gate.classList.remove("hidden");

@@ -16,6 +16,8 @@ The browser records INP with Google's `web-vitals` library. Inspect `window.drmc
 
 ## Manual low-end-device test
 
+Before interactive testing, run Lighthouse with its **Mobile** profile on the Preview deployment and record LCP, INP, and CLS. Use throttled mobile networking representative of 4G; target LCP ≤ 2.5 s, INP ≤ 200 ms, and CLS ≤ 0.1. Save the report with the commit SHA so results can be compared between builds.
+
 1. Open the Preview deployment in Chrome DevTools.
 2. In **Performance**, set CPU throttling to **4× slowdown** and Network to **Slow 3G**.
 3. Record a representative 10–15 minute practice session. Check topic selection, answer selection, next/previous, search, dialogs and navigation. Inspect the Interactions track and INP.

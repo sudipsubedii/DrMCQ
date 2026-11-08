@@ -9,7 +9,7 @@ const dist = path.join(root, "dist");
 const generated = path.join(dist, "assets", "build");
 const publicFiles = [
   "index.html", "privacy.html", "terms.html", "offline.html", "manifest.webmanifest", "json-import-worker.js",
-  "_headers", "sw.js", "payments.css", "app.css", "app-enhancements.css", "curriculum.json", "service-worker-register.js", "functions", "assets"
+  "_headers", "sw.js", "curriculum.json", "service-worker-register.js", "functions", "assets"
 ];
 
 await rm(dist, { recursive: true, force: true });
@@ -37,8 +37,7 @@ const result = await build({
     app: "app.js",
     "firebase-auth": "firebase-auth.js",
     "payments-loader": "payments-loader.js",
-    "app-styles": "app.css",
-    "app-enhancements": "app-enhancements.css"
+    "app-styles": "styles.css"
   },
   outdir: generated,
   entryNames: "[name]-[hash]",
@@ -61,8 +60,7 @@ const entryFile = name => {
   return "./" + path.relative(dist, path.join(root, item[0])).split(path.sep).join("/");
 };
 let html = await readFile(path.join(dist, "index.html"), "utf8");
-html = html.replace('<link rel="stylesheet" href="./app.css">', '<link rel="stylesheet" href="' + entryFile("app.css") + '">');
-html = html.replace('<link rel="stylesheet" href="./app-enhancements.css">', '<link rel="stylesheet" href="' + entryFile("app-enhancements.css") + '">');
+html = html.replace('<link rel="stylesheet" href="./styles.css">', '<link rel="stylesheet" href="' + entryFile("styles.css") + '">');
 html = html.replace('<script type="module" src="./app.js"></script>',
   '<script type="module" src="' + entryFile("app.js") + '"></script>');
 html = html.replace('<script type="module" src="./firebase-auth.js?v=same-origin-auth-proxy-20261105-1"></script>',
@@ -84,7 +82,7 @@ for (const [file, meta] of Object.entries(outputs)) {
   if (meta.entryPoint) addStaticDependencies(file);
 }
 const appShell = [
-  "/", "/index.html", "/offline.html", "/manifest.webmanifest", "/payments.css", "/curriculum.json",
+  "/", "/index.html", "/offline.html", "/manifest.webmanifest", "/curriculum.json",
   ...[...precache].map(file => "/" + path.relative(dist, path.join(root, file)).split(path.sep).join("/"))
 ];
 const swPath = path.join(dist, "sw.js");
