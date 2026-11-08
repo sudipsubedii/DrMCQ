@@ -2,8 +2,6 @@
 -- Apply only to the isolated Cloudflare D1 database: drmcq-preview-db.
 -- Do not run this against the Production database.
 
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS questions (
   question_hash TEXT PRIMARY KEY,
   bank_id TEXT,
