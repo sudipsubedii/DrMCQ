@@ -61,11 +61,27 @@ The Firebase Web API key is visible in browsers by design; it is not an authenti
 
 ## Administrator account hardening
 
-In Firebase Console → Authentication → Settings, enable **Email enumeration protection** and review the managed password policy. Prefer a minimum password length of at least 12 characters for new or reset passwords, and use notify/gradual enforcement for existing accounts so users are not unexpectedly locked out. The DrMCQ email/password registration flow sends a verification email. Do not set `DRMCQ_REQUIRE_VERIFIED_EMAIL=true` until the Preview verification and refresh flow has been tested.
+In Firebase Console → Authentication → Settings, enable **Email enumeration protection** and review the managed password policy. Prefer a minimum password length of at least 12 characters for new or reset passwords, and use notify/gradual enforcement for existing accounts so users are not unexpectedly locked out. The DrMCQ email/password registration flow sends a verification email. The client requires 12 characters for new email/password sign-ups; existing sign-ins retain their current password compatibility. Do not set `DRMCQ_REQUIRE_VERIFIED_EMAIL=true` until the Preview verification, resend and refresh flow has been tested. That flag also covers the custom AI endpoint.
 
 Protect every administrator identity with multi-factor authentication. Firebase MFA for web apps requires Firebase Authentication with Identity Platform and a client-side second-factor challenge flow; this Preview branch does not yet implement that challenge UI, so do not globally force Firebase MFA until that work is completed. In the meantime, use a Google admin account with Google 2-Step Verification, limit the server-side `DRMCQ_ADMIN_EMAILS` list, and avoid using an ordinary student account as an administrator.
 
 Create Cloudflare WAF rate-limiting rules in addition to D1 account quotas. At minimum, monitor and limit bursts on `/api/devices`, `/api/ask-explanation`, `/api/payments`, and authentication helper routes. Free-plan rule fields and IP counting are limited; treat WAF controls as an IP-based complement rather than a replacement for authenticated per-user limits.
+
+Cloudflare Turnstile is **not yet wired into DrMCQ forms or API actions**. App Check provides Firebase app attestation, while WAF rules provide the additional IP-level layer. Do not set a Turnstile enforcement flag or create secrets for it until a client challenge flow and server Siteverify check have been added and tested. Never treat a browser-only challenge as authoritative; Cloudflare requires server-side token validation.
+
+### Console-only operational controls still required
+
+These cannot be configured by GitHub commits:
+1. **Firebase Authentication:** enable email-enumeration protection; set and enforce the password policy in Firebase Console/Identity Platform; add all Preview hostnames to Authorized domains.
+2. **Admin identity:** enable Google 2-Step Verification on every Google account in `DRMCQ_ADMIN_EMAILS`. Native Firebase TOTP/SMS MFA enforcement is not enabled by this branch; it requires Identity Platform and a second-factor sign-in/enrollment flow, which is not implemented yet.
+3. **Firebase App Check:** register the Preview web app, add reCAPTCHA v3, and set the four Preview values above. Start in monitoring mode; only enable `FIREBASE_APPCHECK_REQUIRED=true` after checking valid token traffic and the complete protected endpoint list.
+4. **Cloudflare bindings:** bind the Preview D1 database as `DB`, Workers AI as `AI`, the Preview device Durable Object as `DRMCQ_DEVICE_REGISTRY`, and the private Preview R2 bucket as `DRMCQ_PAYMENT_QR`. Set `DRMCQ_RATE_LIMITS_REQUIRED=true` and `DRMCQ_AUDIT_REQUIRED=true` only after those bindings are live and verified.
+5. **Private payments:** set `DRMCQ_PAYMENT_METHODS_JSON` as a Cloudflare Secret; upload only to the private R2 bucket. Confirm the bucket has no public development URL or custom public domain.
+6. **WAF and budgets:** add Cloudflare IP-based rate limits for device registration, authentication helper routes, AI generation and payment submission. Configure Workers AI usage/budget alerts; the app's daily neuron ceiling is not a Cloudflare account billing cap.
+7. **Firestore backup and restore:** schedule regular Firestore exports to a separately secured Google Cloud Storage bucket, define retention/lifecycle rules, and periodically test a restore. Keep production and Preview backups separated.
+8. **API key restrictions:** restrict the Firebase browser API key to the required Firebase APIs and approved website origins after testing both browser and Pages Function Identity Toolkit calls. It is public configuration, not a secret.
+
+The source branch can prepare the app for these controls, but a settings value shown in this document is not proof that the corresponding dashboard control has been enabled.
 
 ## Social links
 
