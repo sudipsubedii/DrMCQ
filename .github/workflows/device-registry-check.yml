@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/two-device-registry
+      - feature/personal-qr-payments
     paths:
       - "device-registry-worker/**"
       - "functions/api/devices.js"
@@ -11,6 +12,9 @@ on:
       - "functions/api/question-banks.js"
       - "functions/api/progress.js"
       - "functions/api/payments.js"
+      - "functions/api/payment-qr.js"
+      - "functions/api/ai-library.js"
+      - "functions/_middleware.js"
       - "payments.js"
       - "payments.css"
       - "functions/_shared/**"
@@ -31,6 +35,9 @@ on:
       - "functions/api/question-banks.js"
       - "functions/api/progress.js"
       - "functions/api/payments.js"
+      - "functions/api/payment-qr.js"
+      - "functions/api/ai-library.js"
+      - "functions/_middleware.js"
       - "payments.js"
       - "payments.css"
       - "functions/_shared/**"
