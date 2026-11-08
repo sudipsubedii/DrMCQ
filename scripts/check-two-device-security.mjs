@@ -84,6 +84,8 @@ assert.match(shared, /protected-api-ip:/, "Protected APIs need a network-level r
 assert.match(devicesApi, /device-api-ip:/, "Device registration needs a network-level rate limit.");
 assert.match(aiApi, /ai-generation-ip:/, "AI generation needs a network-level rate limit.");
 assert.match(auth, /initializeAppCheck/);
+assert.match(auth, /ReCaptchaEnterpriseProvider/, "The web client must use the current Firebase App Check Enterprise provider.");
+assert.doesNotMatch(auth, /ReCaptchaV3Provider/, "Do not register the deprecated reCAPTCHA Classic App Check provider.");
 assert.match(auth, /X-Firebase-AppCheck/);
 assert.match(app, /getAppCheckToken/);
 assert.match(app, /X-Firebase-AppCheck/, "Direct AI requests must carry App Check tokens.");
