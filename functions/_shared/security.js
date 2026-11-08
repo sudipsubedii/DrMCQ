@@ -203,13 +203,14 @@ export async function authorizeRegisteredRequest(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const match = /^Bearer\s+([A-Za-z0-9._~-]+)$/i.exec(auth);
   if (!match) return { response: json({ error: "AUTH_REQUIRED", message: "Sign in to continue." }, 401) };
-  if (!env.FIREBASE_API_KEY) {
+  const firebaseServerApiKey = env.FIREBASE_SERVER_API_KEY || env.FIREBASE_API_KEY;
+  if (!firebaseServerApiKey) {
     return { response: json({ error: "SERVER_CONFIGURATION_ERROR", message: "Firebase sign-in verification is not configured." }, 503) };
   }
 
   let user;
   try {
-    user = await verifyFirebaseUser(match[1], env.FIREBASE_API_KEY);
+    user = await verifyFirebaseUser(match[1], firebaseServerApiKey);
   } catch {
     return { response: json({ error: "AUTH_VERIFICATION_UNAVAILABLE", message: "Could not verify your sign-in. Please retry." }, 503) };
   }
