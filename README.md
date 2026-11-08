@@ -24,7 +24,7 @@ For Preview, register the DrMCQ web app in Firebase Console → App Check and co
 - Variable `FIREBASE_APPCHECK_SITE_KEY`: public reCAPTCHA v3 site key.
 - Variable `FIREBASE_PROJECT_NUMBER`: numeric Firebase/Google Cloud project number.
 - Variable `FIREBASE_APP_ID`: matching Firebase web App ID (or keep it in `FIREBASE_WEB_CONFIG_JSON`).
-- Variable `FIREBASE_APPCHECK_REQUIRED=true`: enable only after valid Preview tokens are observed and tested on every protected route.
+- Variable `FIREBASE_APPCHECK_REQUIRED=true`: set this explicitly in Preview and Production. Deployed Pages branches require App Check regardless of this flag; the flag also enables enforcement during local testing.
 
 Also configure:
 D1 is mandatory for API rate limits and administrator audit. Protected API requests return 503 if D1 rate limiting cannot be applied; privileged payment, question-bank and AI-library changes return 503 if the audit write fails. These controls fail closed by default.
