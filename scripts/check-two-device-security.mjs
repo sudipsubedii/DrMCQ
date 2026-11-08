@@ -61,7 +61,7 @@ assert.match(shared, /FIREBASE_APPCHECK_REQUIRED/);
 assert.match(shared, /FIREBASE_SERVER_API_KEY/);
 assert.match(shared, /export function requireFirebaseProjectId/);
 assert.match(shared, /FIREBASE_PROJECT_ID must identify the Firebase project/);
-assert.match(shared, /serviceAccount\\.project_id !== configuredProjectId/);
+assert.ok(shared.includes("serviceAccount.project_id !== configuredProjectId"), "Service-account project must match the configured Firebase project.");
 assert.match(shared, /APP_CHECK_NOT_CONFIGURED/);
 assert.doesNotMatch(shared + questionApi + payments + progressApi, /drmcq-fe509/, "Protected API source must not contain a hard-coded production Firebase project.");
 assert.match(firebaseConfigApi, /FIREBASE_PROJECT_ID_REQUIRED/);
