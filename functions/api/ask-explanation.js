@@ -649,8 +649,7 @@ export async function onRequestPost({ request, env }) {
         temperature: 0.2,
         stream: false,
         response_format: { type: "text" },
-        chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
-        user: user.uid
+        chat_template_kwargs: { enable_thinking: false, clear_thinking: true }
       });
     } catch (error) {
       console.error("DrMCQ Workers AI inference failed:", error);
