@@ -102,7 +102,7 @@ export function isAppCheckRequired(env) {
   const mode = String(env?.FIREBASE_APPCHECK_REQUIRED || "").trim().toLowerCase();
   const siteKeyConfigured = Boolean(String(env?.FIREBASE_APPCHECK_SITE_KEY || "").trim());
   const deployed = Boolean(String(env?.CF_PAGES_BRANCH || "").trim());
-  return mode === "true" || (siteKeyConfigured && (mode !== "false" || deployed));
+  return deployed || mode === "true" || (siteKeyConfigured && mode !== "false");
 }
 
 export function isEmailVerificationRequired(env) {
