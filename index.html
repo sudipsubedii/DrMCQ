@@ -401,6 +401,13 @@
         <span class="account-avatar" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg></span>
         <div class="account-profile-copy"><strong id="accountDisplayName">Student</strong><span id="accountContact">Signed in</span><small id="accountProvider">Google account</small></div>
       </div>
+      <div id="emailVerificationNotice" class="email-verification-notice hidden">
+        <p>Your email address is not verified yet. Verify it before using protected DrMCQ features.</p>
+        <div class="auth-form-links">
+          <button type="button" class="auth-text-btn" id="resendVerificationBtn">Resend verification email</button>
+          <button type="button" class="auth-text-btn" id="refreshVerificationBtn">I've verified — refresh</button>
+        </div>
+      </div>
       <p class="account-admin-status" id="accountAdminStatus">Checking admin access…</p>
       <section id="deviceManagementPanel" class="device-management hidden" aria-label="Registered devices">
         <div class="device-management-head">
