@@ -1,4 +1,4 @@
-import { verifyAppCheckToken, enforceUserRateLimit } from "../_shared/security.js";
+import { verifyAppCheckToken, enforceUserRateLimit, isEmailVerificationRequired } from "../_shared/security.js";
 
 const CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 const MAX_BODY_BYTES = 2048;
@@ -79,7 +79,7 @@ async function validateUser(request, env) {
   if (!user) {
     return { response: json({ error: "INVALID_AUTH_TOKEN", message: "Your sign-in has expired. Please sign in again." }, 401) };
   }
-  if (String(env.DRMCQ_REQUIRE_VERIFIED_EMAIL || "").toLowerCase() !== "false" && (!user.email || user.emailVerified !== true)) {
+  if (isEmailVerificationRequired(env) && (!user.email || user.emailVerified !== true)) {
     return { response: json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before registering or managing a device." }, 403) };
   }
   return { user };
