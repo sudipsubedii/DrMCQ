@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime] = await Promise.all([
+const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime, devicesApi, paymentQrApi, paymentClient, html, middleware] = await Promise.all([
   read("../firestore.rules"),
   read("../firebase-auth.js"),
   read("../functions/api/question-banks.js"),
@@ -11,7 +11,12 @@ const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, 
   read("../functions/api/firebase-config.js"),
   read("../functions/_shared/security.js"),
   read("../functions/api/payments.js"),
-  read("../runtime.js")
+  read("../runtime.js"),
+  read("../functions/api/devices.js"),
+  read("../functions/api/payment-qr.js"),
+  read("../payments.js"),
+  read("../index.html"),
+  read("../functions/_middleware.js")
 ]);
 
 assert.match(rules, /match \/admins\/{adminUid}\s*\{\s*allow read, write: if false;/);
@@ -44,4 +49,30 @@ assert.match(payments, /prior\.userUid !== user\.uid/, "Idempotency keys must be
 assert.match(auth, /fetchWithRetry\(/, "Authentication API calls must use bounded retry handling.");
 assert.match(runtime, /Boolean\(new Headers\(init\.headers\)\.get\("Idempotency-Key"\)\)/, "Unsafe HTTP methods may only retry with an idempotency key.");
 
-console.log("Two-device security invariants passed.");
+// Security regressions covered by the Preview hardening work.
+assert.match(questionApi, /return decodeValue\(doc\?\.fields\?\.premiumRequired\) !== false/);
+assert.match(questionApi, /if \(error\?\.status === 404\) return true;/, "Missing payment settings must not disable Premium access.");
+assert.match(questionApi, /new Set\(normalizedOptions\)/, "Question upload must reject duplicate options.");
+assert.match(questionApi, /enforceUserRateLimit/);
+assert.match(shared, /verifyAppCheckToken/);
+assert.match(shared, /FIREBASE_APPCHECK_REQUIRED/);
+assert.match(shared, /global-api:/, "Protected APIs need an account-scoped rate limit.");
+assert.match(auth, /initializeAppCheck/);
+assert.match(auth, /X-Firebase-AppCheck/);
+assert.match(devicesApi, /enforceUserRateLimit/);
+assert.match(aiApi, /enforceUserRateLimit/);
+assert.match(payments, /couponRedemptionLocks/);
+assert.match(payments, /enforceUserRateLimit/);
+assert.match(payments, /admin_audit_events/);
+assert.match(payments, /DRMCQ_PAYMENT_QR/);
+assert.match(paymentQrApi, /authorizeRegisteredRequest/);
+assert.match(paymentQrApi, /DRMCQ_PAYMENT_QR/);
+assert.match(paymentQrApi, /no-store, private/);
+assert.doesNotMatch(html, /9745997040|Sandeep Subedi|assets\\/payments\\//, "Wallet identifiers and QR assets must not be public in HTML.");
+assert.doesNotMatch(paymentClient, /9745997040|Sandeep Subedi|assets\\/payments\\//, "Wallet identifiers and QR paths must not be embedded in client code.");
+assert.match(middleware, /X-Content-Type-Options/);
+assert.match(middleware, /Content-Security-Policy-Report-Only/);
+assert.match(middleware, /X-Robots-Tag/);
+
+
+console.log("DrMCQ security invariants passed.");
