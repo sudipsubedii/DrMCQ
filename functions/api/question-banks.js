@@ -710,11 +710,14 @@ export async function onRequestPost({ request, env }) {
   if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED", message: "Too many question-bank changes. Wait and retry." }, rate.status || 429);
   let auditPayload = null;
   try {
-    if (Number(request.headers.get("Content-Length") || 0) <= MAX_REQUEST_CHARS) {
-      const raw = await request.clone().text();
-      if (raw.length <= MAX_REQUEST_CHARS) auditPayload = JSON.parse(raw);
+    const raw = await request.clone().text();
+    if (raw.length > MAX_REQUEST_CHARS) {
+      return json({ error: "REQUEST_TOO_LARGE", message: "This request is too large. Upload a smaller question batch." }, 413);
     }
-  } catch {}
+    auditPayload = JSON.parse(raw);
+  } catch {
+    // The normal request parser below returns the appropriate malformed-JSON response.
+  }
   const adminActions = new Set(["create-bank", "upload-questions", "publish", "set-published", "delete"]);
   if (auditPayload && adminActions.has(auditPayload.action)) {
     const denied = await requireAdmin(env, auth.user.uid, auth.user.email, auth.user.emailVerified);
