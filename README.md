@@ -56,7 +56,7 @@ Question access is served by `GET /api/question-banks`; admin operations use `PO
 
 ## Firebase API key safety
 
-The Firebase Web API key is visible in browsers by design; it is not an authentication credential and must not be treated as a secret. Restrict its allowed APIs in Google Cloud Console and monitor usage. Because DrMCQ also uses Firebase Identity Toolkit from Pages Functions, test any API restrictions against both browser and server-side requests before rollout. Never put the Firebase service-account private key or any third-party secret in `FIREBASE_WEB_CONFIG_JSON`, HTML, JavaScript bundles or GitHub.
+The Firebase Web API key is visible in browsers by design; it is not an authentication credential and must not be treated as a secret. Restrict its allowed APIs in Google Cloud Console and monitor usage. The separate `FIREBASE_SERVER_API_KEY` is used by Pages Functions for Identity Toolkit account lookups and should have API restrictions but no browser referrer restriction. Keep the browser key's HTTP-referrer restrictions separate from the server key. Never put the Firebase service-account private key or any third-party secret in `FIREBASE_WEB_CONFIG_JSON`, HTML, JavaScript bundles or GitHub.
 
 ## Administrator account hardening
 
@@ -153,7 +153,8 @@ WhatsApp currently opens a prefilled click-to-chat message for one of the two ad
 
 Configure Cloudflare Pages **Preview** variables/secrets/bindings:
 - Variable `DRMCQ_ADMIN_EMAILS`: comma-separated administrator email allowlist. Each allowlisted account must be email-verified.
-- Variable `FIREBASE_API_KEY` for the same Firebase project as the browser config.
+- Variable `FIREBASE_API_KEY`: the browser Firebase Web API key, matching the `apiKey` in `FIREBASE_WEB_CONFIG_JSON`.
+- Secret `FIREBASE_SERVER_API_KEY`: a separate API key for Cloudflare Functions' Firebase `accounts:lookup` calls. Restrict it to the Firebase Authentication / Identity Toolkit API; do not apply browser HTTP-referrer restrictions to this server-side key.
 - Variable `FIREBASE_PROJECT_ID` for the same Firebase project.
 - Variable `FIREBASE_WEB_CONFIG_JSON` containing that project's public Web config (`apiKey`, `authDomain`, `projectId`, `messagingSenderId`, `appId`, plus optional storage and measurement fields).
 - Secret `FIREBASE_SERVICE_ACCOUNT_JSON` for the same Firestore project.
