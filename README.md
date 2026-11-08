@@ -41,7 +41,7 @@ The browser loads a public Firebase Web config from `/api/firebase-config`, then
 Before deploying the preview backend, configure the Pages **Preview** environment:
 
 - Variable `FIREBASE_API_KEY`: the web API key for the staging Firebase project.
-- Variable `FIREBASE_PROJECT_ID`: the staging Firebase project's ID. It is mandatory and must match both `FIREBASE_WEB_CONFIG_JSON.projectId` and `project_id` inside the service-account JSON. The API now returns 503 rather than falling back to the production project if this variable is missing or mismatched.
+- Variable `FIREBASE_PROJECT_ID`: the staging Firebase project's ID. It is mandatory and must match both `FIREBASE_WEB_CONFIG_JSON.projectId` and `project_id` inside the service-account JSON. Non-`main` Cloudflare branches are also blocked from using the known production Firebase project. The API returns 503 rather than falling back to production if this variable is missing or mismatched.
 - Variable `FIREBASE_WEB_CONFIG_JSON`: the staging project's public Web config JSON; its `apiKey` and `projectId` must match the two variables above.
 - Secret `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete JSON key for a dedicated Google Cloud service account with the Firestore data permissions required by these endpoints. Create it in Google Cloud IAM, grant only the permissions needed for DrMCQ's Firestore records, and store it only as a Cloudflare secret. Never commit the JSON key to GitHub or paste it into chat.
 - Durable Object binding `DRMCQ_DEVICE_REGISTRY`: bind the Preview Pages environment to the `UserDeviceRegistry` namespace of `drmcq-device-registry-preview`. Keep production unbound until separately approved.
