@@ -607,11 +607,18 @@ async function initializePayments() {
   if (!payButton) return;
   paymentsInitialized = true;
   payButton.addEventListener("click", openPaymentDialog);
+  $("#refreshAdminAuditBtn")?.addEventListener("click", async () => {
+    const button = $("#refreshAdminAuditBtn");
+    button.disabled = true;
+    try { await refreshAdminAudit(); }
+    catch (error) { setMessage($("#paymentAdminMessage"), error.message, true); }
+    finally { button.disabled = false; }
+  });
   $("#paymentAdminBtn")?.addEventListener("click", async () => {
     $("#paymentAdminDialog").showModal();
     setMessage($("#paymentAdminMessage"), "Loading payment requests…");
     try {
-      await Promise.all([refreshAdminQueue(), refreshAdminSettings(), refreshCouponCards()]);
+      await Promise.all([refreshAdminQueue(), refreshAdminSettings(), refreshCouponCards(), refreshAdminAudit()]);
       setMessage($("#paymentAdminMessage"), "");
     } catch (error) {
       setMessage($("#paymentAdminMessage"), error.message, true);
