@@ -79,6 +79,7 @@ These cannot be configured by GitHub commits:
 6. **WAF and budgets:** add Cloudflare IP-based rate limits for device registration, authentication helper routes, AI generation and payment submission. Configure Workers AI usage/budget alerts; the app's daily neuron ceiling is not a Cloudflare account billing cap.
 7. **Firestore backup and restore:** schedule regular Firestore exports to a separately secured Google Cloud Storage bucket, define retention/lifecycle rules, and periodically test a restore. Keep production and Preview backups separated.
 8. **API key restrictions:** restrict the Firebase browser API key to the required Firebase APIs and approved website origins after testing both browser and Pages Function Identity Toolkit calls. It is public configuration, not a secret.
+9. **GitHub branch protection:** add a ruleset for `main` that requires pull requests and successful security checks, blocks force pushes and branch deletion, and prevents direct pushes to Production. Keep Preview work on `feature/personal-qr-payments` until explicitly approved.
 
 The source branch can prepare the app for these controls, but a settings value shown in this document is not proof that the corresponding dashboard control has been enabled.
 
