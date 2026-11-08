@@ -414,6 +414,8 @@ export async function onRequestPost({ request, env }) {
   if (!origin || new URL(origin).origin !== url.origin) {
     return json({ error: "This request origin is not allowed." }, 403);
   }
+  const appCheck = await verifyAppCheckToken(env, request.headers.get("X-Firebase-AppCheck") || "");
+  if (!appCheck.ok) return json({ error: appCheck.error || "APP_CHECK_REQUIRED" }, appCheck.error === "APP_CHECK_VERIFICATION_UNAVAILABLE" ? 503 : 401);
   if (!env.DB || typeof env.DB.prepare !== "function") {
     return json({ error: "The shared AI explanation database is not connected to this Preview environment." }, 503);
   }
