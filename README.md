@@ -104,7 +104,7 @@ A subscription is specific to one programme and one academic year. Supported pro
 - BMLT: Years 1–4.
 - BPT: Years 1–4.
 
-The student chooses their programme, year and one of three terms: 1 month, 6 months or 12 months. Each term has a separate administrator-configurable NPR price. Preview can use low test prices. Production enforces a minimum price of NPR 100 unless the Production `DRMCQ_MIN_PRICE_NPR` secret/variable is set to a higher value. Never configure test prices in Production. Expiry is calculated using calendar months. The backend stores the entitlement in `users/{uid}.subscriptions[]` with programme, year, term, start and expiry dates. The previous single `users/{uid}.subscription` property remains readable for legacy accounts.
+The student chooses their programme, year and one of three terms: 1 month, 6 months or 12 months. Each term has a separate administrator-configurable NPR price. The `feature/personal-qr-payments` Preview branch can use test prices from NPR 1. Every other Pages branch enforces a minimum of NPR 100. `DRMCQ_MIN_PRICE_NPR` can raise the minimum but cannot lower the deployment's built-in floor. Never configure test prices in Production. Expiry is calculated using calendar months. The backend stores the entitlement in `users/{uid}.subscriptions[]` with programme, year, term, start and expiry dates. The previous single `users/{uid}.subscription` property remains readable for legacy accounts.
 
 Approving a wallet payment adds or renews only that matching programme/year entitlement. The Premium tick appears beside the student's greeting when they have at least one active subscription. Other programme/year combinations remain locked.
 
