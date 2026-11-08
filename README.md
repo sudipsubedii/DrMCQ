@@ -28,7 +28,7 @@ For Preview, register the DrMCQ web app in Firebase Console → App Check and co
 
 Also configure:
 - `DRMCQ_RATE_LIMITS_REQUIRED=true`: require the D1 rate-limit store instead of silently skipping it.
-- `DRMCQ_AUDIT_REQUIRED=true`: require the D1 administrator audit store before changing payment/coupon/settings records.
+- `DRMCQ_AUDIT_REQUIRED=true`: require the D1 administrator audit store before changing payments, coupons, settings, question banks or AI-library review status.
 - `DRMCQ_REQUIRE_VERIFIED_EMAIL=true`: require verified email for the shared protected APIs after sign-up, verification and Google sign-in have been tested.
 
 Payment quote, submission and administrator mutation endpoints have account-based request throttles. Add Cloudflare WAF/rate-limit rules as an IP-based second layer, especially for sign-in, device registration and other high-volume endpoints. Client-side throttling is not a security control.
