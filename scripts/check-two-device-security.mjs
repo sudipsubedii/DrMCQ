@@ -66,6 +66,7 @@ assert.ok(aiApi.indexOf("verifyRegisteredDevice(env, user.uid") < aiApi.indexOf(
 assert.match(payments, /couponRedemptionLocks/);
 assert.match(payments, /enforceUserRateLimit/);
 assert.match(payments, /admin_audit_events/);
+assert.ok(payments.indexOf("await appendAdminAuditEvent") < payments.indexOf('if (action === "review") return reviewPayment'), "Audit and throttle must run before every payment admin mutation.");
 assert.match(questionApi, /appendQuestionBankAuditEvent/);
 assert.match(aiLibrary, /appendAiReviewAuditEvent/);
 assert.match(auth, /sendEmailVerification/);
