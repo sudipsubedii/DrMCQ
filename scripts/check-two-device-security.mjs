@@ -59,6 +59,13 @@ assert.match(questionApi, /enforceUserRateLimit/);
 assert.match(shared, /verifyAppCheckToken/);
 assert.match(shared, /FIREBASE_APPCHECK_REQUIRED/);
 assert.match(shared, /FIREBASE_SERVER_API_KEY/);
+assert.match(shared, /export function requireFirebaseProjectId/);
+assert.match(shared, /FIREBASE_PROJECT_ID must identify the Firebase project/);
+assert.match(shared, /serviceAccount\\.project_id !== configuredProjectId/);
+assert.match(shared, /APP_CHECK_NOT_CONFIGURED/);
+assert.doesNotMatch(shared + questionApi + payments + progressApi, /drmcq-fe509/, "Protected API source must not contain a hard-coded production Firebase project.");
+assert.match(firebaseConfigApi, /FIREBASE_PROJECT_ID_REQUIRED/);
+assert.match(firebaseConfigApi, /APP_CHECK_NOT_CONFIGURED/);
 assert.match(shared, /RATE_LIMIT_DATABASE_UNAVAILABLE/, "Rate limits must fail closed when D1 is unavailable.");
 assert.match(devicesApi, /FIREBASE_SERVER_API_KEY/);
 assert.match(aiApi, /FIREBASE_SERVER_API_KEY/);
@@ -88,6 +95,9 @@ const paymentDialog = html.match(/<dialog[^>]+id="paymentDialog"[\s\S]*?<\/dialo
 assert.doesNotMatch(paymentDialog, /9745997040|Sandeep Subedi|assets\/payments\//, "Wallet details and QR paths must not be embedded in the payment dialog.");
 assert.doesNotMatch(paymentClient, /Sandeep Subedi|assets\/payments\//, "Personal wallet holder names and public QR paths must not be embedded in client code.");
 assert.match(middleware, /X-Content-Type-Options/);
+assert.match(middleware, /Strict-Transport-Security/);
+assert.match(middleware, /Referrer-Policy/);
+assert.match(middleware, /Permissions-Policy/);
 assert.match(middleware, /Content-Security-Policy-Report-Only/);
 assert.match(middleware, /X-Robots-Tag/);
 
