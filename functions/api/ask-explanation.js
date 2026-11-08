@@ -433,8 +433,6 @@ export async function onRequestPost({ request, env }) {
   try { user = await getFirebaseUser(match[1], env.FIREBASE_API_KEY); }
   catch { return json({ error: "Could not verify the signed-in account. Please try again." }, 502); }
   if (!user) return json({ error: "Your sign-in session is invalid or expired. Sign in again." }, 401);
-  const requestRate = await enforceUserRateLimit(env, "ai-request:" + user.uid, 120, 60);
-  if (!requestRate.allowed) return json({ error: requestRate.error || "RATE_LIMITED", message: "Too many AI requests. Wait briefly and try again." }, requestRate.status || 429);
 
   const deviceCredential = request.headers.get("X-DrMCQ-Device-Credential") || "";
   if (!DEVICE_CREDENTIAL_PATTERN.test(deviceCredential)) {
