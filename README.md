@@ -28,7 +28,7 @@ For Preview, register the DrMCQ web app in Firebase Console → App Check and co
 
 Also configure:
 D1 is mandatory for API rate limits and administrator audit. Protected API requests return 503 if D1 rate limiting cannot be applied; privileged payment, question-bank and AI-library changes return 503 if the audit write fails. These controls fail closed by default.
-- `DRMCQ_REQUIRE_VERIFIED_EMAIL=true`: require verified email for the shared protected APIs after sign-up, verification and Google sign-in have been tested.
+Email verification is required by default on protected APIs and device registration. New email/password sign-ups receive a verification link, and existing users can resend or refresh verification from Account settings. Existing unverified email accounts must verify before using protected features. Set `DRMCQ_REQUIRE_VERIFIED_EMAIL=false` only for temporary isolated local testing; do not disable it in Preview or Production.
 
 Payment quote, submission and administrator mutation endpoints have account-based request throttles. Add Cloudflare WAF/rate-limit rules as an IP-based second layer, especially for sign-in, device registration and other high-volume endpoints. Client-side throttling is not a security control.
 
