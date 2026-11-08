@@ -157,6 +157,11 @@ export async function authorizeRegisteredRequest(request, env) {
     }
   }
 
+  const appCheck = await verifyAppCheckToken(env, request.headers.get("X-Firebase-AppCheck") || "");
+  if (!appCheck.ok) {
+    const status = appCheck.error === "APP_CHECK_VERIFICATION_UNAVAILABLE" ? 503 : 401;
+    return { response: json({ error: appCheck.error || "APP_CHECK_REQUIRED" }, status) };
+  }
   const auth = request.headers.get("Authorization") || "";
   const match = /^Bearer\s+([A-Za-z0-9._~-]+)$/i.exec(auth);
   if (!match) return { response: json({ error: "AUTH_REQUIRED", message: "Sign in to continue." }, 401) };
