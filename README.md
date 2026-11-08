@@ -18,7 +18,7 @@ The application-level daily neuron ceiling does not replace Cloudflare account-l
 
 ## App Check, API throttling and browser security headers
 
-The web client initializes Firebase App Check using a reCAPTCHA v3 site key and attaches tokens in the `X-Firebase-AppCheck` header. Protected Pages APIs verify the JWT signature using Google's App Check JWK endpoint and validate the issuer, audience, timestamps and expected App ID. Enforcement is controlled by `FIREBASE_APPCHECK_REQUIRED` so it can be enabled after Preview registration and testing.
+The web client initializes Firebase App Check using a reCAPTCHA v3 site key and attaches tokens in the `X-Firebase-AppCheck` header. Protected Pages APIs verify the JWT signature using Google's App Check JWK endpoint and validate the issuer, audience, timestamps and exact expected Firebase App ID. When a site key is configured, verification is required by default; `FIREBASE_APPCHECK_REQUIRED=true` also requires the site key and project number to be present. Do not set it to `false` in Preview or Production.
 
 For Preview, register the DrMCQ web app in Firebase Console → App Check and configure:
 - Variable `FIREBASE_APPCHECK_SITE_KEY`: public reCAPTCHA v3 site key.
@@ -28,7 +28,7 @@ For Preview, register the DrMCQ web app in Firebase Console → App Check and co
 
 Also configure:
 D1 is mandatory for API rate limits and administrator audit. Protected API requests return 503 if D1 rate limiting cannot be applied; privileged payment, question-bank and AI-library changes return 503 if the audit write fails. These controls fail closed by default.
-Email verification is required by default on protected APIs and device registration. New email/password sign-ups receive a verification link, and existing users can resend or refresh verification from Account settings. Existing unverified email accounts must verify before using protected features. Set `DRMCQ_REQUIRE_VERIFIED_EMAIL=false` only for temporary isolated local testing; do not disable it in Preview or Production.
+Email verification is required by default on protected APIs and device registration. New email/password sign-ups receive a verification link, and existing users can resend or refresh verification from Account settings. Existing unverified email accounts must verify before using protected features. Never set `DRMCQ_REQUIRE_VERIFIED_EMAIL=false` in Preview or Production.
 
 Payment quote, submission and administrator mutation endpoints have account-based request throttles. Add Cloudflare WAF/rate-limit rules as an IP-based second layer, especially for sign-in, device registration and other high-volume endpoints. Client-side throttling is not a security control.
 
@@ -41,7 +41,7 @@ The browser loads a public Firebase Web config from `/api/firebase-config`, then
 Before deploying the preview backend, configure the Pages **Preview** environment:
 
 - Variable `FIREBASE_API_KEY`: the web API key for the staging Firebase project.
-- Variable `FIREBASE_PROJECT_ID`: the staging Firebase project's ID.
+- Variable `FIREBASE_PROJECT_ID`: the staging Firebase project's ID. It is mandatory and must match both `FIREBASE_WEB_CONFIG_JSON.projectId` and `project_id` inside the service-account JSON. The API now returns 503 rather than falling back to the production project if this variable is missing or mismatched.
 - Variable `FIREBASE_WEB_CONFIG_JSON`: the staging project's public Web config JSON; its `apiKey` and `projectId` must match the two variables above.
 - Secret `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete JSON key for a dedicated Google Cloud service account with the Firestore data permissions required by these endpoints. Create it in Google Cloud IAM, grant only the permissions needed for DrMCQ's Firestore records, and store it only as a Cloudflare secret. Never commit the JSON key to GitHub or paste it into chat.
 - Durable Object binding `DRMCQ_DEVICE_REGISTRY`: bind the Preview Pages environment to the `UserDeviceRegistry` namespace of `drmcq-device-registry-preview`. Keep production unbound until separately approved.
@@ -60,7 +60,7 @@ The Firebase Web API key is visible in browsers by design; it is not an authenti
 
 ## Administrator account hardening
 
-In Firebase Console → Authentication → Settings, enable **Email enumeration protection** and review the managed password policy. Prefer a minimum password length of at least 12 characters for new or reset passwords, and use notify/gradual enforcement for existing accounts so users are not unexpectedly locked out. The DrMCQ email/password registration flow sends a verification email. The client requires 12 characters for new email/password sign-ups; existing sign-ins retain their current password compatibility. Do not set `DRMCQ_REQUIRE_VERIFIED_EMAIL=true` until the Preview verification, resend and refresh flow has been tested. That flag also covers the custom AI endpoint.
+In Firebase Console → Authentication → Settings, enable **Email enumeration protection** and review the managed password policy. Prefer a minimum password length of at least 12 characters for new or reset passwords, and use notify/gradual enforcement for existing accounts so users are not unexpectedly locked out. The DrMCQ email/password registration flow sends a verification email. The client requires 12 characters for new email/password sign-ups; existing sign-ins retain their current password compatibility. Protected APIs already require verified email by default, including the custom AI endpoint. Test the verification, resend and refresh flow before opening Preview to users.
 
 Protect every administrator identity with multi-factor authentication. Firebase MFA for web apps requires Firebase Authentication with Identity Platform and a client-side second-factor challenge flow; this Preview branch does not yet implement that challenge UI, so do not globally force Firebase MFA until that work is completed. In the meantime, use a Google admin account with Google 2-Step Verification, limit the server-side `DRMCQ_ADMIN_EMAILS` list, and avoid using an ordinary student account as an administrator.
 
@@ -73,7 +73,7 @@ Cloudflare Turnstile is **not yet wired into DrMCQ forms or API actions**. App C
 These cannot be configured by GitHub commits:
 1. **Firebase Authentication:** enable email-enumeration protection; set and enforce the password policy in Firebase Console/Identity Platform; add all Preview hostnames to Authorized domains.
 2. **Admin identity:** enable Google 2-Step Verification on every Google account in `DRMCQ_ADMIN_EMAILS`. Native Firebase TOTP/SMS MFA enforcement is not enabled by this branch; it requires Identity Platform and a second-factor sign-in/enrollment flow, which is not implemented yet.
-3. **Firebase App Check:** register the Preview web app, add reCAPTCHA v3, and set the four Preview values above. Start in monitoring mode; only enable `FIREBASE_APPCHECK_REQUIRED=true` after checking valid token traffic and the complete protected endpoint list.
+3. **Firebase App Check:** register the Preview web app, add reCAPTCHA v3, and set the four Preview values above. Once the site key is set, token verification is enforced by default. Test valid token traffic and every protected endpoint before opening Preview to users.
 4. **Cloudflare bindings:** bind the Preview D1 database as `DB`, Workers AI as `AI`, the Preview device Durable Object as `DRMCQ_DEVICE_REGISTRY`, and the private Preview R2 bucket as `DRMCQ_PAYMENT_QR`. Verify the D1 binding and schema before enabling Preview traffic; rate limiting and audit writes fail closed if D1 is absent or unavailable.
 5. **Private payments:** set `DRMCQ_PAYMENT_METHODS_JSON` as a Cloudflare Secret; upload only to the private R2 bucket. Confirm the bucket has no public development URL or custom public domain.
 6. **WAF and budgets:** add Cloudflare IP-based rate limits for device registration, authentication helper routes, AI generation and payment submission. Configure Workers AI usage/budget alerts; the app's daily neuron ceiling is not a Cloudflare account billing cap.
