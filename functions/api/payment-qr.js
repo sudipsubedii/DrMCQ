@@ -13,6 +13,9 @@ export async function onRequestGet({ request, env }) {
   try {
     const object = await env.DRMCQ_PAYMENT_QR.get(method + ".png");
     if (!object) return json({ error: "PAYMENT_QR_NOT_FOUND" }, 404);
+    if (!Number.isFinite(Number(object.size)) || Number(object.size) < 1 || Number(object.size) > 2 * 1024 * 1024) {
+      return json({ error: "PAYMENT_QR_SIZE_INVALID" }, 413);
+    }
     const contentType = String(object.httpMetadata?.contentType || "image/png").toLowerCase();
     if (!["image/png", "image/jpeg", "image/webp"].includes(contentType)) {
       return json({ error: "INVALID_PAYMENT_QR_CONTENT_TYPE" }, 415);
