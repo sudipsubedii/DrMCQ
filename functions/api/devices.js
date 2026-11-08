@@ -53,6 +53,14 @@ async function validateUser(request, env) {
   }
   const appCheck = await verifyAppCheckToken(env, request.headers.get("X-Firebase-AppCheck") || "");
   if (!appCheck.ok) return { response: json({ error: appCheck.error || "APP_CHECK_REQUIRED" }, appCheck.error === "APP_CHECK_VERIFICATION_UNAVAILABLE" ? 503 : 401) };
+  const clientIp = String(request.headers.get("CF-Connecting-IP") || "").trim();
+  if (clientIp) {
+    const ipRate = await enforceUserRateLimit(env, "device-api-ip:" + clientIp, 120, 60);
+    if (!ipRate.allowed) {
+      const status = ipRate.status === 503 ? 503 : 429;
+      return { response: json({ error: ipRate.error || "RATE_LIMITED", message: "Too many device requests from this network. Please wait and retry." }, status) };
+    }
+  }
   const token = getBearerToken(request);
   if (!token) {
     return { response: json({ error: "AUTH_REQUIRED", message: "Sign in with Google to continue." }, 401) };
