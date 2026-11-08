@@ -58,6 +58,10 @@ assert.match(questionApi, /if \(error\?\.status === 404\) return true;/, "Missin
 assert.match(questionApi, /new Set\(normalizedOptions\)/, "Question upload must reject duplicate options.");
 assert.match(questionApi, /enforceUserRateLimit/);
 assert.match(shared, /verifyAppCheckToken/);
+assert.match(shared, /export function isAppCheckRequired/);
+assert.match(shared, /export function isEmailVerificationRequired/);
+assert.match(shared, /const deployed = Boolean\(String\(env\?\.CF_PAGES_BRANCH/);
+assert.match(shared, /!deployed &&/);
 assert.match(shared, /FIREBASE_APPCHECK_REQUIRED/);
 assert.match(shared, /FIREBASE_SERVER_API_KEY/);
 assert.match(shared, /export function requireFirebaseProjectId/);
