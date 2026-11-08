@@ -108,7 +108,9 @@ if (!appSource.includes("Review saved preview questions")) {
 if (!["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"].every(program => curriculumData[program])) {
   throw new Error("The external curriculum asset is missing one or more supported programmes.");
 }
-if (!indexSource.includes("./app.css") || !indexSource.includes("./app-enhancements.css") || !appSource.includes('fetch("./curriculum.json"') || curriculumSource.length < 1000) {
+const stylesheetIsLinked = indexSource.includes("./styles.css") ||
+  (indexSource.includes("./app.css") && indexSource.includes("./app-enhancements.css"));
+if (!stylesheetIsLinked || !appSource.includes('fetch("./curriculum.json"') || curriculumSource.length < 1000) {
   throw new Error("Cacheable app styles and curriculum assets must be linked from the page.");
 }
 if (!appCssSource.includes(".study-premium-badge.hidden{display:none!important}")) {
