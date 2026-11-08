@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS source_references (
   chapter TEXT,
   page_reference TEXT,
   doi TEXT,
-  url TEXT,
+  source_url TEXT,
   verification_status TEXT NOT NULL DEFAULT 'pending',
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (explanation_id) REFERENCES ai_explanations(explanation_id) ON DELETE CASCADE
