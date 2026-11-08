@@ -606,10 +606,13 @@ async function askChatGPTExplanation(){
   if(isReview&&!activeExamResultId)throw new Error("This exam result could not be saved. Publish the updated Firestore rules, then submit another exam.");
   const token=await window.drmcqAuth.getIdToken();
   const deviceCredential=window.drmcqAuth.getDeviceCredential();
+  const appCheckToken=await window.drmcqAuth.getAppCheckToken?.();
+  const headers={"Content-Type":"application/json","Authorization":`Bearer ${token}`,"X-DrMCQ-Device-Credential":deviceCredential};
+  if(appCheckToken)headers["X-Firebase-AppCheck"]=appCheckToken;
   const payload={mode:isReview?"review":"practice",attemptId:isReview?activeExamResultId:null,bankId:q.bankId,questionId:q.questionId,program:path.program,year:path.year,subject:q.subject||path.subject,topic:q.topic||path.topic||"",question:q.question,options:q.options,selectedOption:selected};
   let response=null,data={};
   for(let attempt=0;attempt<10;attempt++){
-   response=await fetch("/api/ask-explanation",{method:"POST",headers:{"Content-Type":"application/json","Authorization":`Bearer ${token}`,"X-DrMCQ-Device-Credential":deviceCredential},body:JSON.stringify(payload)});
+   response=await fetch("/api/ask-explanation",{method:"POST",headers,body:JSON.stringify(payload)});
    data=await response.json().catch(()=>({}));
    if(response.status!==202||data.status!=="processing")break;
    panel.textContent="Another student is generating this explanation. DrMCQ will share it here as soon as it is saved…";
