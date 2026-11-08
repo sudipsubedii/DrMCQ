@@ -59,6 +59,8 @@ assert.match(questionApi, /new Set\(normalizedOptions\)/, "Question upload must 
 assert.match(questionApi, /enforceUserRateLimit/);
 assert.match(shared, /verifyAppCheckToken/);
 assert.match(shared, /export function isAppCheckRequired/);
+assert.ok(shared.includes('return deployed || mode === "true" || (siteKeyConfigured && mode !== "false");'), "Deployed environments must always require App Check.");
+assert.ok(shared.includes("return !allowUnverifiedLocal;"), "Only isolated local development may bypass verified-email enforcement.");
 assert.match(shared, /export function isEmailVerificationRequired/);
 assert.match(shared, /const deployed = Boolean\(String\(env\?\.CF_PAGES_BRANCH/);
 assert.match(shared, /!deployed &&/);
