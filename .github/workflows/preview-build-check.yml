@@ -23,6 +23,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Audit installed dependencies
+        run: npm audit --audit-level=high
       - name: Run syntax and security checks
         run: npm run check
       - name: Build optimized Pages output
