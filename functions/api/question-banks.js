@@ -99,6 +99,16 @@ async function listCollection(env, path, { pageSize = 1000, orderBy = null } = {
   return documents;
 }
 
+async function queryCollection(env, structuredQuery) {
+  const rows = await firestoreFetch(env, ":runQuery", {
+    method: "POST",
+    body: { structuredQuery }
+  });
+  return (Array.isArray(rows) ? rows : [])
+    .filter(row => row.document)
+    .map(row => row.document);
+}
+
 async function getBank(env, bankId) {
   try {
     return await firestoreFetch(env, "questionBanks/" + encodeURIComponent(bankId));
@@ -324,7 +334,20 @@ async function issueDemoPreview(env, user, body) {
 
     if (capacity > 0 && normalizedTopics.length > 0) {
       const selected = new Set(normalizedTopics.map(item => item.subject + "::" + item.topic));
-      const banks = (await listCollection(env, "questionBanks"))
+      const bankDocuments = await queryCollection(env, {
+        from: [{ collectionId: "questionBanks" }],
+        where: {
+          compositeFilter: {
+            op: "AND",
+            filters: [
+              { fieldFilter: { field: { fieldPath: "published" }, op: "EQUAL", value: { booleanValue: true } } },
+              { fieldFilter: { field: { fieldPath: "program" }, op: "EQUAL", value: { stringValue: program } } },
+              { fieldFilter: { field: { fieldPath: "year" }, op: "EQUAL", value: { integerValue: String(year) } } }
+            ]
+          }
+        }
+      });
+      const banks = bankDocuments
         .map(decodeDocument)
         .filter(bank => bank.published === true && String(bank.program) === program &&
           Number(bank.year) === year && selected.has(String(bank.subject) + "::" + String(bank.topic)));
@@ -399,7 +422,18 @@ async function handleGet(request, env, user) {
       const denied = await requireAdmin(env, user.uid, user.email, user.emailVerified);
       if (denied) return denied;
     }
-    const docs = await listCollection(env, "questionBanks");
+    const docs = action === "admin-list"
+      ? await listCollection(env, "questionBanks")
+      : await queryCollection(env, {
+        from: [{ collectionId: "questionBanks" }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: "published" },
+            op: "EQUAL",
+            value: { booleanValue: true }
+          }
+        }
+      });
     const banks = docs.map(decodeDocument).filter(bank => action === "admin-list" || bank.published === true);
     if (action === "admin-list") return json({ banks });
     const settingsRequired = await premiumAccessRequired(env);
