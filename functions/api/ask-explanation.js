@@ -416,6 +416,14 @@ export async function onRequestPost({ request, env }) {
   }
   const appCheck = await verifyAppCheckToken(env, request.headers.get("X-Firebase-AppCheck") || "");
   if (!appCheck.ok) return json({ error: appCheck.error || "APP_CHECK_REQUIRED" }, appCheck.error === "APP_CHECK_VERIFICATION_UNAVAILABLE" ? 503 : 401);
+  const clientIp = String(request.headers.get("CF-Connecting-IP") || "").trim();
+  if (clientIp) {
+    const ipRate = await enforceUserRateLimit(env, "ai-generation-ip:" + clientIp, 30, 60);
+    if (!ipRate.allowed) {
+      const status = ipRate.status === 503 ? 503 : 429;
+      return json({ error: ipRate.error || "RATE_LIMITED", message: "Too many AI requests from this network. Wait briefly and try again." }, status);
+    }
+  }
   if (!env.DB || typeof env.DB.prepare !== "function") {
     return json({ error: "The shared AI explanation database is not connected to this Preview environment." }, 503);
   }
