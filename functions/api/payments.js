@@ -308,11 +308,21 @@ async function handleGet(request, env, user) {
   if (action === "config") {
     const settings = await getPaymentSettings(env);
     const paymentMethods = getPaymentMethods(env);
+    let paymentQrConfigured = false;
+    if (env.DRMCQ_PAYMENT_QR && typeof env.DRMCQ_PAYMENT_QR.head === "function") {
+      try {
+        const [esewaQr, khaltiQr] = await Promise.all([
+          env.DRMCQ_PAYMENT_QR.head("esewa.png"),
+          env.DRMCQ_PAYMENT_QR.head("khalti.png")
+        ]);
+        paymentQrConfigured = Boolean(esewaQr && khaltiQr);
+      } catch {}
+    }
     return json({
       ...settings,
       paymentMethods,
       paymentMethodsConfigured: Object.values(paymentMethods).every(method => method.configured),
-      paymentQrConfigured: Boolean(env.DRMCQ_PAYMENT_QR),
+      paymentQrConfigured,
       adminContactConfigured: Boolean(env.DRMCQ_ADMIN_EMAILS)
     });
   }
