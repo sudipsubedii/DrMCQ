@@ -11,5 +11,9 @@ export async function onRequest(context) {
   const response = await context.next();
   const headers = new Headers(response.headers);
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
+  // Search engines should not index branch-specific Preview deployments.
+  if (String(context.env?.CF_PAGES_BRANCH || "") !== "main") {
+    headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  }
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
