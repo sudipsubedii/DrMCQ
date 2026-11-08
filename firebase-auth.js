@@ -1,7 +1,7 @@
 import { fetchWithRetry } from "./runtime.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
-  initializeAppCheck, ReCaptchaV3Provider, getToken as getFirebaseAppCheckToken
+  initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getFirebaseAppCheckToken
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
 import {
   getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
@@ -849,7 +849,7 @@ async function initializeDrMCQAuth() {
     const app = initializeApp(firebaseConfig);
     if (firebaseConfig.appCheckSiteKey) {
       appCheck = initializeAppCheck(app, {
-        provider: new ReCaptchaV3Provider(firebaseConfig.appCheckSiteKey),
+        provider: new ReCaptchaEnterpriseProvider(firebaseConfig.appCheckSiteKey),
         isTokenAutoRefreshEnabled: true
       });
     } else if (firebaseConfig.appCheckRequired === true) {
