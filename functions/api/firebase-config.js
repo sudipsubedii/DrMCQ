@@ -1,3 +1,5 @@
+import { requireFirebaseProjectId } from "../_shared/security.js";
+
 const PUBLIC_FIELDS = [
   "apiKey", "authDomain", "projectId", "storageBucket",
   "messagingSenderId", "appId", "measurementId"
@@ -44,9 +46,11 @@ export async function onRequestGet({ request, env }) {
   if (env.FIREBASE_API_KEY && config.apiKey !== env.FIREBASE_API_KEY) {
     return json({ error: "FIREBASE_CONFIG_MISMATCH", message: "The browser Firebase API key and server verification API key do not match." }, 503);
   }
-  const serverProjectId = String(env.FIREBASE_PROJECT_ID || "").trim();
-  if (!serverProjectId) {
-    return json({ error: "FIREBASE_PROJECT_ID_REQUIRED", message: "Set FIREBASE_PROJECT_ID to the Firebase project dedicated to this Pages environment." }, 503);
+  let serverProjectId;
+  try {
+    serverProjectId = requireFirebaseProjectId(env);
+  } catch {
+    return json({ error: "FIREBASE_PROJECT_ID_REQUIRED", message: "Set FIREBASE_PROJECT_ID to the isolated Firebase project dedicated to this Pages environment." }, 503);
   }
   if (config.projectId !== serverProjectId) {
     return json({ error: "FIREBASE_CONFIG_MISMATCH", message: "The browser Firebase project ID and server-side Firestore project ID do not match." }, 503);
