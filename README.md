@@ -27,8 +27,7 @@ For Preview, register the DrMCQ web app in Firebase Console → App Check and co
 - Variable `FIREBASE_APPCHECK_REQUIRED=true`: enable only after valid Preview tokens are observed and tested on every protected route.
 
 Also configure:
-- `DRMCQ_RATE_LIMITS_REQUIRED=true`: require the D1 rate-limit store instead of silently skipping it.
-- `DRMCQ_AUDIT_REQUIRED=true`: require the D1 administrator audit store before changing payments, coupons, settings, question banks or AI-library review status.
+D1 is mandatory for API rate limits and administrator audit. Protected API requests return 503 if D1 rate limiting cannot be applied; privileged payment, question-bank and AI-library changes return 503 if the audit write fails. These controls fail closed by default.
 - `DRMCQ_REQUIRE_VERIFIED_EMAIL=true`: require verified email for the shared protected APIs after sign-up, verification and Google sign-in have been tested.
 
 Payment quote, submission and administrator mutation endpoints have account-based request throttles. Add Cloudflare WAF/rate-limit rules as an IP-based second layer, especially for sign-in, device registration and other high-volume endpoints. Client-side throttling is not a security control.
@@ -75,7 +74,7 @@ These cannot be configured by GitHub commits:
 1. **Firebase Authentication:** enable email-enumeration protection; set and enforce the password policy in Firebase Console/Identity Platform; add all Preview hostnames to Authorized domains.
 2. **Admin identity:** enable Google 2-Step Verification on every Google account in `DRMCQ_ADMIN_EMAILS`. Native Firebase TOTP/SMS MFA enforcement is not enabled by this branch; it requires Identity Platform and a second-factor sign-in/enrollment flow, which is not implemented yet.
 3. **Firebase App Check:** register the Preview web app, add reCAPTCHA v3, and set the four Preview values above. Start in monitoring mode; only enable `FIREBASE_APPCHECK_REQUIRED=true` after checking valid token traffic and the complete protected endpoint list.
-4. **Cloudflare bindings:** bind the Preview D1 database as `DB`, Workers AI as `AI`, the Preview device Durable Object as `DRMCQ_DEVICE_REGISTRY`, and the private Preview R2 bucket as `DRMCQ_PAYMENT_QR`. Set `DRMCQ_RATE_LIMITS_REQUIRED=true` and `DRMCQ_AUDIT_REQUIRED=true` only after those bindings are live and verified.
+4. **Cloudflare bindings:** bind the Preview D1 database as `DB`, Workers AI as `AI`, the Preview device Durable Object as `DRMCQ_DEVICE_REGISTRY`, and the private Preview R2 bucket as `DRMCQ_PAYMENT_QR`. Verify the D1 binding and schema before enabling Preview traffic; rate limiting and audit writes fail closed if D1 is absent or unavailable.
 5. **Private payments:** set `DRMCQ_PAYMENT_METHODS_JSON` as a Cloudflare Secret; upload only to the private R2 bucket. Confirm the bucket has no public development URL or custom public domain.
 6. **WAF and budgets:** add Cloudflare IP-based rate limits for device registration, authentication helper routes, AI generation and payment submission. Configure Workers AI usage/budget alerts; the app's daily neuron ceiling is not a Cloudflare account billing cap.
 7. **Firestore backup and restore:** schedule regular Firestore exports to a separately secured Google Cloud Storage bucket, define retention/lifecycle rules, and periodically test a restore. Keep production and Preview backups separated.
