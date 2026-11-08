@@ -92,6 +92,9 @@ assert.ok(payments.indexOf("await appendAdminAuditEvent") < payments.indexOf('if
 assert.match(questionApi, /appendQuestionBankAuditEvent/);
 assert.match(aiLibrary, /appendAiReviewAuditEvent/);
 assert.match(auth, /sendEmailVerification/);
+assert.match(shared, /\(!user\.email \|\| user\.emailVerified !== true\)/, "Protected APIs must reject accounts without a verified email address.");
+assert.match(devicesApi, /\(!user\.email \|\| user\.emailVerified !== true\)/);
+assert.match(aiApi, /\(!user\.email \|\| user\.emailVerified !== true\)/);
 assert.match(auth, /resendVerificationBtn/);
 assert.match(payments, /DRMCQ_PAYMENT_QR/);
 assert.match(paymentQrApi, /authorizeRegisteredRequest/);
