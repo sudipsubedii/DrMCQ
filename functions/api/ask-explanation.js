@@ -440,6 +440,8 @@ export async function onRequestPost({ request, env }) {
   }
   const deviceCheck = await verifyRegisteredDevice(env, user.uid, deviceCredential);
   if (!deviceCheck.ok) return json({ error: deviceCheck.error }, deviceCheck.status);
+  const requestRate = await enforceUserRateLimit(env, "ai-request:" + user.uid, 120, 60);
+  if (!requestRate.allowed) return json({ error: requestRate.error || "RATE_LIMITED", message: "Too many AI requests. Wait briefly and try again." }, requestRate.status || 429);
 
   const contentType = request.headers.get("Content-Type") || "";
   if (!contentType.toLowerCase().includes("application/json")) return json({ error: "Send the question as JSON." }, 415);
