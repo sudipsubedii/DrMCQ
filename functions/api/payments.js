@@ -1,4 +1,4 @@
-import { authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit } from "../_shared/security.js";
+import { authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit, requireFirebaseProjectId } from "../_shared/security.js";
 
 const MAX_BODY_CHARS = 16000;
 const MAX_REFERENCE_LENGTH = 120;
@@ -40,7 +40,7 @@ function encodeFields(fields) {
   ]));
 }
 function documentName(env, path) {
-  const projectId = env.FIREBASE_PROJECT_ID || "drmcq-fe509";
+  const projectId = requireFirebaseProjectId(env);
   return "projects/" + projectId + "/databases/(default)/documents/" + path;
 }
 function safeError() {
