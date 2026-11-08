@@ -90,7 +90,7 @@ async function getAppCheckKeys() {
       if (!Array.isArray(data.keys) || data.keys.length === 0) throw new Error("App Check signing keys are unavailable.");
       appCheckKeys = data.keys;
       const cacheControl = response.headers.get("Cache-Control") || "";
-      const maxAge = Number(cacheControl.match(/max-age=(\\d+)/i)?.[1]) || 21600;
+      const maxAge = Number(cacheControl.match(/max-age=(\d+)/i)?.[1]) || 21600;
       appCheckKeysExpiresAt = Date.now() + Math.max(300, Math.min(maxAge, 21600)) * 1000;
       return appCheckKeys;
     })().finally(() => { appCheckKeysPromise = null; });
@@ -102,7 +102,7 @@ export async function verifyAppCheckToken(env, token) {
   if (String(env.FIREBASE_APPCHECK_REQUIRED || "").toLowerCase() !== "true") return { ok: true, required: false };
   if (typeof token !== "string" || token.length < 100 || token.length > 8192) return { ok: false, error: "APP_CHECK_REQUIRED" };
   const projectNumber = String(env.FIREBASE_PROJECT_NUMBER || "").trim();
-  if (!/^\\d{6,20}$/.test(projectNumber)) return { ok: false, error: "APP_CHECK_NOT_CONFIGURED" };
+  if (!/^\d{6,20}$/.test(projectNumber)) return { ok: false, error: "APP_CHECK_NOT_CONFIGURED" };
   let header, claims, signingInput, signature;
   try {
     const parts = token.split(".");
