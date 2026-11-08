@@ -653,6 +653,8 @@ export async function onRequestGet({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
   if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
+  const rate = await enforceUserRateLimit(env, "question-read:" + auth.user.uid, 180, 60);
+  if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED", message: "Too many question-bank requests. Wait briefly and try again." }, rate.status || 429);
   try { return await handleGet(request, env, auth.user); }
   catch (error) {
     return json({ error: "QUESTION_SERVICE_UNAVAILABLE", message: safeError(error) }, error.status === 400 ? 400 : 502);
