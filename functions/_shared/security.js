@@ -144,6 +144,48 @@ export async function verifyAppCheckToken(env, token) {
   }
 }
 
+let lastRateLimitPruneAt = 0;
+export async function enforceUserRateLimit(env, key, limit, windowSeconds) {
+  if (!env.DB || typeof env.DB.prepare !== "function") {
+    return String(env.DRMCQ_RATE_LIMITS_REQUIRED || "").toLowerCase() === "true"
+      ? { allowed: false, status: 503, error: "RATE_LIMIT_DATABASE_UNAVAILABLE" }
+      : { allowed: true, skipped: true };
+  }
+  try {
+    await env.DB.prepare(`
+      CREATE TABLE IF NOT EXISTS api_rate_limits (
+        bucket_key TEXT NOT NULL,
+        window_start INTEGER NOT NULL,
+        request_count INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (bucket_key, window_start)
+      )
+    `).run();
+    const seconds = Math.max(1, Math.floor(Number(windowSeconds) || 60));
+    const now = Math.floor(Date.now() / 1000);
+    const windowStart = Math.floor(now / seconds) * seconds;
+    const row = await env.DB.prepare(`
+      INSERT INTO api_rate_limits (bucket_key, window_start, request_count)
+      VALUES (?, ?, 1)
+      ON CONFLICT (bucket_key, window_start) DO UPDATE SET
+        request_count = api_rate_limits.request_count + 1
+      WHERE api_rate_limits.request_count < ?
+      RETURNING request_count
+    `).bind(String(key).slice(0, 180), windowStart, Math.max(1, Math.floor(Number(limit) || 1))).first();
+    if (now - lastRateLimitPruneAt > 3600) {
+      lastRateLimitPruneAt = now;
+      await env.DB.prepare("DELETE FROM api_rate_limits WHERE window_start < ?").bind(now - 86400).run();
+    }
+    return row
+      ? { allowed: true, remaining: Math.max(0, Number(limit) - Number(row.request_count)) }
+      : { allowed: false, status: 429, error: "RATE_LIMITED", retryAfter: Math.max(1, seconds - (now - windowStart)) };
+  } catch (error) {
+    console.error("DrMCQ rate-limit service failed:", error);
+    return String(env.DRMCQ_RATE_LIMITS_REQUIRED || "").toLowerCase() === "true"
+      ? { allowed: false, status: 503, error: "RATE_LIMIT_SERVICE_UNAVAILABLE" }
+      : { allowed: true, skipped: true };
+  }
+}
+
 export async function authorizeRegisteredRequest(request, env) {
   const url = new URL(request.url);
   const origin = request.headers.get("Origin");
