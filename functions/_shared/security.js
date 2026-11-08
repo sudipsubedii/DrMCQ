@@ -98,10 +98,22 @@ async function getAppCheckKeys() {
   return appCheckKeysPromise;
 }
 
+export function isAppCheckRequired(env) {
+  const mode = String(env?.FIREBASE_APPCHECK_REQUIRED || "").trim().toLowerCase();
+  const siteKeyConfigured = Boolean(String(env?.FIREBASE_APPCHECK_SITE_KEY || "").trim());
+  const deployed = Boolean(String(env?.CF_PAGES_BRANCH || "").trim());
+  return mode === "true" || (siteKeyConfigured && (mode !== "false" || deployed));
+}
+
+export function isEmailVerificationRequired(env) {
+  const deployed = Boolean(String(env?.CF_PAGES_BRANCH || "").trim());
+  const allowUnverifiedLocal = !deployed &&
+    String(env?.DRMCQ_REQUIRE_VERIFIED_EMAIL || "").trim().toLowerCase() === "false";
+  return !allowUnverifiedLocal;
+}
+
 export async function verifyAppCheckToken(env, token) {
-  const appCheckMode = String(env.FIREBASE_APPCHECK_REQUIRED || "").trim().toLowerCase();
-  const appCheckSiteKeyConfigured = Boolean(String(env.FIREBASE_APPCHECK_SITE_KEY || "").trim());
-  const required = appCheckMode === "true" || (appCheckMode !== "false" && appCheckSiteKeyConfigured);
+  const required = isAppCheckRequired(env);
   if (!required) return { ok: true, required: false };
   if (typeof token !== "string" || token.length < 100 || token.length > 8192) return { ok: false, error: "APP_CHECK_REQUIRED" };
   const projectNumber = String(env.FIREBASE_PROJECT_NUMBER || "").trim();
@@ -229,8 +241,7 @@ export async function authorizeRegisteredRequest(request, env) {
     return { response: json({ error: "AUTH_VERIFICATION_UNAVAILABLE", message: "Could not verify your sign-in. Please retry." }, 503) };
   }
   if (!user) return { response: json({ error: "INVALID_AUTH_TOKEN", message: "Your sign-in has expired. Sign in again." }, 401) };
-  if (String(env.DRMCQ_REQUIRE_VERIFIED_EMAIL || "").toLowerCase() !== "false" &&
-      (!user.email || user.emailVerified !== true)) {
+  if (isEmailVerificationRequired(env) && (!user.email || user.emailVerified !== true)) {
     return { response: json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before using protected DrMCQ features." }, 403) };
   }
 
