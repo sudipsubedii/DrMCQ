@@ -54,5 +54,8 @@ export async function onRequestGet({ request, env }) {
   if (host === "drmcq.pages.dev" || host.endsWith(".drmcq.pages.dev")) {
     config.authDomain = host;
   }
+  const appCheckSiteKey = String(env.FIREBASE_APPCHECK_SITE_KEY || "").trim();
+  if (appCheckSiteKey) config.appCheckSiteKey = appCheckSiteKey;
+  config.appCheckRequired = String(env.FIREBASE_APPCHECK_REQUIRED || "").toLowerCase() === "true";
   return json(config);
 }
