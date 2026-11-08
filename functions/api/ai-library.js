@@ -227,6 +227,35 @@ export async function onRequestGet({ request, env }) {
   }
 }
 
+async function appendAiReviewAuditEvent(env, user, explanationId, status) {
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_audit_events (
+      event_id TEXT PRIMARY KEY,
+      actor_uid TEXT NOT NULL,
+      actor_email TEXT,
+      action TEXT NOT NULL,
+      resource_type TEXT,
+      resource_id TEXT,
+      details_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `).run();
+  await env.DB.prepare(`
+    INSERT INTO admin_audit_events
+      (event_id, actor_uid, actor_email, action, resource_type, resource_id, details_json, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    user.uid,
+    String(user.email || "").slice(0, 254),
+    "ai-explanation.review",
+    "ai-explanation",
+    explanationId,
+    JSON.stringify({ status }).slice(0, 500),
+    new Date().toISOString()
+  ).run();
+}
+
 export async function onRequestPost({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
@@ -249,6 +278,14 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "INVALID_REVIEW", message: "Choose an explanation and approve or reject it." }, 400);
   }
   const reviewedAt = new Date().toISOString();
+  try {
+    await appendAiReviewAuditEvent(env, auth.user, explanationId, status);
+  } catch (error) {
+    console.error("DrMCQ AI library audit log unavailable:", error);
+    if (String(env.DRMCQ_AUDIT_REQUIRED || "").toLowerCase() === "true") {
+      return json({ error: "ADMIN_AUDIT_UNAVAILABLE", message: "The audit log is unavailable. No review change was made." }, 503);
+    }
+  }
   try {
     const result = await env.DB.prepare(`
       UPDATE ai_explanations
