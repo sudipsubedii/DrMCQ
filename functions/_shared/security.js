@@ -217,7 +217,7 @@ export async function authorizeRegisteredRequest(request, env) {
     return { response: json({ error: "AUTH_VERIFICATION_UNAVAILABLE", message: "Could not verify your sign-in. Please retry." }, 503) };
   }
   if (!user) return { response: json({ error: "INVALID_AUTH_TOKEN", message: "Your sign-in has expired. Sign in again." }, 401) };
-  if (String(env.DRMCQ_REQUIRE_VERIFIED_EMAIL || "").toLowerCase() === "true" &&
+  if (String(env.DRMCQ_REQUIRE_VERIFIED_EMAIL || "").toLowerCase() !== "false" &&
       user.email && user.emailVerified !== true) {
     return { response: json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before using protected DrMCQ features." }, 403) };
   }
