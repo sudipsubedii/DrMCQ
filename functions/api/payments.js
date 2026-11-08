@@ -46,6 +46,23 @@ function documentName(env, path) {
 function safeError() {
   return "The DrMCQ payment service could not complete this request. Please retry.";
 }
+function getPaymentMethods(env) {
+  let source = {};
+  try { source = JSON.parse(String(env.DRMCQ_PAYMENT_METHODS_JSON || "{}")); } catch {}
+  const methods = {};
+  for (const [key, label] of [["esewa", "eSewa"], ["khalti", "Khalti"]]) {
+    const record = source?.[key] || {};
+    const walletId = String(record.walletId || "").trim().slice(0, 40);
+    const holder = String(record.holder || "").trim().slice(0, 100);
+    methods[key] = {
+      label,
+      walletId,
+      holder,
+      configured: Boolean(walletId && holder && env.DRMCQ_PAYMENT_QR)
+    };
+  }
+  return methods;
+}
 async function getDocument(env, path) {
   try { return await firestoreFetch(env, path); }
   catch (error) { if (error?.status === 404) return null; throw error; }
@@ -244,7 +261,14 @@ async function handleGet(request, env, user) {
   const action = url.searchParams.get("action") || "";
   if (action === "config") {
     const settings = await getPaymentSettings(env);
-    return json({ ...settings, adminContactConfigured: Boolean(env.DRMCQ_ADMIN_EMAILS) });
+    const paymentMethods = getPaymentMethods(env);
+    return json({
+      ...settings,
+      paymentMethods,
+      paymentMethodsConfigured: Object.values(paymentMethods).every(method => method.configured),
+      paymentQrConfigured: Boolean(env.DRMCQ_PAYMENT_QR),
+      adminContactConfigured: Boolean(env.DRMCQ_ADMIN_EMAILS)
+    });
   }
   if (action === "admin-status") return json({ isAdmin: await isAdmin(env, user) });
   if (action === "mine") {
@@ -322,6 +346,14 @@ async function createPaymentRequest(env, user, body) {
   const reference = String(body.transactionReference || "").trim().slice(0, MAX_REFERENCE_LENGTH);
   if (payerName.length < 2 || (!isCouponOnly && !["esewa", "khalti"].includes(method)) || (!isCouponOnly && (reference.length < 4 || reference.length > MAX_REFERENCE_LENGTH))) {
     return json({ error: "INVALID_PAYMENT_DETAILS", message: isCouponOnly ? "Enter your name before redeeming this coupon." : "Choose a wallet, enter your payer name, and provide the transaction reference." }, 400);
+  }
+  if (!isCouponOnly) {
+    const paymentMethod = getPaymentMethods(env)[method];
+    if (!paymentMethod?.configured || !env.DRMCQ_PAYMENT_QR) {
+      return json({ error: "PAYMENT_METHOD_NOT_CONFIGURED", message: "This payment method is not configured. Contact the administrator." }, 503);
+    }
+    const qrObject = await env.DRMCQ_PAYMENT_QR.head(method + ".png");
+    if (!qrObject) return json({ error: "PAYMENT_QR_NOT_CONFIGURED", message: "The payment QR image is not configured for this wallet." }, 503);
   }
   let referenceLockId = "";
   if (!isCouponOnly) {
