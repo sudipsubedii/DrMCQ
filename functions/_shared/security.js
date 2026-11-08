@@ -99,7 +99,10 @@ async function getAppCheckKeys() {
 }
 
 export async function verifyAppCheckToken(env, token) {
-  if (String(env.FIREBASE_APPCHECK_REQUIRED || "").toLowerCase() !== "true") return { ok: true, required: false };
+  const appCheckMode = String(env.FIREBASE_APPCHECK_REQUIRED || "").trim().toLowerCase();
+  const appCheckSiteKeyConfigured = Boolean(String(env.FIREBASE_APPCHECK_SITE_KEY || "").trim());
+  const required = appCheckMode === "true" || (appCheckMode !== "false" && appCheckSiteKeyConfigured);
+  if (!required) return { ok: true, required: false };
   if (typeof token !== "string" || token.length < 100 || token.length > 8192) return { ok: false, error: "APP_CHECK_REQUIRED" };
   const projectNumber = String(env.FIREBASE_PROJECT_NUMBER || "").trim();
   if (!/^\d{6,20}$/.test(projectNumber)) return { ok: false, error: "APP_CHECK_NOT_CONFIGURED" };
@@ -126,7 +129,8 @@ export async function verifyAppCheckToken(env, token) {
   if (!expectedAppId && env.FIREBASE_WEB_CONFIG_JSON) {
     try { expectedAppId = String(JSON.parse(env.FIREBASE_WEB_CONFIG_JSON)?.appId || "").trim(); } catch {}
   }
-  if (expectedAppId && claims.sub !== expectedAppId) return { ok: false, error: "APP_CHECK_APP_MISMATCH" };
+  if (!expectedAppId) return { ok: false, error: "APP_CHECK_NOT_CONFIGURED" };
+  if (claims.sub !== expectedAppId) return { ok: false, error: "APP_CHECK_APP_MISMATCH" };
   try {
     let jwk = (await getAppCheckKeys()).find(key => key?.kid === header.kid && key?.kty === "RSA");
     if (!jwk) {
@@ -235,8 +239,16 @@ function firestoreBase64(value) {
   return btoa(value).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
+export function requireFirebaseProjectId(env) {
+  const projectId = String(env?.FIREBASE_PROJECT_ID || "").trim();
+  if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)) {
+    throw new Error("FIREBASE_PROJECT_ID must identify the Firebase project configured for this environment.");
+  }
+  return projectId;
+}
+
 export function firestoreDocumentsUrl(env, path = "") {
-  const projectId = env.FIREBASE_PROJECT_ID || "drmcq-fe509";
+  const projectId = requireFirebaseProjectId(env);
   const suffix = path ? (path.startsWith(":") ? path : "/" + path.replace(/^\//, "")) : "";
   return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents${suffix}`;
 }
@@ -251,8 +263,12 @@ async function createServiceToken(env) {
   } catch {
     throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON must contain valid service-account JSON.");
   }
-  if (!serviceAccount.client_email || !serviceAccount.private_key) {
-    throw new Error("The Firestore service-account JSON is missing client_email or private_key.");
+  if (!serviceAccount.client_email || !serviceAccount.private_key || !serviceAccount.project_id) {
+    throw new Error("The Firestore service-account JSON must include project_id, client_email and private_key.");
+  }
+  const configuredProjectId = requireFirebaseProjectId(env);
+  if (serviceAccount.project_id !== configuredProjectId) {
+    throw new Error("The Firestore service account must belong to the Firebase project configured for this environment.");
   }
 
   const now = Math.floor(Date.now() / 1000);
