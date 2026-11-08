@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime, devicesApi, paymentQrApi, paymentClient, html, middleware, aiLibrary] = await Promise.all([
+const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime, devicesApi, paymentQrApi, paymentClient, html, middleware, aiLibrary, app] = await Promise.all([
   read("../firestore.rules"),
   read("../firebase-auth.js"),
   read("../functions/api/question-banks.js"),
@@ -17,7 +17,8 @@ const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, 
   read("../payments.js"),
   read("../index.html"),
   read("../functions/_middleware.js"),
-  read("../functions/api/ai-library.js")
+  read("../functions/api/ai-library.js"),
+  read("../app.js")
 ]);
 
 assert.match(rules, /match \/admins\/{adminUid}\s*\{\s*allow read, write: if false;/);
@@ -60,6 +61,9 @@ assert.match(shared, /FIREBASE_APPCHECK_REQUIRED/);
 assert.match(shared, /global-api:/, "Protected APIs need an account-scoped rate limit.");
 assert.match(auth, /initializeAppCheck/);
 assert.match(auth, /X-Firebase-AppCheck/);
+assert.match(app, /getAppCheckToken/);
+assert.match(app, /X-Firebase-AppCheck/, "Direct AI requests must carry App Check tokens.");
+assert.match(auth, /minimumPasswordLength = authMode === "signup" \? 12 : 8/);
 assert.match(devicesApi, /enforceUserRateLimit/);
 assert.match(aiApi, /enforceUserRateLimit/);
 assert.ok(aiApi.indexOf("verifyRegisteredDevice(env, user.uid") < aiApi.indexOf('enforceUserRateLimit(env, "ai-request:"'), "AI quota throttle must only be consumed after registered-device verification.");
