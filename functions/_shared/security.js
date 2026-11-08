@@ -247,10 +247,16 @@ function firestoreBase64(value) {
   return btoa(value).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 
+const PRODUCTION_FIREBASE_PROJECT_ID = "drmcq-fe509";
+
 export function requireFirebaseProjectId(env) {
   const projectId = String(env?.FIREBASE_PROJECT_ID || "").trim();
   if (!/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(projectId)) {
     throw new Error("FIREBASE_PROJECT_ID must identify the Firebase project configured for this environment.");
+  }
+  const branch = String(env?.CF_PAGES_BRANCH || "").trim();
+  if (branch && branch !== "main" && projectId === PRODUCTION_FIREBASE_PROJECT_ID) {
+    throw new Error("Preview deployments must use an isolated Firebase project, not the production project.");
   }
   return projectId;
 }
