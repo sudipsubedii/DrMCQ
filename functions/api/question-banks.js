@@ -575,7 +575,7 @@ async function handlePost(request, env, user) {
       if (typeof question.question !== "string" || !question.question.trim() || question.question.length > 12000) throw new Error("INVALID_QUESTION");
       if (!Array.isArray(question.options) || question.options.length < 2 || question.options.length > 10 ||
           !question.options.every(value => typeof value === "string" && value.trim().length > 0 && value.length <= 3000)) throw new Error("INVALID_QUESTION");
-      const normalizedOptions = question.options.map(value => value.trim().replace(/\\s+/g, " ").toLocaleLowerCase("en"));
+      const normalizedOptions = question.options.map(value => value.trim().replace(/\s+/g, " ").toLocaleLowerCase("en"));
       if (new Set(normalizedOptions).size !== normalizedOptions.length) throw new Error("INVALID_QUESTION");
       if (!Number.isInteger(question.correct_option) || question.correct_option < 0 || question.correct_option >= question.options.length) throw new Error("INVALID_QUESTION");
       if (question.topic !== undefined && (typeof question.topic !== "string" || question.topic.length > 160 || (question.topic.trim() && question.topic.trim() !== bankTopic))) throw new Error("INVALID_QUESTION");
