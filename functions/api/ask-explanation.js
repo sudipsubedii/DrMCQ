@@ -422,7 +422,8 @@ export async function onRequestPost({ request, env }) {
   if (!env.AI || typeof env.AI.run !== "function") {
     return json({ error: "DrMCQ AI is not connected yet. Check the Preview Workers AI binding named AI." }, 503);
   }
-  if (!env.FIREBASE_API_KEY) return json({ error: "Authentication verification is not configured." }, 503);
+  const firebaseServerApiKey = env.FIREBASE_SERVER_API_KEY || env.FIREBASE_API_KEY;
+  if (!firebaseServerApiKey) return json({ error: "Authentication verification is not configured." }, 503);
   if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "Protected question-bank verification is not configured." }, 503);
 
   const authHeader = request.headers.get("Authorization") || "";
@@ -430,7 +431,7 @@ export async function onRequestPost({ request, env }) {
   if (!match) return json({ error: "Sign in with Google or email to use AI explanations." }, 401);
 
   let user;
-  try { user = await getFirebaseUser(match[1], env.FIREBASE_API_KEY); }
+  try { user = await getFirebaseUser(match[1], firebaseServerApiKey); }
   catch { return json({ error: "Could not verify the signed-in account. Please try again." }, 502); }
   if (!user) return json({ error: "Your sign-in session is invalid or expired. Sign in again." }, 401);
   if (String(env.DRMCQ_REQUIRE_VERIFIED_EMAIL || "").toLowerCase() === "true" && user.email && user.emailVerified !== true) {
