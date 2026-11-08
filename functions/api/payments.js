@@ -153,9 +153,10 @@ async function getPaymentSettings(env) {
   const stored = decodeFields(doc?.fields || {});
   const legacyAmount = Number(stored.amountNPR ?? 0);
   const configuredMinimum = Number(env.DRMCQ_MIN_PRICE_NPR);
-  const minimumPrice = Number.isSafeInteger(configuredMinimum) && configuredMinimum >= 1
+  const branchMinimum = String(env.CF_PAGES_BRANCH || "") === "feature/personal-qr-payments" ? 1 : 100;
+  const minimumPrice = Number.isSafeInteger(configuredMinimum) && configuredMinimum >= branchMinimum
     ? configuredMinimum
-    : (String(env.CF_PAGES_BRANCH || "") === "main" ? 100 : 1);
+    : branchMinimum;
   const validPrice = value => Number.isSafeInteger(Number(value)) && Number(value) >= minimumPrice && Number(value) <= 1000000;
   const prices = {
     "1m": validPrice(stored.prices?.["1m"]) ? Number(stored.prices["1m"]) : (validPrice(stored.price1MonthNPR) ? Number(stored.price1MonthNPR) : legacyAmount),
@@ -599,9 +600,10 @@ async function saveSettings(env, user, body) {
   };
   const durationDays = 30;
   const configuredMinimum = Number(env.DRMCQ_MIN_PRICE_NPR);
-  const minimumPrice = Number.isSafeInteger(configuredMinimum) && configuredMinimum >= 1
+  const branchMinimum = String(env.CF_PAGES_BRANCH || "") === "feature/personal-qr-payments" ? 1 : 100;
+  const minimumPrice = Number.isSafeInteger(configuredMinimum) && configuredMinimum >= branchMinimum
     ? configuredMinimum
-    : (String(env.CF_PAGES_BRANCH || "") === "main" ? 100 : 1);
+    : branchMinimum;
   const planName = String(body.planName || "DrMCQ Premium").trim().slice(0, 80);
   if (!Object.values(prices).every(value => Number.isSafeInteger(value) && value >= minimumPrice && value <= 1000000) || !planName) {
     return json({ error: "INVALID_PAYMENT_SETTINGS", message: "All three prices must be at least NPR " + minimumPrice + " and no more than NPR 1,000,000." }, 400);
