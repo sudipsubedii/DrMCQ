@@ -15,6 +15,7 @@ on:
       - "functions/api/payment-qr.js"
       - "functions/api/ai-library.js"
       - "functions/_middleware.js"
+      - "_headers"
       - "payments.js"
       - "payments.css"
       - "functions/_shared/**"
@@ -38,6 +39,7 @@ on:
       - "functions/api/payment-qr.js"
       - "functions/api/ai-library.js"
       - "functions/_middleware.js"
+      - "_headers"
       - "payments.js"
       - "payments.css"
       - "functions/_shared/**"
@@ -64,9 +66,19 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Worker dependencies
+      - name: Install root dependencies and audit
+        run: |
+          npm install --no-fund
+          npm audit --audit-level=high
+
+      - name: Build static assets
+        run: npm run build
+
+      - name: Install Worker dependencies and audit
         working-directory: device-registry-worker
-        run: npm install --no-audit --no-fund
+        run: |
+          npm install --no-fund
+          npm audit --audit-level=high
 
       - name: Check Worker JavaScript syntax
         working-directory: device-registry-worker
@@ -76,6 +88,10 @@ jobs:
         run: |
           node --check --input-type=module < functions/api/devices.js
           node --check --input-type=module < functions/api/firebase-config.js
+          node --check --input-type=module < functions/api/payment-qr.js
+          node --check --input-type=module < functions/api/ai-library.js
+          node --check --input-type=module < functions/api/bookmarks.js
+          node --check --input-type=module < functions/_middleware.js
           node --check --input-type=module < functions/api/ask-explanation.js
           node --check --input-type=module < functions/api/question-banks.js
           node --check --input-type=module < functions/api/progress.js
