@@ -433,6 +433,9 @@ export async function onRequestPost({ request, env }) {
   try { user = await getFirebaseUser(match[1], env.FIREBASE_API_KEY); }
   catch { return json({ error: "Could not verify the signed-in account. Please try again." }, 502); }
   if (!user) return json({ error: "Your sign-in session is invalid or expired. Sign in again." }, 401);
+  if (String(env.DRMCQ_REQUIRE_VERIFIED_EMAIL || "").toLowerCase() === "true" && user.email && user.emailVerified !== true) {
+    return json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before using AI explanations." }, 403);
+  }
 
   const deviceCredential = request.headers.get("X-DrMCQ-Device-Credential") || "";
   if (!DEVICE_CREDENTIAL_PATTERN.test(deviceCredential)) {
