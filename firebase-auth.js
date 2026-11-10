@@ -4,7 +4,8 @@ import {
   initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getFirebaseAppCheckToken
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
 import {
-  getAuth, GoogleAuthProvider, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
+  getAuth, GoogleAuthProvider, browserLocalPersistence, setPersistence,
+  signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
@@ -729,9 +730,21 @@ $("#googleSignInBtn").addEventListener("click", async event => {
     if (!auth) throw new Error("Firebase setup is incomplete. Check the Preview Firebase configuration.");
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
-    // Use a full-page redirect rather than a popup. This avoids popup window.closed
-    // polling that can conflict with Cross-Origin-Opener-Policy in some browsers.
-    await signInWithRedirect(auth, provider);
+    // Prefer a popup: it avoids redirect-state/sessionStorage failures in browsers
+    // that partition or clear storage during a full-page OAuth redirect.
+    try {
+      const credential = await signInWithPopup(auth, provider);
+      if (credential?.user) dialog.close();
+    } catch (popupError) {
+      // Use redirect only when the browser explicitly blocks popups. Do not hide
+      // cancellation, network, configuration, or storage errors behind a redirect.
+      if (popupError?.code === "auth/popup-blocked") {
+        msg("The sign-in popup was blocked. DrMCQ will continue with a secure redirect.");
+        await signInWithRedirect(auth, provider);
+        return;
+      }
+      throw popupError;
+    }
   } catch (error) {
     const code = error?.code ? " [" + error.code + "]" : "";
     msg(explain(error) + code, true);
@@ -856,13 +869,16 @@ async function initializeDrMCQAuth() {
       throw new Error("App Check is required, but FIREBASE_APPCHECK_SITE_KEY is missing from this Pages environment.");
     }
     auth = getAuth(app);
-    // Complete a redirect-based Google sign-in when the browser cannot use popups.
-    getRedirectResult(auth).then(result => {
+    // Persist the Firebase session across page loads before resolving any OAuth redirect.
+    await setPersistence(auth, browserLocalPersistence);
+    // Complete a redirect-based Google sign-in only for browsers that blocked popups.
+    try {
+      const result = await getRedirectResult(auth);
       if (result?.user) dialog.close();
-    }).catch(error => {
+    } catch (error) {
       const suffix = error?.code ? " [" + error.code + "]" : "";
       msg(explain(error) + suffix, true);
-    });
+    }
     window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, checkAiLibrary, listAiExplanations, reviewAiExplanation, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
     async function saveBookmark(bookmark) { return protectedApiRequest("/api/bookmarks", { method: "POST", body: { action: "save", bookmark } }); }
 async function listMyBookmarks() { const data = await protectedApiRequest("/api/bookmarks"); return Array.isArray(data.bookmarks) ? data.bookmarks : []; }
