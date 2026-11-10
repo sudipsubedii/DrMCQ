@@ -16,7 +16,22 @@ function getSecurityHeaders(env = {}) {
 export async function onRequest(context) {
   const response = await context.next();
   const headers = new Headers(response.headers);
-  for (const [name, value] of Object.entries(getSecurityHeaders(context.env))) headers.set(name, value);
+  const pathname = new URL(context.request.url).pathname;
+  const isFirebaseAuthHelper = pathname.startsWith("/__/auth/");
+  for (const [name, value] of Object.entries(getSecurityHeaders(context.env))) {
+    // Firebase Auth's same-origin helper iframe must be allowed to render.
+    // X-Frame-Options: DENY on the proxied helper blocks Firebase popup/redirect
+    // state management even though the main DrMCQ site should remain unframeable.
+    if (isFirebaseAuthHelper && name === "X-Frame-Options") continue;
+    if (isFirebaseAuthHelper && name === "Content-Security-Policy-Report-Only") {
+      headers.set(name, value.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+      continue;
+    }
+    headers.set(name, value);
+  }
+  if (isFirebaseAuthHelper) {
+    headers.delete("X-Frame-Options");
+  }
   // Search engines should not index branch-specific Preview deployments.
   if (String(context.env?.CF_PAGES_BRANCH || "") !== "main") {
     headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
