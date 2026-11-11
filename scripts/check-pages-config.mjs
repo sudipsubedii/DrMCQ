@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { readFile, access } from "node:fs/promises";
 
 const root = new URL("../", import.meta.url);
-const config = JSON.parse(await readFile(new URL("wrangler.jsonc", root), "utf8"));
+const config = JSON.parse(await readFile(new URL("wrangler.preview.jsonc", root), "utf8"));
 const preview = config.env?.preview;
 
 assert.equal(config.name, "drmcq", "Wrangler config must target the DrMCQ Pages project.");
-assert.equal(config.pages_build_output_dir, "./dist", "Pages output must match scripts/build.mjs.");
+assert.equal(config.pages_build_output_dir, undefined, "This reference config must not opt Pages Git deployments into Wrangler source-of-truth mode.");
 assert.equal(config.compatibility_date, "2026-10-14", "Keep the current Preview compatibility date.");
 
 assert.ok(preview, "Preview-only bindings must be explicitly declared.");
@@ -33,4 +33,4 @@ await Promise.all([
   access(new URL("payment-qr/khalti.png", root))
 ]);
 
-console.log("DrMCQ Pages Preview Wrangler bindings and QR assets verified.");
+console.log("DrMCQ Preview binding reference and QR assets verified; Cloudflare Pages dashboard remains deployment source of truth.");
