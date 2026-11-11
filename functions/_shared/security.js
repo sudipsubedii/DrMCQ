@@ -53,13 +53,13 @@ export async function verifyRegisteredDevice(env, uid, credential) {
     const response = await stub.fetch("https://device-registry.internal/operate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid, action: "list", credential })
+      body: JSON.stringify({ uid, action: "check-session", credential })
     });
     if (response.ok) return { ok: true };
     const result = await response.json().catch(() => ({}));
     return {
       ok: false,
-      status: response.status === 403 ? 403 : 503,
+      status: response.status === 403 || response.status === 409 ? response.status : 503,
       error: result.message || "This browser is not a registered device."
     };
   } catch {
