@@ -718,6 +718,13 @@ async function deleteMyExamResult(resultId) {
 async function publishQuestionBank({ program, year, subject, topic, filename, questions }) {
   await verifyAdminForWrite();
   if (!Array.isArray(questions) || questions.length < 1) throw new Error("The JSON file contains no questions to publish.");
+  // Plan and validate payloads before creating a draft, so a single oversized
+  // question cannot leave an empty unpublished bank behind.
+  const plannedBatches = buildQuestionUploadBatches({
+    bankId: "pending-bank-id",
+    questions,
+    topic
+  });
   const created = await protectedApiRequest("/api/question-banks", {
     method: "POST",
     body: {
@@ -727,11 +734,7 @@ async function publishQuestionBank({ program, year, subject, topic, filename, qu
     }
   });
   try {
-    const batches = buildQuestionUploadBatches({
-      bankId: created.id,
-      questions,
-      topic
-    });
+    const batches = plannedBatches.map(batch => ({ ...batch, bankId: created.id }));
     for (const batch of batches) {
       await protectedApiRequest("/api/question-banks", {
         method: "POST",
