@@ -85,11 +85,9 @@ const indexSource = fs.readFileSync("index.html", "utf8");
 const curriculumSource = fs.readFileSync("curriculum.json", "utf8");
 const curriculumData = JSON.parse(curriculumSource);
 const appCssSource = fs.readFileSync("app.css", "utf8");
-if (!appSource.includes("activeQuestions=randomSample(pool,pool.length)")) {
-  throw new Error("Premium topic practice must load the complete question pool.");
-}
-if (/activeQuestions\s*=\s*randomSample\(pool,\s*10\)/.test(appSource)) {
-  throw new Error("The demo question cap must not be applied to premium topic practice.");
+if (!appSource.includes("const hasFullAccess=window.drmcqPayments?.hasAccess?.(program,String(year))===true") ||
+    !appSource.includes("activeQuestions=hasFullAccess?[...pool]:randomSample(pool,10)")) {
+  throw new Error("Topic practice must load the full bank only for the matching Premium entitlement/admin bypass and limit other users to ten.");
 }
 if (!appSource.includes("async function startDemoPreview") ||
     !appSource.includes("window.drmcqFirestore.previewYearQuestions(program,year,topics)")) {
