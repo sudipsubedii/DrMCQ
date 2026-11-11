@@ -105,12 +105,12 @@ The feature branch `feature/personal-qr-payments` adds subscription checkout, pa
 
 ### Pages Preview bindings (tracked in GitHub)
 
-The Preview Pages bindings are defined in the root `wrangler.jsonc` file so the binding names and target resources are visible and reviewable in GitHub. The `env.preview` configuration maps:
+The Preview binding reference is stored in `wrangler.preview.jsonc` so the binding names and target resources are visible and reviewable in GitHub. It deliberately does not use the reserved root `wrangler.jsonc` filename or set `pages_build_output_dir`; Cloudflare Pages Git deployments therefore continue to use the already-configured dashboard bindings as their source of truth. The `env.preview` configuration maps:
 - `DB` to the existing isolated `drmcq-preview-db` database.
 - `AI` to Workers AI.
 - `DRMCQ_DEVICE_REGISTRY` to the existing `drmcq-device-registry-preview` Worker and `UserDeviceRegistry` class.
 
-The file also sets the Pages build output to `./dist` and retains the Preview compatibility date shown in Cloudflare. The Preview configuration is validated by `scripts/check-pages-config.mjs` during every CI check.
+The reference retains the Preview compatibility date and is validated by `scripts/check-pages-config.mjs` during every CI check. Do not rename it to `wrangler.jsonc` or add `pages_build_output_dir` until the full Production and Preview binding configuration has been downloaded from Cloudflare and reviewed.
 
 **Preview-only scope:** this branch intentionally does not define `env.production`. Do not merge this Wrangler configuration into the Production branch until the live Production D1 database and Durable Object bindings have been separately verified and explicitly added to a reviewed Production configuration. Firebase service-account credentials and other secrets remain encrypted Cloudflare secrets; never put secret values in this file.
 
