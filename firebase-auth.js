@@ -145,9 +145,11 @@ async function getRequiredAppCheckToken() {
 }
 
 async function deviceApiRequest(user, credential, { method = "GET", body = null } = {}) {
+  // Start App Check first: reCAPTCHA may need storage access while the user's
+  // click activation is still available. Do not await the Firebase ID token first.
+  const appCheckToken = await getRequiredAppCheckToken();
   const token = await user.getIdToken();
   const headers = { "Authorization": "Bearer " + token, "X-DrMCQ-Device-Credential": credential };
-  const appCheckToken = await getRequiredAppCheckToken();
   if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
   let response;
@@ -179,8 +181,10 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
   const user = auth?.currentUser;
   const credential = currentDeviceCredential;
   if (!user || !credential) throw new Error("Sign in and verify this registered device before continuing.");
-  const headers = { "Authorization": "Bearer " + await user.getIdToken(), "X-DrMCQ-Device-Credential": credential };
+  // Acquire App Check before awaiting the Firebase ID token for the same reason
+  // as deviceApiRequest: preserve a fresh token request's user-activation context.
   const appCheckToken = await getRequiredAppCheckToken();
+  const headers = { "Authorization": "Bearer " + await user.getIdToken(), "X-DrMCQ-Device-Credential": credential };
   if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
   const request = method === "GET" ? fetchWithRetry : fetch;
@@ -389,7 +393,16 @@ async function retryDeviceAccess() {
     msg("Sign in before verifying this device.", true);
     return;
   }
-  await verifyCurrentDevice(auth.currentUser, ++deviceAccessRun, { allowRegistration: true });
+  const user = auth.currentUser;
+  const run = ++deviceAccessRun;
+  try {
+    // Invoke App Check immediately from the explicit Try again click, before
+    // any other awaited network request can consume transient user activation.
+    if (appCheckRequired) await getRequiredAppCheckToken();
+    await verifyCurrentDevice(user, run, { allowRegistration: true });
+  } catch (error) {
+    showDeviceAccessFailure(error, run);
+  }
 }
 
 async function periodicDeviceVerification() {
