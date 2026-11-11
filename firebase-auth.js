@@ -1,4 +1,5 @@
 import { fetchWithRetry } from "./runtime.js";
+import { buildQuestionUploadBatches } from "./question-upload-batches.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
   initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getFirebaseAppCheckToken
@@ -725,15 +726,16 @@ async function publishQuestionBank({ program, year, subject, topic, filename, qu
       questionCount: questions.length
     }
   });
-  const batchSize = 400;
   try {
-    for (let start = 0; start < questions.length; start += batchSize) {
-      const batch = questions.slice(start, start + batchSize).map(question => ({
-        ...question, topic: String(question.topic || topic)
-      }));
+    const batches = buildQuestionUploadBatches({
+      bankId: created.id,
+      questions,
+      topic
+    });
+    for (const batch of batches) {
       await protectedApiRequest("/api/question-banks", {
         method: "POST",
-        body: { action: "upload-questions", bankId: created.id, startOrder: start, questions: batch }
+        body: batch
       });
     }
     await protectedApiRequest("/api/question-banks", { method: "POST", body: { action: "publish", bankId: created.id } });
