@@ -1,7 +1,6 @@
 import { fetchWithRetry, validateFormFields } from "./runtime.js";
 const $ = selector => document.querySelector(selector);
 let paymentMethods = {};
-let paymentQrObjectUrl = "";
 const ADMIN_WHATSAPP = ["9779740261041", "9779745997040"];
 let selectedMethod = "esewa";
 let planConfig = null;
@@ -49,38 +48,22 @@ async function paymentApi(action, { method = "GET", body = null, params = {} } =
 function formatNPR(value) {
   return "NPR " + Number(value || 0).toLocaleString("en-IN");
 }
-async function renderMethod() {
+function renderMethod() {
   const details = paymentMethods[selectedMethod] || {};
   const image = $("#paymentQr");
   $("#paymentMethodName").textContent = details.label || "Payment method";
   $("#paymentWalletId").textContent = details.walletId || "Not configured";
   $("#paymentAccountHolder").textContent = details.holder || "Not configured";
-  if (paymentQrObjectUrl) URL.revokeObjectURL(paymentQrObjectUrl);
-  paymentQrObjectUrl = "";
-  image.removeAttribute("src");
-  image.classList.add("hidden");
-  if (details.configured && window.drmcqAuth?.isDeviceAuthorized?.()) {
-    try {
-      const auth = window.drmcqAuth;
-      const headers = {
-        Authorization: "Bearer " + await auth.getIdToken(),
-        "X-DrMCQ-Device-Credential": auth.getDeviceCredential()
-      };
-      const token = await auth.getAppCheckToken?.();
-      if (token) headers["X-Firebase-AppCheck"] = token;
-      const response = await fetch("/api/payment-qr?method=" + encodeURIComponent(selectedMethod), {
-        headers, cache: "no-store", credentials: "same-origin"
-      });
-      if (!response.ok) throw new Error("Payment QR is not configured for this method.");
-      const blob = await response.blob();
-      if (!["image/png", "image/jpeg", "image/webp"].includes(blob.type)) throw new Error("Invalid payment QR image.");
-      paymentQrObjectUrl = URL.createObjectURL(blob);
-      image.src = paymentQrObjectUrl;
-      image.classList.remove("hidden");
-    } catch {
-      image.removeAttribute("src");
-      image.classList.add("hidden");
-    }
+  image.onerror = () => {
+    image.classList.add("hidden");
+    image.removeAttribute("src");
+  };
+  if (details.configured && details.qrPath) {
+    image.src = details.qrPath;
+    image.classList.remove("hidden");
+  } else {
+    image.removeAttribute("src");
+    image.classList.add("hidden");
   }
   image.alt = (details.label || "Payment") + " QR code";
   document.querySelectorAll("[data-payment-method]").forEach(button => {
