@@ -75,7 +75,7 @@ These cannot be configured by GitHub commits:
 2. **Admin identity:** enable Google 2-Step Verification on every Google account in `DRMCQ_ADMIN_EMAILS`. Native Firebase TOTP/SMS MFA enforcement is not enabled by this branch; it requires Identity Platform and a second-factor sign-in/enrollment flow, which is not implemented yet.
 3. **Firebase App Check:** register the Preview web app, add reCAPTCHA Enterprise, and set the four Preview values above. Once the site key is set, token verification is enforced by default. Test valid token traffic and every protected endpoint before opening Preview to users.
 4. **Cloudflare bindings:** bind the Preview D1 database as `DB`, Workers AI as `AI`, the Preview device Durable Object as `DRMCQ_DEVICE_REGISTRY`, and the Pages static assets `payment-qr/esewa.png` and `payment-qr/khalti.png`. Verify the D1 binding and schema before enabling Preview traffic; rate limiting and audit writes fail closed if D1 is absent or unavailable.
-5. **Payment setup:** set `DRMCQ_PAYMENT_METHODS_JSON` as a Cloudflare Secret and add the two student-facing QR images as Pages assets at `payment-qr/esewa.png` and `payment-qr/khalti.png`. No R2 bucket is required.
+5. **Payment setup:** keep the two student-facing QR images at `payment-qr/esewa.png` and `payment-qr/khalti.png`. No R2 bucket or wallet Secret is required.
 6. **WAF and budgets:** add Cloudflare IP-based rate limits for device registration, authentication helper routes, AI generation and payment submission. Configure Workers AI usage/budget alerts; the app's daily neuron ceiling is not a Cloudflare account billing cap.
 7. **Firestore backup and restore:** schedule regular Firestore exports to a separately secured Google Cloud Storage bucket, define retention/lifecycle rules, and periodically test a restore. Keep production and Preview backups separated.
 8. **API key restrictions:** restrict the Firebase browser API key to the required Firebase APIs and approved website origins after testing both browser and Pages Function Identity Toolkit calls. It is public configuration, not a secret.
@@ -105,9 +105,9 @@ The feature branch `feature/personal-qr-payments` adds subscription checkout, pa
 
 ### Payment QR images and wallet configuration
 
-No R2 bucket or additional storage subscription is required. Place the two QR images in the Pages repository at `payment-qr/esewa.png` and `payment-qr/khalti.png` (PNG, JPEG or WebP image content; each file must be no larger than 2 MB). Cloudflare Pages serves static assets without a separate per-request charge. These QR images are deliberately available to visitors who can reach the Pages asset URLs, so only use payment QR codes intended to be shared with students.
+No R2 bucket, additional storage subscription or wallet Secret is required. The two student-facing QR images are version-controlled Pages static assets at `payment-qr/esewa.png` and `payment-qr/khalti.png`. The wallet holder and ID match the existing Production checkout: Sandeep Subedi, 9745997040. These are intentionally public payment details and QR codes; use only QR images intended to be shared with students.
 
-Set the Preview **Secret** `DRMCQ_PAYMENT_METHODS_JSON` to JSON with `esewa` and `khalti` objects, each containing `walletId` and `holder`. Enter wallet details in Cloudflare only, not in GitHub. The app retrieves the selected QR through authenticated `GET /api/payment-qr?method=...` after Firebase sign-in and registered-device verification. Payments remain disabled until both wallet records and both QR image files are configured.
+The browser displays the static QR asset directly. Payment submission remains protected by Firebase authentication, registered-device verification, transaction-reference checks and administrator approval. Subscription prices must still be saved separately in the administrator settings.
 
 Admin email allowlisting is handled through the Cloudflare `DRMCQ_ADMIN_EMAILS` variable. Never rely on a client-side admin email list.
 
