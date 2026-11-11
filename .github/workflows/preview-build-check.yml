@@ -39,5 +39,9 @@ jobs:
           test -s dist/functions/api/ask-explanation.js
           test -s dist/payment-qr/esewa.png
           test -s dist/payment-qr/khalti.png
+          echo '--- Stylesheet references in built HTML ---'
+          grep -n 'stylesheet\|app-styles' dist/index.html || true
+          echo '--- Built CSS assets ---'
+          find dist/assets/build -maxdepth 1 -type f -name '*.css' -print || true
           grep -q 'assets/build/.*-[A-Z0-9a-z_-]*\.js' dist/index.html
           grep -q 'assets/build/.*\.css' dist/index.html
