@@ -84,34 +84,23 @@ async function appendAdminAuditEvent(env, user, action, details = {}) {  if (!en
   ).run();
   return true;
 }
-function getPaymentMethods(env) {
-  let source = {};
-  try { source = JSON.parse(String(env.DRMCQ_PAYMENT_METHODS_JSON || "{}")); } catch {}
-  const methods = {};
-  for (const [key, label] of [["esewa", "eSewa"], ["khalti", "Khalti"]]) {
-    const record = source?.[key] || {};
-    const walletId = String(record.walletId || "").trim().slice(0, 40);
-    const holder = String(record.holder || "").trim().slice(0, 100);
-    methods[key] = {
-      label,
-      walletId,
-      holder,
-      configured: Boolean(walletId && holder)
-    };
-  }
-  return methods;
-}
-async function hasPaymentQrAsset(env, requestUrl, method) {
-  if (!env.ASSETS || typeof env.ASSETS.fetch !== "function") return false;
-  try {
-    const assetUrl = new URL("/payment-qr/" + method + ".png", requestUrl);
-    const response = await env.ASSETS.fetch(new Request(assetUrl, { method: "HEAD" }));
-    if (!response.ok) return false;
-    const contentType = String(response.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
-    return ["image/png", "image/jpeg", "image/webp"].includes(contentType);
-  } catch {
-    return false;
-  }
+function getPaymentMethods() {
+  return {
+    esewa: {
+      label: "eSewa",
+      walletId: "9745997040",
+      holder: "Sandeep Subedi",
+      qrPath: "/payment-qr/esewa.png",
+      configured: true
+    },
+    khalti: {
+      label: "Khalti",
+      walletId: "9745997040",
+      holder: "Sandeep Subedi",
+      qrPath: "/payment-qr/khalti.png",
+      configured: true
+    }
+  };
 }
 async function getDocument(env, path) {
   try { return await firestoreFetch(env, path); }
@@ -317,11 +306,8 @@ async function handleGet(request, env, user) {
   if (action === "config") {
     const settings = await getPaymentSettings(env);
     const paymentMethods = getPaymentMethods(env);
-    const [esewaQr, khaltiQr] = await Promise.all([
-      hasPaymentQrAsset(env, request.url, "esewa"),
-      hasPaymentQrAsset(env, request.url, "khalti")
-    ]);
-    const paymentQrConfigured = esewaQr && khaltiQr;
+    // These two QR images are version-controlled Pages static assets.
+    const paymentQrConfigured = true;
     return json({
       ...settings,
       paymentMethods,
@@ -407,7 +393,7 @@ async function handleGet(request, env, user) {
   }
   return json({ error: "INVALID_ACTION" }, 400);
 }
-async function createPaymentRequest(request, env, user, body) {
+async function createPaymentRequest(env, user, body) {
   const requestId = String(body.requestId || "").trim().toLowerCase();
   if (requestId && !/^[a-f0-9]{32}$/.test(requestId)) {
     return json({ error: "INVALID_REQUEST_ID", message: "Refresh the payment form and try again." }, 400);
@@ -450,9 +436,6 @@ async function createPaymentRequest(request, env, user, body) {
     const paymentMethod = getPaymentMethods(env)[method];
     if (!paymentMethod?.configured) {
       return json({ error: "PAYMENT_METHOD_NOT_CONFIGURED", message: "This payment method is not configured. Contact the administrator." }, 503);
-    }
-    if (!await hasPaymentQrAsset(env, request.url, method)) {
-      return json({ error: "PAYMENT_QR_NOT_CONFIGURED", message: "The payment QR image is not configured for this wallet." }, 503);
     }
   }
   let referenceLockId = "";
@@ -708,7 +691,7 @@ async function handlePost(request, env, user) {
   try { body = await readBody(request); }
   catch (error) { return json({ error: error.message, message: "Send a valid payment request." }, error.status || 400); }
   const action = String(body.action || "");
-  if (action === "create-request") return createPaymentRequest(request, env, user, body);
+  if (action === "create-request") return createPaymentRequest(env, user, body);
   const denied = await requireAdmin(env, user);
   if (denied) return denied;
 
