@@ -182,5 +182,12 @@ export async function onRequestPost({ request, env }) {
     });
   }
 
+  if (body.action === "activate-session" || body.action === "release-session") {
+    return runRegistryOperation(env, auth.user.uid, {
+      action: body.action,
+      credential
+    });
+  }
+
   return json({ error: "INVALID_ACTION" }, 400);
 }
