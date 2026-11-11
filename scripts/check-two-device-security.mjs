@@ -90,6 +90,8 @@ assert.doesNotMatch(auth, /ReCaptchaV3Provider/, "Do not register the deprecated
 assert.match(auth, /X-Firebase-AppCheck/);
 assert.match(app, /getAppCheckToken/);
 assert.match(app, /X-Firebase-AppCheck/, "Direct AI requests must carry App Check tokens.");
+assert.match(app, /hasFullAccess=window\.drmcqPayments\?\.hasAccess\?\.\(program,String\(year\)\)===true/, "Only the matching active Premium entitlement or admin bypass may load the full topic bank.");
+assert.match(app, /hasFullAccess\?\[\.\.\.pool\]:randomSample\(pool,10\)/, "Non-Premium users must remain limited to ten topic questions.");
 assert.match(auth, /minimumPasswordLength = authMode === "signup" \? 12 : 8/);
 assert.match(devicesApi, /enforceUserRateLimit/);
 assert.match(aiApi, /enforceUserRateLimit/);
