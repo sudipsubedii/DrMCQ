@@ -121,4 +121,16 @@ assert.match(middleware, /Content-Security-Policy-Report-Only/);
 assert.match(middleware, /X-Robots-Tag/);
 
 
+
+const sessionWorker = await read("../device-registry-worker/src/index.js");
+assert.match(sessionWorker, /CREATE TABLE IF NOT EXISTS active_sessions/);
+assert.match(sessionWorker, /activate-session/);
+assert.match(sessionWorker, /check-session/);
+assert.match(sessionWorker, /release-session/);
+assert.match(sessionWorker, /SESSION_REPLACED/);
+assert.match(shared, /action: "check-session"/, "Every protected API request must verify the active device session.");
+assert.match(auth, /body: \{ action: "activate-session" \}/, "Successful device verification must activate the current device session.");
+assert.match(auth, /body: \{ action: "release-session" \}/, "Sign-out must release the active session while preserving the trusted device.");
+assert.match(auth, /code === "SESSION_REPLACED"/, "The UI must block a device whose active session was replaced.");
+
 console.log("DrMCQ security invariants passed.");
