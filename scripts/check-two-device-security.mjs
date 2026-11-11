@@ -151,11 +151,30 @@ let nextUploadOrder = 0;
 for (const batch of uploadBatches) {
   assert.ok(batch.questions.length <= 400, "A batch must not exceed the server question-count limit.");
   assert.equal(batch.startOrder, nextUploadOrder, "Question batches must retain contiguous order offsets.");
-  assert.ok(JSON.stringify(batch).length <= 1_800_000, "A batch must stay below the safe Pages request-body limit.");
+  assert.ok(new TextEncoder().encode(JSON.stringify(batch)).byteLength <= 1_800_000, "A batch must stay below the safe UTF-8 Pages request-body limit.");
   nextUploadOrder += batch.questions.length;
 }
 assert.equal(nextUploadOrder, uploadQuestions.length, "Batching must preserve every question.");
+
 assert.equal(uploadBatches.flatMap(batch => batch.questions).at(-1).topic, "Regression topic");
+const unicodeQuestions = Array.from({ length: 180 }, (_, index) => ({
+  question: "नेपाल चिकित्सा प्रश्न ".repeat(220) + index,
+  options: ["विकल्प क", "विकल्प ख", "विकल्प ग", "विकल्प घ"],
+  correct_option: index % 4
+}));
+const unicodeBatches = buildQuestionUploadBatches({
+  bankId: "x".repeat(32),
+  questions: unicodeQuestions,
+  topic: "नेपाली विषय"
+});
+assert.ok(unicodeBatches.length > 1, "Multibyte question text must be split by UTF-8 byte size.");
+for (const batch of unicodeBatches) {
+  assert.ok(new TextEncoder().encode(JSON.stringify(batch)).byteLength <= 1_800_000,
+    "A multilingual upload batch must stay below the UTF-8 request-body limit.");
+}
+assert.equal(unicodeBatches.flatMap(batch => batch.questions).length, unicodeQuestions.length,
+  "Multilingual batching must preserve every question.");
+
 assert.throws(
   () => buildQuestionUploadBatches({
     bankId: "x".repeat(32),
