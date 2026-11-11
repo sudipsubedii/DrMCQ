@@ -1,5 +1,7 @@
 # DrMCQ registered-device backend
 
+Preview deployment is managed from the `feature/personal-qr-payments` branch using Cloudflare Workers Builds. The configured Worker root is `device-registry-worker`; use the Preview Worker config in this directory only. Do not deploy the production config during Preview testing.
+
 This directory contains a separate Cloudflare Worker that owns the SQLite-backed Durable Object used to enforce the two-registered-device limit.
 
 ## Architecture
@@ -9,7 +11,9 @@ This directory contains a separate Cloudflare Worker that owns the SQLite-backed
 - The Pages project must bind the Durable Object namespace as `DRMCQ_DEVICE_REGISTRY`. Device operations are routed to one Durable Object per Firebase UID.
 - The Durable Object stores SHA-256 hashes of device credentials, never the raw credentials. It does not store IP addresses or hardware serial numbers.
 - A registered device may list devices and remove another registered device. It cannot remove itself through this endpoint.
-- Each account has a hard limit of two records. Registration decisions use synchronous SQLite transactions, so simultaneous requests cannot both claim the last slot.
+- Each account has a hard limit of two records.
+- A separate active-session record permits only one registered device credential to use protected APIs at a time. A new sign-in atomically takes over the session; the prior device is blocked on its next protected request or periodic session check. Sign-out releases the active session without deleting the trusted-device record.
+- A separate active-session record permits only one registered device credential to use protected APIs at a time. A new sign-in atomically takes over the session; the prior device is blocked on its next protected request or periodic session check. Sign-out releases the active session without deleting the trusted-device record. Registration decisions use synchronous SQLite transactions, so simultaneous requests cannot both claim the last slot.
 - The public Worker exposes only `/health`; management requests are accepted through the Durable Object binding, not the Worker URL.
 
 ## Preview Worker (safe default)

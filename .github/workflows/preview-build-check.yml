@@ -1,0 +1,43 @@
+name: DrMCQ Preview Build Check
+
+on:
+  push:
+    branches:
+      - feature/personal-qr-payments
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-security-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Audit installed dependencies
+        run: npm audit --audit-level=high
+      - name: Run syntax, security, and Pages binding checks
+        run: npm run check
+      - name: Build optimized Pages output
+        run: npm run build
+      - name: Verify build output
+        run: |
+          test -s dist/index.html
+          test -s dist/sw.js
+          test -s dist/offline.html
+          test -s dist/curriculum.json
+          test -s dist/functions/api/ai-library.js
+          test -s dist/functions/api/ask-explanation.js
+          test -s dist/payment-qr/esewa.png
+          test -s dist/payment-qr/khalti.png
+          grep -q 'assets/build/.*-[A-Z0-9a-z_-]*\.js' dist/index.html
+          grep -q 'assets/build/app-styles-[A-Z0-9a-z_-]*\.css' dist/index.html
