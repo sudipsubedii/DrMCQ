@@ -146,7 +146,7 @@ const uploadBatches = buildQuestionUploadBatches({
   questions: uploadQuestions,
   topic: "Regression topic"
 });
-assert.ok(uploadBatches.length > 3, "Large imports should be split into multiple upload batches.");
+assert.equal(uploadBatches.length, 3, "A 1,001-question import should split into 400, 400 and 201-question batches.");
 let nextUploadOrder = 0;
 for (const batch of uploadBatches) {
   assert.ok(batch.questions.length <= 400, "A batch must not exceed the server question-count limit.");
