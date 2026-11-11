@@ -12,7 +12,7 @@ import {
 const $ = selector => document.querySelector(selector);
 const dialog = $("#authDialog");
 const message = $("#authMessage");
-let auth = null, authMode = "signin", appCheck = null;
+let auth = null, authMode = "signin", appCheck = null, appCheckRequired = false;
 const DEVICE_CREDENTIAL_STORAGE_PREFIX = "drmcq.device.credential.v1:";
 const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 let deviceAccessAuthorized = false;
@@ -108,13 +108,41 @@ function deviceLabel() {
   return (browser + " on " + platform).slice(0, 80);
 }
 
+async function getRequiredAppCheckToken() {
+  if (!appCheck) {
+    if (appCheckRequired) {
+      const error = new Error("Firebase App Check is required, but the browser App Check client was not initialized.");
+      error.code = "APP_CHECK_NOT_INITIALIZED";
+      throw error;
+    }
+    return "";
+  }
+
+  try {
+    let result = await getFirebaseAppCheckToken(appCheck, false);
+    if (!result?.token && appCheckRequired) {
+      result = await getFirebaseAppCheckToken(appCheck, true);
+    }
+    if (appCheckRequired && (!result?.token || result.token.length < 100)) {
+      const error = new Error("Firebase App Check did not return a valid token.");
+      error.code = "APP_CHECK_TOKEN_MISSING";
+      throw error;
+    }
+    return result?.token || "";
+  } catch (cause) {
+    console.error("DrMCQ App Check token acquisition failed:", cause);
+    const error = new Error("Firebase App Check could not issue a security token. The Preview reCAPTCHA Enterprise configuration or browser attestation is failing.");
+    error.code = "APP_CHECK_TOKEN_UNAVAILABLE";
+    error.cause = cause;
+    throw error;
+  }
+}
+
 async function deviceApiRequest(user, credential, { method = "GET", body = null } = {}) {
   const token = await user.getIdToken();
   const headers = { "Authorization": "Bearer " + token, "X-DrMCQ-Device-Credential": credential };
-  if (appCheck) {
-    const result = await getFirebaseAppCheckToken(appCheck, false);
-    if (result?.token) headers["X-Firebase-AppCheck"] = result.token;
-  }
+  const appCheckToken = await getRequiredAppCheckToken();
+  if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
   let response;
   try {
@@ -146,10 +174,8 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
   const credential = currentDeviceCredential;
   if (!user || !credential) throw new Error("Sign in and verify this registered device before continuing.");
   const headers = { "Authorization": "Bearer " + await user.getIdToken(), "X-DrMCQ-Device-Credential": credential };
-  if (appCheck) {
-    const result = await getFirebaseAppCheckToken(appCheck, false);
-    if (result?.token) headers["X-Firebase-AppCheck"] = result.token;
-  }
+  const appCheckToken = await getRequiredAppCheckToken();
+  if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
   const request = method === "GET" ? fetchWithRetry : fetch;
   const response = await request(path, {
@@ -309,6 +335,8 @@ function showDeviceAccessFailure(error, run) {
     setDeviceGate("This device is not registered", "This browser is not one of the account's registered devices. Sign in from a trusted device and register this browser after removing an existing device.", { retry: true, signOut: true });
   } else if (code === "SESSION_REPLACED") {
     setDeviceGate("Session moved to another device", "Your account is active on another registered device. This browser is blocked. Sign in again here to move the active session back to this device.", { retry: true, signOut: true });
+  } else if (code === "APP_CHECK_NOT_INITIALIZED" || code === "APP_CHECK_TOKEN_MISSING" || code === "APP_CHECK_TOKEN_UNAVAILABLE") {
+    setDeviceGate("App verification failed", error?.message || "Firebase App Check could not issue a security token. Check the Preview reCAPTCHA Enterprise configuration.", { retry: true, signOut: true });
   } else if (code === "DEVICE_REGISTRY_NOT_CONFIGURED" || code === "SERVER_CONFIGURATION_ERROR") {
     setDeviceGate("Device security is not configured", "The device registry is not connected in this environment yet. Access remains blocked until the backend binding and Firebase verification configuration are set.", { retry: true, signOut: true });
   } else {
@@ -899,6 +927,7 @@ async function initializeDrMCQAuth() {
         !firebaseConfig.messagingSenderId || !firebaseConfig.appId) {
       throw new Error("Firebase Web configuration is incomplete for this environment.");
     }
+    appCheckRequired = firebaseConfig.appCheckRequired === true;
     const app = initializeApp(firebaseConfig);
     if (firebaseConfig.appCheckSiteKey) {
       appCheck = initializeAppCheck(app, {
@@ -937,11 +966,7 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
         if (!currentDeviceCredential) throw new Error("This browser has not been registered.");
         return currentDeviceCredential;
       },
-      getAppCheckToken: async () => {
-        if (!appCheck) return "";
-        const result = await getFirebaseAppCheckToken(appCheck, false);
-        return result?.token || "";
-      }
+      getAppCheckToken: async () => getRequiredAppCheckToken()
     };
     onAuthStateChanged(auth, async user => {
       const run = ++deviceAccessRun;
