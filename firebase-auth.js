@@ -721,7 +721,7 @@ async function publishQuestionBank({ program, year, subject, topic, filename, qu
   // Plan and validate payloads before creating a draft, so a single oversized
   // question cannot leave an empty unpublished bank behind.
   const plannedBatches = buildQuestionUploadBatches({
-    bankId: "pending-bank-id",
+    bankId: "x".repeat(32),
     questions,
     topic
   });
