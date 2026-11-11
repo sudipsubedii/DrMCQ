@@ -74,7 +74,7 @@ These cannot be configured by GitHub commits:
 1. **Firebase Authentication:** enable email-enumeration protection; set and enforce the password policy in Firebase Console/Identity Platform; add all Preview hostnames to Authorized domains.
 2. **Admin identity:** enable Google 2-Step Verification on every Google account in `DRMCQ_ADMIN_EMAILS`. Native Firebase TOTP/SMS MFA enforcement is not enabled by this branch; it requires Identity Platform and a second-factor sign-in/enrollment flow, which is not implemented yet.
 3. **Firebase App Check:** register the Preview web app, add reCAPTCHA Enterprise, and set the four Preview values above. Once the site key is set, token verification is enforced by default. Test valid token traffic and every protected endpoint before opening Preview to users.
-4. **Cloudflare bindings:** bind the Preview D1 database as `DB`, Workers AI as `AI`, the Preview device Durable Object as `DRMCQ_DEVICE_REGISTRY`, and the private Preview R2 bucket as `DRMCQ_PAYMENT_QR`. Verify the D1 binding and schema before enabling Preview traffic; rate limiting and audit writes fail closed if D1 is absent or unavailable.
+4. **Cloudflare bindings:** bind the Preview D1 database as `DB`, Workers AI as `AI`, the Preview device Durable Object as `DRMCQ_DEVICE_REGISTRY`, and the Pages static assets `payment-qr/esewa.png` and `payment-qr/khalti.png`. Verify the D1 binding and schema before enabling Preview traffic; rate limiting and audit writes fail closed if D1 is absent or unavailable.
 5. **Private payments:** set `DRMCQ_PAYMENT_METHODS_JSON` as a Cloudflare Secret; upload only to the private R2 bucket. Confirm the bucket has no public development URL or custom public domain.
 6. **WAF and budgets:** add Cloudflare IP-based rate limits for device registration, authentication helper routes, AI generation and payment submission. Configure Workers AI usage/budget alerts; the app's daily neuron ceiling is not a Cloudflare account billing cap.
 7. **Firestore backup and restore:** schedule regular Firestore exports to a separately secured Google Cloud Storage bucket, define retention/lifecycle rules, and periodically test a restore. Keep production and Preview backups separated.
@@ -103,11 +103,11 @@ Facebook and Instagram links currently open their general sites because official
 
 The feature branch `feature/personal-qr-payments` adds subscription checkout, payment approval, coupon cards, course/year entitlements, ten-question previews and a gold liquid-glass Premium button.
 
-### Payment QR storage and private wallet configuration
+### Payment QR images and wallet configuration
 
-Personal eSewa/Khalti QR images and wallet identifiers must not be committed to this repository or served from public static assets. The Preview code expects a **private Cloudflare R2 bucket** bound as `DRMCQ_PAYMENT_QR`. Do not enable public bucket access, an R2.dev URL or a public custom domain.
+No R2 bucket or additional storage subscription is required. Place the two QR images in the Pages repository at `payment-qr/esewa.png` and `payment-qr/khalti.png` (PNG, JPEG or WebP image content; each file must be no larger than 2 MB). Cloudflare Pages serves static assets without a separate per-request charge. These QR images are deliberately available to visitors who can reach the Pages asset URLs, so only use payment QR codes intended to be shared with students.
 
-Upload QR images to this private bucket with exact object keys `esewa.png` and `khalti.png`. Set the Preview **Secret** `DRMCQ_PAYMENT_METHODS_JSON` to JSON with `esewa` and `khalti` objects, each containing `walletId` and `holder`. Enter the real wallet data in Cloudflare only, not in GitHub. The app returns QR images only through authenticated `GET /api/payment-qr?method=...` after Firebase sign-in and registered-device verification. Payments remain disabled until wallet details and QR objects are configured.
+Set the Preview **Secret** `DRMCQ_PAYMENT_METHODS_JSON` to JSON with `esewa` and `khalti` objects, each containing `walletId` and `holder`. Enter wallet details in Cloudflare only, not in GitHub. The app retrieves the selected QR through authenticated `GET /api/payment-qr?method=...` after Firebase sign-in and registered-device verification. Payments remain disabled until both wallet records and both QR image files are configured.
 
 Admin email allowlisting is handled through the Cloudflare `DRMCQ_ADMIN_EMAILS` variable. Never rely on a client-side admin email list.
 
