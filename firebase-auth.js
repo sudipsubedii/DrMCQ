@@ -118,24 +118,30 @@ async function getRequiredAppCheckToken() {
     return "";
   }
 
+  let firstError = null;
   try {
-    let result = await getFirebaseAppCheckToken(appCheck, false);
-    if (!result?.token && appCheckRequired) {
-      result = await getFirebaseAppCheckToken(appCheck, true);
-    }
-    if (appCheckRequired && (!result?.token || result.token.length < 100)) {
-      const error = new Error("Firebase App Check did not return a valid token.");
-      error.code = "APP_CHECK_TOKEN_MISSING";
-      throw error;
-    }
-    return result?.token || "";
-  } catch (cause) {
-    console.error("DrMCQ App Check token acquisition failed:", cause);
-    const error = new Error("Firebase App Check could not issue a security token. The Preview reCAPTCHA Enterprise configuration or browser attestation is failing.");
-    error.code = "APP_CHECK_TOKEN_UNAVAILABLE";
-    error.cause = cause;
-    throw error;
+    const cached = await getFirebaseAppCheckToken(appCheck, false);
+    if (cached?.token) return cached.token;
+  } catch (error) {
+    firstError = error;
+    console.warn("DrMCQ cached App Check token lookup failed; trying a fresh token.", error);
   }
+
+  try {
+    const fresh = await getFirebaseAppCheckToken(appCheck, true);
+    if (fresh?.token && fresh.token.length >= 100) return fresh.token;
+  } catch (error) {
+    console.error("DrMCQ fresh App Check token request failed:", error);
+    const failure = new Error("Firebase App Check could not issue a security token. The reCAPTCHA Enterprise attestation failed; review the Preview App Check site key and allowed domains.");
+    failure.code = "APP_CHECK_TOKEN_UNAVAILABLE";
+    failure.cause = error || firstError;
+    throw failure;
+  }
+
+  const failure = new Error("Firebase App Check returned no usable security token after a fresh-token retry.");
+  failure.code = "APP_CHECK_TOKEN_MISSING";
+  failure.cause = firstError;
+  throw failure;
 }
 
 async function deviceApiRequest(user, credential, { method = "GET", body = null } = {}) {
