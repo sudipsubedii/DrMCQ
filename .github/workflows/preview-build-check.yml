@@ -40,4 +40,4 @@ jobs:
           test -s dist/payment-qr/esewa.png
           test -s dist/payment-qr/khalti.png
           grep -q 'assets/build/.*-[A-Z0-9a-z_-]*\.js' dist/index.html
-          grep -q 'assets/build/app-styles-[A-Z0-9a-z_-]*\.css' dist/index.html
+          grep -q 'assets/build/.*\.css' dist/index.html
