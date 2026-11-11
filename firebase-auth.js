@@ -462,6 +462,15 @@ function showUser(user) {
   const closeButton = $("#authCloseBtn");
 
   if (!user) {
+    // A previous OAuth attempt can leave stale button markup in memory.
+    // The signed-out state always has a stable, usable Google action.
+    const googleButton = $("#googleSignInBtn");
+    if (googleButton) {
+      googleButton.disabled = false;
+      googleButton.removeAttribute("aria-busy");
+      googleButton.textContent = "Continue with Google";
+      delete googleButton.dataset.savedMarkup;
+    }
     greeting.classList.add("hidden");
     chip.classList.add("hidden");
     setAuthButtonLabel("Sign in");
@@ -835,6 +844,13 @@ $("#signOutBtn").addEventListener("click", async () => {
   try {
     setDeviceGate("Signing out", "DrMCQ is ending this sign-in. Your registered-device slot will remain reserved.", { checking: true });
     await signOut(auth);
+    const googleButton = $("#googleSignInBtn");
+    if (googleButton) {
+      googleButton.disabled = false;
+      googleButton.removeAttribute("aria-busy");
+      googleButton.textContent = "Continue with Google";
+      delete googleButton.dataset.savedMarkup;
+    }
     $("#authPassword").value = "";
     setAuthMode("signin");
     msg("You have signed out.");
