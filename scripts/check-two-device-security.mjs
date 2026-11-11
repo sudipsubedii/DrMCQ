@@ -3,7 +3,7 @@ import { buildQuestionUploadBatches } from "../question-upload-batches.js";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime, devicesApi, paymentQrApi, paymentClient, html, middleware, aiLibrary, app, staticHeaders] = await Promise.all([
+const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime, devicesApi, paymentClient, html, middleware, aiLibrary, app, staticHeaders] = await Promise.all([
   read("../firestore.rules"),
   read("../firebase-auth.js"),
   read("../functions/api/question-banks.js"),
@@ -14,7 +14,6 @@ const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, 
   read("../functions/api/payments.js"),
   read("../runtime.js"),
   read("../functions/api/devices.js"),
-  read("../functions/api/payment-qr.js"),
   read("../payments.js"),
   read("../index.html"),
   read("../functions/_middleware.js"),
@@ -107,13 +106,13 @@ assert.match(shared, /\(!user\.email \|\| user\.emailVerified !== true\)/, "Prot
 assert.match(devicesApi, /\(!user\.email \|\| user\.emailVerified !== true\)/);
 assert.match(aiApi, /\(!user\.email \|\| user\.emailVerified !== true\)/);
 assert.match(auth, /resendVerificationBtn/);
-assert.match(payments, /env\.ASSETS\.fetch/);
-assert.match(payments, /payment-qr\/.*\.png/);
-assert.match(paymentQrApi, /authorizeRegisteredRequest/);
-assert.match(paymentQrApi, /env\.ASSETS\.fetch/);
-assert.match(paymentQrApi, /payment-qr\/.*\.png/);
-assert.doesNotMatch(payments + paymentQrApi, /DRMCQ_PAYMENT_QR/, "Payment QR images must not require a paid R2 binding.");
-assert.match(paymentQrApi, /no-store, private/);
+assert.match(payments, /qrPath: "\/payment-qr\/esewa\.png"/);
+assert.match(payments, /qrPath: "\/payment-qr\/khalti\.png"/);
+assert.match(payments, /walletId: "9745997040"/);
+assert.match(payments, /paymentQrConfigured = true/);
+assert.doesNotMatch(payments, /DRMCQ_PAYMENT_METHODS_JSON|DRMCQ_PAYMENT_QR|env\.ASSETS\.fetch/);
+assert.match(paymentClient, /image\.src = details\.qrPath/);
+assert.doesNotMatch(paymentClient, /api\/payment-qr|createObjectURL/);
 const paymentDialog = html.match(/<dialog[^>]+id="paymentDialog"[\s\S]*?<\/dialog>/)?.[0] || "";
 assert.doesNotMatch(paymentDialog, /9745997040|Sandeep Subedi|assets\/payments\//, "Wallet details and QR paths must not be embedded in the payment dialog.");
 assert.doesNotMatch(paymentClient, /Sandeep Subedi|assets\/payments\//, "Personal wallet holder names and public QR paths must not be embedded in client code.");
