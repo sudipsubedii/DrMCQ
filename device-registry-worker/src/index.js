@@ -261,6 +261,16 @@ export class UserDeviceRegistry extends DurableObject {
 
   releaseSession(credentialHash) {
     const result = this.ctx.storage.transactionSync(() => {
+      const revoked = this.ctx.storage.sql.exec(
+        "SELECT credential_hash FROM revoked_credentials WHERE credential_hash = ?",
+        credentialHash
+      ).toArray()[0];
+      if (revoked) return { error: "DEVICE_REVOKED" };
+      const device = this.ctx.storage.sql.exec(
+        "SELECT device_id FROM registered_devices WHERE credential_hash = ?",
+        credentialHash
+      ).toArray()[0];
+      if (!device) return { error: "DEVICE_NOT_REGISTERED" };
       const active = this.ctx.storage.sql.exec(
         "SELECT credential_hash FROM active_sessions WHERE singleton = 1"
       ).toArray()[0];
@@ -269,6 +279,8 @@ export class UserDeviceRegistry extends DurableObject {
       }
       return { ok: true };
     });
+    if (result.error === "DEVICE_REVOKED") return json({ error: result.error }, 403);
+    if (result.error) return json({ error: result.error }, 403);
     return json(result);
   }
 
