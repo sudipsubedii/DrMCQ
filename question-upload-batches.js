@@ -19,21 +19,19 @@ export function buildQuestionUploadBatches({
     throw new RangeError("Question upload batch limits must be positive integers.");
   }
 
+  const encoder = new TextEncoder();
   const batches = [];
   let startOrder = 0;
   let currentQuestions = [];
-  let currentQuestionsChars = 0;
-  let bodyPrefixChars = 0;
 
-  const getPrefixChars = order => {
-    const emptyBody = {
-      action: "upload-questions",
-      bankId,
-      startOrder: order,
-      questions: []
-    };
-    return JSON.stringify(emptyBody).length - 2;
-  };
+  const makeBatch = (offset, rows) => ({
+    action: "upload-questions",
+    bankId,
+    startOrder: offset,
+    questions: rows
+  });
+  const bodyBytes = (offset, rows) =>
+    encoder.encode(JSON.stringify(makeBatch(offset, rows))).byteLength;
 
   for (let index = 0; index < questions.length; index += 1) {
     const question = questions[index];
@@ -45,46 +43,32 @@ export function buildQuestionUploadBatches({
       ...question,
       topic: String(question.topic || topic || "")
     };
-    const serializedQuestion = JSON.stringify(normalized);
-    const separatorChars = currentQuestions.length ? 1 : 0;
-    const candidateChars = bodyPrefixChars + currentQuestionsChars +
-      separatorChars + serializedQuestion.length + 2;
+    const candidate = [...currentQuestions, normalized];
+    const exceedsCount = candidate.length > maxBatchQuestions;
+    const exceedsBytes = bodyBytes(startOrder, candidate) > maxBodyChars;
 
-    if (currentQuestions.length &&
-        (currentQuestions.length >= maxBatchQuestions || candidateChars > maxBodyChars)) {
-      batches.push({
-        action: "upload-questions",
-        bankId,
-        startOrder,
-        questions: currentQuestions
-      });
+    if (currentQuestions.length && (exceedsCount || exceedsBytes)) {
+      batches.push(makeBatch(startOrder, currentQuestions));
       startOrder = index;
-      currentQuestions = [];
-      currentQuestionsChars = 0;
-      bodyPrefixChars = getPrefixChars(startOrder);
-    } else if (!currentQuestions.length) {
-      bodyPrefixChars = getPrefixChars(startOrder);
+      currentQuestions = [normalized];
+      if (bodyBytes(startOrder, currentQuestions) > maxBodyChars) {
+        throw new RangeError(
+          "Question " + (index + 1) + " is too large for a safe upload request."
+        );
+      }
+      continue;
     }
 
-    const singleOrCurrentChars = bodyPrefixChars + currentQuestionsChars +
-      (currentQuestions.length ? 1 : 0) + serializedQuestion.length + 2;
-    if (singleOrCurrentChars > maxBodyChars) {
+    if (!currentQuestions.length && exceedsBytes) {
       throw new RangeError(
         "Question " + (index + 1) + " is too large for a safe upload request."
       );
     }
-
-    currentQuestions.push(normalized);
-    currentQuestionsChars += (currentQuestions.length > 1 ? 1 : 0) + serializedQuestion.length;
+    currentQuestions = candidate;
   }
 
   if (currentQuestions.length) {
-    batches.push({
-      action: "upload-questions",
-      bankId,
-      startOrder,
-      questions: currentQuestions
-    });
+    batches.push(makeBatch(startOrder, currentQuestions));
   }
 
   return batches;
