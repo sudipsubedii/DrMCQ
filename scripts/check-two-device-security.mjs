@@ -107,9 +107,12 @@ assert.match(shared, /\(!user\.email \|\| user\.emailVerified !== true\)/, "Prot
 assert.match(devicesApi, /\(!user\.email \|\| user\.emailVerified !== true\)/);
 assert.match(aiApi, /\(!user\.email \|\| user\.emailVerified !== true\)/);
 assert.match(auth, /resendVerificationBtn/);
-assert.match(payments, /DRMCQ_PAYMENT_QR/);
+assert.match(payments, /env\.ASSETS\.fetch/);
+assert.match(payments, /payment-qr\/.*\.png/);
 assert.match(paymentQrApi, /authorizeRegisteredRequest/);
-assert.match(paymentQrApi, /DRMCQ_PAYMENT_QR/);
+assert.match(paymentQrApi, /env\.ASSETS\.fetch/);
+assert.match(paymentQrApi, /payment-qr\/.*\.png/);
+assert.doesNotMatch(payments + paymentQrApi, /DRMCQ_PAYMENT_QR/, "Payment QR images must not require a paid R2 binding.");
 assert.match(paymentQrApi, /no-store, private/);
 const paymentDialog = html.match(/<dialog[^>]+id="paymentDialog"[\s\S]*?<\/dialog>/)?.[0] || "";
 assert.doesNotMatch(paymentDialog, /9745997040|Sandeep Subedi|assets\/payments\//, "Wallet details and QR paths must not be embedded in the payment dialog.");
