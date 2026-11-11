@@ -345,8 +345,12 @@ function showDeviceAccessFailure(error, run) {
     setDeviceGate("This device is not registered", "This browser is not one of the account's registered devices. Sign in from a trusted device and register this browser after removing an existing device.", { retry: true, signOut: true });
   } else if (code === "SESSION_REPLACED") {
     setDeviceGate("Session moved to another device", "Your account is active on another registered device. This browser is blocked. Sign in again here to move the active session back to this device.", { retry: true, signOut: true });
-  } else if (code === "APP_CHECK_NOT_INITIALIZED" || code === "APP_CHECK_TOKEN_MISSING" || code === "APP_CHECK_TOKEN_UNAVAILABLE") {
-    setDeviceGate("App verification failed", error?.message || "Firebase App Check could not issue a security token. Check the Preview reCAPTCHA Enterprise configuration.", { retry: true, signOut: true });
+  } else if (code === "APP_CHECK_REQUIRED" || code === "APP_CHECK_NOT_CONFIGURED" ||
+      code === "INVALID_APP_CHECK_TOKEN" || code === "INVALID_APP_CHECK_CLAIMS" ||
+      code === "APP_CHECK_APP_MISMATCH" || code === "UNKNOWN_APP_CHECK_KEY" ||
+      code === "INVALID_APP_CHECK_SIGNATURE" || code === "APP_CHECK_NOT_INITIALIZED" ||
+      code === "APP_CHECK_TOKEN_MISSING" || code === "APP_CHECK_TOKEN_UNAVAILABLE") {
+    setDeviceGate("App verification failed", error?.message || ("Firebase App Check rejected this device request (" + code + "). Check the Preview reCAPTCHA Enterprise setup and token generation."), { retry: true, signOut: true });
   } else if (code === "DEVICE_REGISTRY_NOT_CONFIGURED" || code === "SERVER_CONFIGURATION_ERROR") {
     setDeviceGate("Device security is not configured", "The device registry is not connected in this environment yet. Access remains blocked until the backend binding and Firebase verification configuration are set.", { retry: true, signOut: true });
   } else {
