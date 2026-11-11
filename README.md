@@ -103,6 +103,15 @@ Facebook and Instagram links currently open their general sites because official
 
 The feature branch `feature/personal-qr-payments` adds subscription checkout, payment approval, coupon cards, course/year entitlements, ten-question previews and a gold liquid-glass Premium button.
 
+### Pages Production bindings (tracked in GitHub)
+
+The Production binding reference is stored separately in `wrangler.production.jsonc`. It is not the root `wrangler.jsonc`, and does not change Cloudflare Pages' dashboard-managed bindings by itself. It records:
+- `DB` → `drmcq-production-db` (`58fb15bd-fa1c-42ba-9bc7-1b48bacb8d1b`).
+- `AI` → Workers AI.
+- `DRMCQ_DEVICE_REGISTRY` → existing Production Worker `drmcq-device-registry`.
+
+The separate schema file is `migrations/0001_production_ai_library.sql`. Apply it only to the Production database after the Pages Production `DB` and `AI` bindings have been added and verified. The Preview checker verifies that the two D1 IDs and the two device-registry Worker names remain different.
+
 ### Pages Preview bindings (tracked in GitHub)
 
 The Preview binding reference is stored in `wrangler.preview.jsonc` so the binding names and target resources are visible and reviewable in GitHub. It deliberately does not use the reserved root `wrangler.jsonc` filename or set `pages_build_output_dir`; Cloudflare Pages Git deployments therefore continue to use the already-configured dashboard bindings as their source of truth. The `env.preview` configuration maps:
@@ -212,7 +221,7 @@ The checked-in `wrangler.preview.jsonc` is a reference for the isolated Preview 
 
 Before merging/deploying this release to Production, verify all of the following in the **Production** environment of the DrMCQ Pages project:
 
-1. **D1:** create or select a dedicated Production D1 database (never `drmcq-preview-db`), bind it as `DB`, and apply `migrations/0001_preview_ai_library.sql`. Back up/retain any existing production AI data before changing the AI storage path.
+1. **D1:** use the dedicated Production database `drmcq-production-db` (ID `58fb15bd-fa1c-42ba-9bc7-1b48bacb8d1b`, never `drmcq-preview-db`), bind it as `DB`, and apply `migrations/0001_production_ai_library.sql`. Back up/retain any existing production AI data before changing the AI storage path.
 2. **Workers AI:** bind the Production Workers AI service as `AI`.
 3. **Device registry:** bind `DRMCQ_DEVICE_REGISTRY` to the existing Production `UserDeviceRegistry` Durable Object namespace served by `drmcq-device-registry`. Do not point it at the Preview Worker.
 4. **Firebase:** verify `FIREBASE_PROJECT_ID=drmcq-fe509`, the matching Production `FIREBASE_WEB_CONFIG_JSON`, `FIREBASE_API_KEY`, the matching `FIREBASE_SERVICE_ACCOUNT_JSON`, and App Check values for the Production web app. Never copy Preview credentials or secrets to Production.

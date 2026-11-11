@@ -25,12 +25,35 @@ assert.deepEqual(preview.durable_objects.bindings[0], {
   script_name: "drmcq-device-registry-preview"
 }, "Device registry must target the existing Preview Durable Object Worker.");
 
-assert.equal(config.env?.production, undefined,
-  "Do not add a production environment binding configuration in the Preview-only branch.");
+const productionConfig = JSON.parse(await readFile(new URL("wrangler.production.jsonc", root), "utf8"));
+const production = productionConfig.env?.production;
+
+assert.equal(productionConfig.name, "drmcq", "Production config must target the DrMCQ Pages project.");
+assert.equal(productionConfig.pages_build_output_dir, undefined,
+  "Reference configuration must not override Cloudflare Pages dashboard deployment settings.");
+assert.equal(productionConfig.compatibility_date, "2026-10-14");
+assert.ok(production, "Production binding reference must exist.");
+assert.deepEqual(production.d1_databases, [{
+  binding: "DB",
+  database_name: "drmcq-production-db",
+  database_id: "58fb15bd-fa1c-42ba-9bc7-1b48bacb8d1b"
+}], "Production DB must point to the dedicated Production D1 database.");
+assert.notEqual(production.d1_databases[0].database_id, preview.d1_databases[0].database_id,
+  "Production and Preview must never share a D1 database.");
+assert.equal(production.ai?.binding, "AI", "Production Workers AI binding must be named AI.");
+assert.deepEqual(production.durable_objects?.bindings, [{
+  name: "DRMCQ_DEVICE_REGISTRY",
+  class_name: "UserDeviceRegistry",
+  script_name: "drmcq-device-registry"
+}], "Production must use the existing Production device-registry Worker, not Preview.");
+
+await access(new URL("migrations/0001_production_ai_library.sql", root));
+
+
 
 await Promise.all([
   access(new URL("payment-qr/esewa.png", root)),
   access(new URL("payment-qr/khalti.png", root))
 ]);
 
-console.log("DrMCQ Preview binding reference and QR assets verified; Cloudflare Pages dashboard remains deployment source of truth.");
+console.log("DrMCQ Preview and Production binding references are isolated and verified; Cloudflare Pages dashboard remains deployment source of truth.");
