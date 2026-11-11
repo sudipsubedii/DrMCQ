@@ -1,5 +1,7 @@
 # DrMCQ registered-device backend
 
+Preview deployment is managed from the `feature/personal-qr-payments` branch using Cloudflare Workers Builds. The configured Worker root is `device-registry-worker`; use the Preview Worker config in this directory only. Do not deploy the production config during Preview testing.
+
 This directory contains a separate Cloudflare Worker that owns the SQLite-backed Durable Object used to enforce the two-registered-device limit.
 
 ## Architecture
