@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { buildQuestionUploadBatches } from "../question-upload-batches.js";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
@@ -133,5 +134,38 @@ assert.match(shared, /action: "check-session"/, "Every protected API request mus
 assert.match(auth, /body: \{ action: "activate-session" \}/, "Successful device verification must activate the current device session.");
 assert.match(auth, /body: \{ action: "release-session" \}/, "Sign-out must release the active session while preserving the trusted device.");
 assert.match(auth, /code === "SESSION_REPLACED"/, "The UI must block a device whose active session was replaced.");
+
+
+const uploadQuestions = Array.from({ length: 1001 }, (_, index) => ({
+  question: "Question " + index,
+  options: ["Option A", "Option B", "Option C", "Option D"],
+  correct_option: index % 4
+}));
+const uploadBatches = buildQuestionUploadBatches({
+  bankId: "x".repeat(32),
+  questions: uploadQuestions,
+  topic: "Regression topic"
+});
+assert.ok(uploadBatches.length > 3, "Large imports should be split into multiple upload batches.");
+let nextUploadOrder = 0;
+for (const batch of uploadBatches) {
+  assert.ok(batch.questions.length <= 400, "A batch must not exceed the server question-count limit.");
+  assert.equal(batch.startOrder, nextUploadOrder, "Question batches must retain contiguous order offsets.");
+  assert.ok(JSON.stringify(batch).length <= 1_800_000, "A batch must stay below the safe Pages request-body limit.");
+  nextUploadOrder += batch.questions.length;
+}
+assert.equal(nextUploadOrder, uploadQuestions.length, "Batching must preserve every question.");
+assert.equal(uploadBatches.flatMap(batch => batch.questions).at(-1).topic, "Regression topic");
+assert.throws(
+  () => buildQuestionUploadBatches({
+    bankId: "x".repeat(32),
+    questions: [{ question: "x".repeat(1_900_000), options: ["A", "B"], correct_option: 0 }],
+    topic: "Too large"
+  }),
+  /too large for a safe upload request/,
+  "A single oversized question must be rejected before creating a draft bank."
+);
+assert.match(auth, /buildQuestionUploadBatches/);
+assert.match(auth, /plannedBatches\.map\(batch => \(\{ \.\.\.batch, bankId: created\.id \}\)\)/);
 
 console.log("DrMCQ security invariants passed.");
