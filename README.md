@@ -2,7 +2,7 @@
 
 ## Current deployment status
 
-Production must remain unchanged while this branch is being hardened. Preview must use an isolated staging Firebase project, Preview Durable Object namespace, Preview D1 database and Preview R2 bucket. Do not publish Firestore rules to a Firebase project shared with the live site until an explicitly approved production cutover.
+Production must remain unchanged while this branch is being hardened. Preview must use an isolated staging Firebase project, Preview Durable Object namespace and Preview D1 database. Do not publish Firestore rules to a Firebase project shared with the live site until an explicitly approved production cutover.
 
 ## Firebase Authentication
 
@@ -75,7 +75,7 @@ These cannot be configured by GitHub commits:
 2. **Admin identity:** enable Google 2-Step Verification on every Google account in `DRMCQ_ADMIN_EMAILS`. Native Firebase TOTP/SMS MFA enforcement is not enabled by this branch; it requires Identity Platform and a second-factor sign-in/enrollment flow, which is not implemented yet.
 3. **Firebase App Check:** register the Preview web app, add reCAPTCHA Enterprise, and set the four Preview values above. Once the site key is set, token verification is enforced by default. Test valid token traffic and every protected endpoint before opening Preview to users.
 4. **Cloudflare bindings:** bind the Preview D1 database as `DB`, Workers AI as `AI`, the Preview device Durable Object as `DRMCQ_DEVICE_REGISTRY`, and the Pages static assets `payment-qr/esewa.png` and `payment-qr/khalti.png`. Verify the D1 binding and schema before enabling Preview traffic; rate limiting and audit writes fail closed if D1 is absent or unavailable.
-5. **Private payments:** set `DRMCQ_PAYMENT_METHODS_JSON` as a Cloudflare Secret; upload only to the private R2 bucket. Confirm the bucket has no public development URL or custom public domain.
+5. **Payment setup:** set `DRMCQ_PAYMENT_METHODS_JSON` as a Cloudflare Secret and add the two student-facing QR images as Pages assets at `payment-qr/esewa.png` and `payment-qr/khalti.png`. No R2 bucket is required.
 6. **WAF and budgets:** add Cloudflare IP-based rate limits for device registration, authentication helper routes, AI generation and payment submission. Configure Workers AI usage/budget alerts; the app's daily neuron ceiling is not a Cloudflare account billing cap.
 7. **Firestore backup and restore:** schedule regular Firestore exports to a separately secured Google Cloud Storage bucket, define retention/lifecycle rules, and periodically test a restore. Keep production and Preview backups separated.
 8. **API key restrictions:** restrict the Firebase browser API key to the required Firebase APIs and approved website origins after testing both browser and Pages Function Identity Toolkit calls. It is public configuration, not a secret.
@@ -169,7 +169,7 @@ Do not use the Production Durable Object namespace for Preview. The Preview Fire
 2. Sign in with the verified administrator account and open Payment requests.
 3. Configure Preview-only test prices in the admin panel; confirm they persist after refresh. Verify payment submission stays blocked until all three prices and private QR assets are configured.
 4. Create and test percentage, fixed and free coupons, including expiry, redemption limits and disable/enable.
-5. Configure the private R2 bucket and wallet metadata first. Submit a scoped payment claim for one test programme/year/term and confirm it appears under Awaiting approval.
+5. Configure the Pages QR assets and wallet metadata first. Submit a scoped payment claim for one test programme/year/term and confirm it appears under Awaiting approval.
 6. Approve it and confirm it moves to Reviewed requests, then verify the student sees the gold tick and only that programme/year opens.
 7. Confirm a different year/course remains locked; confirm its ten-question preview returns no more than ten questions.
 8. Verify AI explanations also require the matching course/year entitlement.
