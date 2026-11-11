@@ -447,6 +447,10 @@ function showAccountDetails(user) {
 
 }
 function showUser(user) {
+  // Restore the Google button whenever Firebase changes auth state. This clears
+  // the previous session's loading label after sign-out and after OAuth completes.
+  const googleButton = $("#googleSignInBtn");
+  if (googleButton) busy(googleButton, false);
   // Never carry a previous account's Premium marker into a new auth session.
   const premiumBadge = $("#studyPremiumBadge");
   premiumBadge?.classList.add("hidden");
