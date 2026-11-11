@@ -2,7 +2,7 @@
 
 ## Current deployment status
 
-Production must remain unchanged while this branch is being hardened. Preview must use an isolated staging Firebase project, Preview Durable Object namespace and Preview D1 database. Do not publish Firestore rules to a Firebase project shared with the live site until an explicitly approved production cutover.
+The Preview implementation is hardened and its build/security checks pass. Production must not be switched merely by merging code: the live `main` environment currently uses the legacy OpenAI + KV AI allowance path, while this release uses Cloudflare Workers AI plus a D1-backed shared explanation library, D1-backed API rate limiting/audit, and the registered-device Durable Object. Before the Production cutover, configure separate Production resources and verify them independently. Never reuse the Preview Firebase project, D1 database, or Durable Object namespace in Production. Do not publish the strict Firestore rules until the live client has been verified to use the protected Pages APIs rather than direct protected-collection access.
 
 ## Firebase Authentication
 
@@ -204,3 +204,20 @@ Keep the existing `https://drmcq-fe509.firebaseapp.com/__/auth/handler` URI as w
 ## Production launch safety for Premium pricing
 
 Subscription checkout remains disabled until an administrator explicitly enters and saves all three live prices (1, 6 and 12 months) in Payment requests → Subscription settings. Existing Preview/test prices are not treated as production-approved prices. The backend enforces this with `pricingConfigured=true`; payment requests and coupon redemption cannot activate an entitlement until the administrator saves pricing. Do not leave test prices such as NPR 1 in a live configuration.
+
+
+## Production cutover checklist (required before switching main)
+
+The checked-in `wrangler.preview.jsonc` is a reference for the isolated Preview bindings only. It is intentionally not named `wrangler.jsonc`, so Cloudflare Pages Git deployments keep the existing dashboard-managed binding configuration.
+
+Before merging/deploying this release to Production, verify all of the following in the **Production** environment of the DrMCQ Pages project:
+
+1. **D1:** create or select a dedicated Production D1 database (never `drmcq-preview-db`), bind it as `DB`, and apply `migrations/0001_preview_ai_library.sql`. Back up/retain any existing production AI data before changing the AI storage path.
+2. **Workers AI:** bind the Production Workers AI service as `AI`.
+3. **Device registry:** bind `DRMCQ_DEVICE_REGISTRY` to the existing Production `UserDeviceRegistry` Durable Object namespace served by `drmcq-device-registry`. Do not point it at the Preview Worker.
+4. **Firebase:** verify `FIREBASE_PROJECT_ID=drmcq-fe509`, the matching Production `FIREBASE_WEB_CONFIG_JSON`, `FIREBASE_API_KEY`, the matching `FIREBASE_SERVICE_ACCOUNT_JSON`, and App Check values for the Production web app. Never copy Preview credentials or secrets to Production.
+5. **Administrator and payments:** verify Production administrator allowlisting and payment configuration, and confirm the Firestore `paymentSettings/default` prices are the intended public prices. Validate eSewa/Khalti QR assets and wallet details.
+6. **Firestore rules and access:** inspect the current live UI/network behaviour, take a Firestore backup, then schedule rules deployment only as part of the coordinated cutover. The rules in this repository deny direct client access to protected collections and must not be deployed ahead of the new API-backed client.
+7. **Smoke tests:** validate signup/login, registered-device enforcement, question-bank read and upload, Premium full access vs ten-question demo, payment request and admin approval, AI generation and shared-library reuse, quota enforcement, history, and mobile/desktop rendering on the Production hostname.
+
+If any binding, secret, migration, rule, or backup check is missing, do not merge for automatic Production deployment yet. Keep the current live site available while completing the cutover prerequisites.
