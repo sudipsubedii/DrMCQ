@@ -204,7 +204,7 @@ export class UserDeviceRegistry extends DurableObject {
     if (result.error) {
       return json({ error: result.error, message: "This browser is not registered for this account." }, 403);
     }
-    return json({ ok: true, maximumDevices: MAX_DEVICES, devices: result.devices });
+    return json({ ok: true, maximumDevices: MAX_DEVICES, devices: result.devices, sessionActive: result.sessionActive });
   }
 
 
