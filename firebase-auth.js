@@ -345,6 +345,8 @@ function showDeviceAccessFailure(error, run) {
     setDeviceGate("This device is not registered", "This browser is not one of the account's registered devices. Sign in from a trusted device and register this browser after removing an existing device.", { retry: true, signOut: true });
   } else if (code === "SESSION_REPLACED") {
     setDeviceGate("Session moved to another device", "Your account is active on another registered device. This browser is blocked. Sign in again here to move the active session back to this device.", { retry: true, signOut: true });
+  } else if (code === "INVALID_DEVICE_CREDENTIAL") {
+    setDeviceGate("Device credential rejected", "The Preview API returned HTTP " + (error?.status || 400) + " (INVALID_DEVICE_CREDENTIAL). The browser's device credential was not accepted by the server. Do not clear site data or register another device yet; that could consume another device slot.", { retry: true, signOut: true });
   } else if (code === "APP_CHECK_REQUIRED" || code === "APP_CHECK_NOT_CONFIGURED" ||
       code === "INVALID_APP_CHECK_TOKEN" || code === "INVALID_APP_CHECK_CLAIMS" ||
       code === "APP_CHECK_APP_MISMATCH" || code === "UNKNOWN_APP_CHECK_KEY" ||
@@ -354,7 +356,9 @@ function showDeviceAccessFailure(error, run) {
   } else if (code === "DEVICE_REGISTRY_NOT_CONFIGURED" || code === "SERVER_CONFIGURATION_ERROR") {
     setDeviceGate("Device security is not configured", "The device registry is not connected in this environment yet. Access remains blocked until the backend binding and Firebase verification configuration are set.", { retry: true, signOut: true });
   } else {
-    setDeviceGate("We couldn't verify this device", error?.message || "Access is blocked until DrMCQ can verify the device. Check your connection and retry.", { retry: true, signOut: true });
+    const diagnostic = [code, error?.status ? "HTTP " + error.status : ""].filter(Boolean).join(" · ");
+    const detail = (error?.message || "Access is blocked until DrMCQ can verify the device. Check your connection and retry.") + (diagnostic ? " [" + diagnostic + "]" : "");
+    setDeviceGate("Device verification failed", detail, { retry: true, signOut: true });
   }
 }
 
