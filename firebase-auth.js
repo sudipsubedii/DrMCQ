@@ -380,8 +380,16 @@ async function periodicDeviceVerification() {
 
 $("#deviceGateRetryBtn")?.addEventListener("click", retryDeviceAccess);
 $("#deviceGateSignOutBtn")?.addEventListener("click", async () => {
-  try { if (auth) await signOut(auth); }
-  catch (error) { setDeviceGate("Sign-out failed", explain(error), { retry: true, signOut: true }); }
+  try {
+    if (auth?.currentUser && currentDeviceCredential) {
+      try {
+        await deviceApiRequest(auth.currentUser, currentDeviceCredential, { method: "POST", body: { action: "release-session" } });
+      } catch {}
+    }
+    if (auth) await signOut(auth);
+  } catch (error) {
+    setDeviceGate("Sign-out failed", explain(error), { retry: true, signOut: true });
+  }
 });
 $("#refreshDevicesBtn")?.addEventListener("click", () => refreshRegisteredDevices());
 document.addEventListener("visibilitychange", () => { if (!document.hidden) periodicDeviceVerification(); });
