@@ -96,7 +96,7 @@ function getPaymentMethods(env) {
       label,
       walletId,
       holder,
-      configured: Boolean(walletId && holder && env.DRMCQ_PAYMENT_QR)
+      configured: Boolean(walletId && holder)
     };
   }
   return methods;
@@ -306,13 +306,18 @@ async function handleGet(request, env, user) {
     const settings = await getPaymentSettings(env);
     const paymentMethods = getPaymentMethods(env);
     let paymentQrConfigured = false;
-    if (env.DRMCQ_PAYMENT_QR && typeof env.DRMCQ_PAYMENT_QR.head === "function") {
+    if (env.ASSETS && typeof env.ASSETS.fetch === "function") {
       try {
+        const checkAsset = async method => {
+          const assetUrl = new URL("/payment-qr/" + method + ".png", request.url);
+          const response = await env.ASSETS.fetch(new Request(assetUrl, { method: "HEAD" }));
+          return response.ok;
+        };
         const [esewaQr, khaltiQr] = await Promise.all([
-          env.DRMCQ_PAYMENT_QR.head("esewa.png"),
-          env.DRMCQ_PAYMENT_QR.head("khalti.png")
+          checkAsset("esewa"),
+          checkAsset("khalti")
         ]);
-        paymentQrConfigured = Boolean(esewaQr && khaltiQr);
+        paymentQrConfigured = esewaQr && khaltiQr;
       } catch {}
     }
     return json({
