@@ -25,7 +25,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Audit installed dependencies
         run: npm audit --audit-level=high
-      - name: Run syntax and security checks
+      - name: Run syntax, security, and Pages binding checks
         run: npm run check
       - name: Build optimized Pages output
         run: npm run build
@@ -37,5 +37,7 @@ jobs:
           test -s dist/curriculum.json
           test -s dist/functions/api/ai-library.js
           test -s dist/functions/api/ask-explanation.js
+          test -s dist/payment-qr/esewa.png
+          test -s dist/payment-qr/khalti.png
           grep -q 'assets/build/.*-[A-Z0-9a-z_-]*\.js' dist/index.html
           grep -q 'assets/build/app-styles-[A-Z0-9a-z_-]*\.css' dist/index.html

@@ -103,6 +103,17 @@ Facebook and Instagram links currently open their general sites because official
 
 The feature branch `feature/personal-qr-payments` adds subscription checkout, payment approval, coupon cards, course/year entitlements, ten-question previews and a gold liquid-glass Premium button.
 
+### Pages Preview bindings (tracked in GitHub)
+
+The Preview Pages bindings are defined in the root `wrangler.jsonc` file so the binding names and target resources are visible and reviewable in GitHub. The `env.preview` configuration maps:
+- `DB` to the existing isolated `drmcq-preview-db` database.
+- `AI` to Workers AI.
+- `DRMCQ_DEVICE_REGISTRY` to the existing `drmcq-device-registry-preview` Worker and `UserDeviceRegistry` class.
+
+The file also sets the Pages build output to `./dist` and retains the Preview compatibility date shown in Cloudflare. The Preview configuration is validated by `scripts/check-pages-config.mjs` during every CI check.
+
+**Preview-only scope:** this branch intentionally does not define `env.production`. Do not merge this Wrangler configuration into the Production branch until the live Production D1 database and Durable Object bindings have been separately verified and explicitly added to a reviewed Production configuration. Firebase service-account credentials and other secrets remain encrypted Cloudflare secrets; never put secret values in this file.
+
 ### Payment QR images and wallet configuration
 
 No R2 bucket, additional storage subscription or wallet Secret is required. The two student-facing QR images are version-controlled Pages static assets at `payment-qr/esewa.png` and `payment-qr/khalti.png`. The wallet holder and ID match the existing Production checkout: Sandeep Subedi, 9745997040. These are intentionally public payment details and QR codes; use only QR images intended to be shared with students.
