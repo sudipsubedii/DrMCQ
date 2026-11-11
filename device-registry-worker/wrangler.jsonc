@@ -4,12 +4,6 @@
   "main": "src/index.js",
   "compatibility_date": "2026-10-17",
   "workers_dev": true,
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": ["UserDeviceRegistry"]
-    }
-  ],
   "durable_objects": {
     "bindings": [
       {
