@@ -13,6 +13,8 @@ let selectedYear = "";
 let selectedPlanCode = "1m";
 let isAdminUser = false;
 let paymentsInitialized = false;
+let subscriptionExpiryTimer = null;
+let lastPaymentDataRefreshAt = 0;
 
 function setMessage(node, message, error = false) {
   if (!node) return;
@@ -238,6 +240,7 @@ function createWhatsAppLinks(request) {
   $("#paymentWhatsAppNote").textContent = "WhatsApp opens with a prepared message. You must tap Send in WhatsApp; the request is already saved in DrMCQ.";
 }
 async function refreshPaymentData() {
+  lastPaymentDataRefreshAt = Date.now();
   const auth = window.drmcqAuth;
   if (!auth?.isDeviceAuthorized?.()) return;
   const params = selectedProgram && selectedYear ? { plan: selectedPlanCode } : {};
@@ -257,7 +260,42 @@ async function refreshPaymentData() {
   renderSubscription(mine);
   renderHistory(mine.requests || []);
   renderPremiumBadge();
+  scheduleSubscriptionExpiryRefresh();
+  window.dispatchEvent(new Event("drmcq-subscription-status-updated"));
 }
+function scheduleSubscriptionExpiryRefresh() {
+  if (subscriptionExpiryTimer !== null) window.clearTimeout(subscriptionExpiryTimer);
+  subscriptionExpiryTimer = null;
+  const now = Date.now();
+  const nextExpiry = mySubscriptions
+    .filter(item => item?.status === "active")
+    .map(item => Date.parse(item.expiresAt || ""))
+    .filter(value => Number.isFinite(value) && value > now)
+    .sort((a, b) => a - b)[0];
+  if (!nextExpiry) return;
+  const delay = Math.max(250, Math.min(2147483000, nextExpiry - now + 250));
+  subscriptionExpiryTimer = window.setTimeout(async () => {
+    subscriptionExpiryTimer = null;
+    if (!window.drmcqAuth?.isDeviceAuthorized?.()) return;
+    try {
+      await refreshPaymentData();
+    } catch (error) {
+      console.warn("DrMCQ subscription expiry refresh failed:", error.message);
+      scheduleSubscriptionExpiryRefresh();
+    }
+  }, delay);
+}
+async function refreshPaymentStatusOnReturn() {
+  if (document.hidden || !window.drmcqAuth?.isDeviceAuthorized?.()) return;
+  if (Date.now() - lastPaymentDataRefreshAt < 60000) return;
+  try {
+    await refreshPaymentData();
+  } catch (error) {
+    console.warn("DrMCQ subscription status refresh failed:", error.message);
+  }
+}
+document.addEventListener("visibilitychange", refreshPaymentStatusOnReturn);
+window.addEventListener("focus", refreshPaymentStatusOnReturn);
 async function refreshQuote() {
   if (!selectedProgram || !selectedYear) {
     currentQuote = null;
