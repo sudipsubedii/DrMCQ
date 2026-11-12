@@ -339,6 +339,9 @@ async function removeRegisteredDevice(deviceId, button) {
 
 function showDeviceAccessFailure(error, run) {
   if (run !== deviceAccessRun) return;
+  const retryButton = $("#deviceGateRetryBtn");
+  retryButton.textContent = "Try again";
+  retryButton.dataset.takeover = "false";
   deviceAccessAuthorized = false;
   currentDeviceCredential = null;
   document.documentElement.dataset.drmcqDeviceAccess = "blocked";
