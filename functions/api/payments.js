@@ -255,9 +255,8 @@ async function makeSubscriptionWrite(env, uid, requestRecord, requestId, now) {
   const userPath = "users/" + encodeURIComponent(uid);
   const userDoc = await getDocument(env, userPath);
   const userFields = decodeFields(userDoc?.fields || {});
-  const existing = Array.isArray(userFields.subscriptions)
-    ? userFields.subscriptions
-    : (userFields.subscription ? [userFields.subscription] : []);
+  const modern = Array.isArray(userFields.subscriptions) ? userFields.subscriptions : [];
+  const existing = modern.length ? modern : (userFields.subscription ? [userFields.subscription] : []);
   const program = String(requestRecord.program || "");
   const year = String(requestRecord.year || "");
   const months = Math.max(1, Math.min(12, Number(requestRecord.durationMonths) || 1));
