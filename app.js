@@ -413,7 +413,7 @@ function renderTopics(program,year,subject){
 }
 async function startSavedDemoPreview(program,year){
  if(!window.drmcqAuth?.isDeviceAuthorized?.()){$("#authDialog")?.showModal();showToast("Sign in and verify this device to review your saved preview.");return;}
- searchRunId++;const runId=searchRunId;screenLifecycle.clear("search-debounce");cancelAutoNext();
+ setBulkReviewMode(false);searchRunId++;const runId=searchRunId;screenLifecycle.clear("search-debounce");cancelAutoNext();
  screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;bulkReviewMode=false;
  path={program,year:String(year),subject:null,topic:"Saved free preview",previewOnly:true};
  questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];examAnswers={};
@@ -959,4 +959,13 @@ window.addEventListener("drmcq-device-access-ready",()=>{loadMyBookmarks({force:
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-payments-ready",()=>{if(path?.program)renderYears(path.program);updateStats()});
+window.addEventListener("drmcq-subscription-status-updated",()=>{
+ if(!path?.program||!path?.year||path.previewOnly||examMode||isExamResult)return;
+ if(window.drmcqPayments?.hasAccess?.(path.program,String(path.year))===true)return;
+ if($("#quizSection")?.classList.contains("hidden"))return;
+ const program=path.program,year=String(path.year),subject=path.subject,topic=path.topic;
+ if(!subject||!topic)return;
+ showToast("Premium access for "+program+" Year "+year+" has expired. Switching to the available free preview.");
+ startDemoPreview(program,year,[{subject,topic}]);
+});
 init();
