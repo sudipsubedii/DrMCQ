@@ -1,4 +1,4 @@
-const CACHE_NAME = "drmcq-static-v9";
+const CACHE_NAME = "drmcq-static-v10";
 const APP_SHELL = [
   "/",
   "/index.html",
