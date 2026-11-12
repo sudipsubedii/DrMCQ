@@ -240,7 +240,6 @@ function createWhatsAppLinks(request) {
   $("#paymentWhatsAppNote").textContent = "WhatsApp opens with a prepared message. You must tap Send in WhatsApp; the request is already saved in DrMCQ.";
 }
 async function refreshPaymentData() {
-  lastPaymentDataRefreshAt = Date.now();
   const auth = window.drmcqAuth;
   if (!auth?.isDeviceAuthorized?.()) return;
   const params = selectedProgram && selectedYear ? { plan: selectedPlanCode } : {};
@@ -260,6 +259,7 @@ async function refreshPaymentData() {
   renderSubscription(mine);
   renderHistory(mine.requests || []);
   renderPremiumBadge();
+  lastPaymentDataRefreshAt = Date.now();
   scheduleSubscriptionExpiryRefresh();
   window.dispatchEvent(new Event("drmcq-subscription-status-updated"));
 }
