@@ -5,7 +5,12 @@
 .bulk-review-toolbar>div:first-child{min-width:0}
 .bulk-review-toolbar strong{font-size:14px}
 .bulk-review-toolbar p{margin:5px 0 0;color:var(--muted);font-size:11px}
-.bulk-review-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bulk-review-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bulk-show-answers{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+.bulk-show-answers input{width:16px;height:16px;accent-color:var(--green)}
+.bulk-question-heading-meta{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.bulk-question-bookmark{min-height:32px;padding:6px 10px;font-size:11px;white-space:nowrap}
+.bulk-question-bookmark:disabled{opacity:.55;cursor:not-allowed}
 .bulk-review-actions .button{white-space:nowrap}
 .bulk-review-list{display:grid;gap:14px}
 .bulk-question-card{padding:clamp(18px,3vw,25px);background:var(--surface);border:1px solid var(--line);border-radius:17px;box-shadow:0 5px 20px rgba(20,50,30,.045);break-inside:avoid}
@@ -25,7 +30,7 @@
 .bulk-explanation{margin-top:10px;padding:12px 13px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
 .bulk-explanation strong{font-size:11px}
 .bulk-explanation p{margin:6px 0 0;font-size:12px;line-height:1.65;white-space:pre-wrap}
-@media(max-width:650px){.quiz-topline{align-items:flex-start;flex-direction:column}.quiz-topline-actions{width:100%}.quiz-topline-actions .button{flex:1}.bulk-review-toolbar{align-items:stretch;flex-direction:column}.bulk-review-actions{display:grid;grid-template-columns:1fr 1fr}.bulk-review-actions .button{white-space:normal;font-size:11px;padding:10px 8px}}
+@media(max-width:650px){.quiz-topline{align-items:flex-start;flex-direction:column}.quiz-topline-actions{width:100%}.quiz-topline-actions .button{flex:1}.bulk-review-toolbar{align-items:stretch;flex-direction:column}.bulk-review-actions{display:grid;grid-template-columns:1fr 1fr}.bulk-show-answers{grid-column:1/-1;justify-content:flex-start}.bulk-review-actions .button{white-space:normal;font-size:11px;padding:10px 8px}}
 @media print{
  @page{size:auto;margin:14mm}
  body{background:#fff!important;color:#111!important}
