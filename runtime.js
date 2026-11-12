@@ -139,37 +139,7 @@ export const screenLifecycle = (() => {
 })();
 
 export function startINPMonitoring() {
-  if (typeof PerformanceObserver === "undefined" ||
-      !PerformanceObserver.supportedEntryTypes?.includes("event")) return;
-  const interactions = new Map();
-  let previousValue = 0;
-  let observer;
-  try {
-    observer = new PerformanceObserver(list => {
-      for (const entry of list.getEntries()) {
-        const interactionId = Number(entry.interactionId) || 0;
-        if (!interactionId || !Number.isFinite(entry.duration)) continue;
-        interactions.set(interactionId, Math.max(interactions.get(interactionId) || 0, entry.duration));
-      }
-      if (!interactions.size) return;
-      const values = [...interactions.values()].sort((a, b) => b - a);
-      // Approximate the 98th-percentile interaction latency from observed interactions.
-      const index = Math.min(values.length - 1, Math.floor(values.length * 0.02));
-      const value = Math.max(0, Math.round(values[index]));
-      const report = {
-        value,
-        rating: value <= 200 ? "good" : value <= 500 ? "needs-improvement" : "poor",
-        id: "drmcq-native-inp",
-        delta: Math.max(0, value - previousValue)
-      };
-      previousValue = value;
-      window.drmcqWebVitals = { ...(window.drmcqWebVitals || {}), INP: report };
-      document.documentElement.dataset.inpMs = String(report.value);
-      if (report.value > 200) console.warn("DrMCQ interaction latency exceeds the 200 ms target:", report);
-    });
-    observer.observe({ type: "event", buffered: true, durationThreshold: 16 });
-    window.addEventListener("pagehide", () => observer.disconnect(), { once: true });
-  } catch {
-    observer?.disconnect();
-  }
+  // Monitoring is deliberately disabled in the unbundled static Pages build.
+  // The previous web-vitals bare-module import requires a bundler and cannot be
+  // resolved by browsers when the Pages project serves source files directly.
 }
