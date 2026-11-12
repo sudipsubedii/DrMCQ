@@ -122,8 +122,12 @@ export async function onRequestGet({ request, env }) {
   const credential = getDeviceCredential(request);
   if (!credential) return json({ error: "INVALID_DEVICE_CREDENTIAL" }, 400);
 
+  const requestedAction = new URL(request.url).searchParams.get("action") || "list";
+  if (!["list", "check-session"].includes(requestedAction)) {
+    return json({ error: "INVALID_ACTION" }, 400);
+  }
   return runRegistryOperation(env, auth.user.uid, {
-    action: "list",
+    action: requestedAction,
     credential
   });
 }
@@ -182,7 +186,7 @@ export async function onRequestPost({ request, env }) {
     });
   }
 
-  if (body.action === "activate-session" || body.action === "release-session") {
+  if (["activate-session", "bootstrap-session", "release-session"].includes(body.action)) {
     return runRegistryOperation(env, auth.user.uid, {
       action: body.action,
       credential
