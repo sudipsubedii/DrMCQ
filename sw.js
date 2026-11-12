@@ -3,16 +3,29 @@ const APP_SHELL = [
   "/",
   "/index.html",
   "/offline.html",
+  "/privacy.html",
+  "/terms.html",
   "/manifest.webmanifest",
   "/styles.css",
+  "/app.css",
+  "/payments.css",
+  "/app-enhancements.css",
   "/curriculum.json",
   "/app.js",
+  "/runtime.js",
+  "/exam-mode.js",
+  "/admin-tools.js",
   "/firebase-auth.js?v=same-origin-auth-proxy-20261105-1",
+  "/question-upload-batches.js",
   "/payments-loader.js",
+  "/payments.js",
   "/service-worker-register.js",
-  "/firebase-config.js",
-  "/assets/logos/app-icon.svg"
-];
+  "/json-import-worker.js",
+  "/assets/logos/app-icon.svg",
+  "/assets/logos/programmes.svg",
+  "/payment-qr/esewa.png",
+  "/payment-qr/khalti.png"
+]
 
 self.addEventListener("install", event => {
   event.waitUntil(
