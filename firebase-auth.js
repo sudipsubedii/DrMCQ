@@ -1,13 +1,19 @@
+import { fetchWithRetry } from "./runtime.js";
+import { buildQuestionUploadBatches } from "./question-upload-batches.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
-  getAuth, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup,
-  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
+  initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getFirebaseAppCheckToken
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
+import {
+  getAuth, browserLocalPersistence, setPersistence, onAuthStateChanged, signOut,
+  GoogleAuthProvider, signInWithPopup,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
 const $ = selector => document.querySelector(selector);
 const dialog = $("#authDialog");
 const message = $("#authMessage");
-let auth = null, authMode = "signin";
+let auth = null, authMode = "signin", appCheck = null, appCheckRequired = false;
 const DEVICE_CREDENTIAL_STORAGE_PREFIX = "drmcq.device.credential.v1:";
 const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 let deviceAccessAuthorized = false;
@@ -22,7 +28,30 @@ function requireTrustedDevice() {
 function setDeviceGate(title, detail, { checking = false, retry = false, signOut = false } = {}) {
   const gate = $("#deviceAccessGate");
   if (!gate) return;
-  gate.classList.remove("hidden");
+  const statusId = "deviceVerificationStatus";
+  let status = document.getElementById(statusId);
+
+  if (checking) {
+    gate.classList.add("hidden");
+    if (!status) {
+      status = document.createElement("span");
+      status.id = statusId;
+      status.className = "device-verification-status";
+      status.style.cssText = "display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--muted);font-size:11px;font-weight:650";
+      status.setAttribute("role", "status");
+      status.setAttribute("aria-live", "polite");
+      const topbar = document.querySelector(".topbar");
+      if (topbar) topbar.append(status);
+    }
+    if (status) status.textContent = "Verifying this device…";
+  } else if (title === "Sign in to continue") {
+    status?.remove();
+    gate.classList.add("hidden");
+  } else {
+    status?.remove();
+    gate.classList.remove("hidden");
+  }
+
   $("#deviceGateTitle").textContent = title;
   $("#deviceGateMessage").textContent = detail;
   $("#deviceGateSpinner").classList.toggle("hidden", !checking);
@@ -32,6 +61,7 @@ function setDeviceGate(title, detail, { checking = false, retry = false, signOut
 }
 
 function releaseDeviceGate() {
+  $("#deviceVerificationStatus")?.remove();
   $("#deviceAccessGate")?.classList.add("hidden");
   document.documentElement.dataset.drmcqDeviceAccess = "trusted";
 }
@@ -79,13 +109,54 @@ function deviceLabel() {
   return (browser + " on " + platform).slice(0, 80);
 }
 
+async function getRequiredAppCheckToken() {
+  if (!appCheck) {
+    if (appCheckRequired) {
+      const error = new Error("Firebase App Check is required, but the browser App Check client was not initialized.");
+      error.code = "APP_CHECK_NOT_INITIALIZED";
+      throw error;
+    }
+    return "";
+  }
+
+  let firstError = null;
+  try {
+    const cached = await getFirebaseAppCheckToken(appCheck, false);
+    if (cached?.token) return cached.token;
+  } catch (error) {
+    firstError = error;
+    console.warn("DrMCQ cached App Check token lookup failed; trying a fresh token.", error);
+  }
+
+  try {
+    const fresh = await getFirebaseAppCheckToken(appCheck, true);
+    if (fresh?.token && fresh.token.length >= 100) return fresh.token;
+  } catch (error) {
+    console.error("DrMCQ fresh App Check token request failed:", error);
+    const failure = new Error("Firebase App Check could not issue a security token. The reCAPTCHA Enterprise attestation failed; review the Preview App Check site key and allowed domains.");
+    failure.code = "APP_CHECK_TOKEN_UNAVAILABLE";
+    failure.cause = error || firstError;
+    throw failure;
+  }
+
+  const failure = new Error("Firebase App Check returned no usable security token after a fresh-token retry.");
+  failure.code = "APP_CHECK_TOKEN_MISSING";
+  failure.cause = firstError;
+  throw failure;
+}
+
 async function deviceApiRequest(user, credential, { method = "GET", body = null } = {}) {
+  // Start App Check first: reCAPTCHA may need storage access while the user's
+  // click activation is still available. Do not await the Firebase ID token first.
+  const appCheckToken = await getRequiredAppCheckToken();
   const token = await user.getIdToken();
   const headers = { "Authorization": "Bearer " + token, "X-DrMCQ-Device-Credential": credential };
+  if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
   let response;
   try {
-    response = await fetch("/api/devices", {
+    const request = method === "GET" ? fetchWithRetry : fetch;
+    response = await request("/api/devices", {
       method, headers, body: body === null ? undefined : JSON.stringify(body),
       cache: "no-store", credentials: "same-origin"
     });
@@ -111,9 +182,14 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
   const user = auth?.currentUser;
   const credential = currentDeviceCredential;
   if (!user || !credential) throw new Error("Sign in and verify this registered device before continuing.");
+  // Acquire App Check before awaiting the Firebase ID token for the same reason
+  // as deviceApiRequest: preserve a fresh token request's user-activation context.
+  const appCheckToken = await getRequiredAppCheckToken();
   const headers = { "Authorization": "Bearer " + await user.getIdToken(), "X-DrMCQ-Device-Credential": credential };
+  if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
-  const response = await fetch(path, {
+  const request = method === "GET" ? fetchWithRetry : fetch;
+  const response = await request(path, {
     method, headers, body: body === null ? undefined : JSON.stringify(body),
     cache: "no-store", credentials: "same-origin"
   });
@@ -268,10 +344,22 @@ function showDeviceAccessFailure(error, run) {
     setDeviceGate("This device was removed", "A trusted device removed this browser from the account. It cannot re-register using the revoked credential. Continue on a remaining trusted device or contact DrMCQ support if this was unexpected.", { retry: true, signOut: true });
   } else if (code === "DEVICE_NOT_REGISTERED") {
     setDeviceGate("This device is not registered", "This browser is not one of the account's registered devices. Sign in from a trusted device and register this browser after removing an existing device.", { retry: true, signOut: true });
+  } else if (code === "SESSION_REPLACED") {
+    setDeviceGate("Session moved to another device", "Your account is active on another registered device. This browser is blocked. Sign in again here to move the active session back to this device.", { retry: true, signOut: true });
+  } else if (code === "INVALID_DEVICE_CREDENTIAL") {
+    setDeviceGate("Device credential rejected", "The Preview API returned HTTP " + (error?.status || 400) + " (INVALID_DEVICE_CREDENTIAL). The browser's device credential was not accepted by the server. Do not clear site data or register another device yet; that could consume another device slot.", { retry: true, signOut: true });
+  } else if (code === "APP_CHECK_REQUIRED" || code === "APP_CHECK_NOT_CONFIGURED" ||
+      code === "INVALID_APP_CHECK_TOKEN" || code === "INVALID_APP_CHECK_CLAIMS" ||
+      code === "APP_CHECK_APP_MISMATCH" || code === "UNKNOWN_APP_CHECK_KEY" ||
+      code === "INVALID_APP_CHECK_SIGNATURE" || code === "APP_CHECK_NOT_INITIALIZED" ||
+      code === "APP_CHECK_TOKEN_MISSING" || code === "APP_CHECK_TOKEN_UNAVAILABLE") {
+    setDeviceGate("App verification failed", error?.message || ("Firebase App Check rejected this device request (" + code + "). Check the Preview reCAPTCHA Enterprise setup and token generation."), { retry: true, signOut: true });
   } else if (code === "DEVICE_REGISTRY_NOT_CONFIGURED" || code === "SERVER_CONFIGURATION_ERROR") {
     setDeviceGate("Device security is not configured", "The device registry is not connected in this environment yet. Access remains blocked until the backend binding and Firebase verification configuration are set.", { retry: true, signOut: true });
   } else {
-    setDeviceGate("We couldn't verify this device", error?.message || "Access is blocked until DrMCQ can verify the device. Check your connection and retry.", { retry: true, signOut: true });
+    const diagnostic = [code, error?.status ? "HTTP " + error.status : ""].filter(Boolean).join(" · ");
+    const detail = (error?.message || "Access is blocked until DrMCQ can verify the device. Check your connection and retry.") + (diagnostic ? " [" + diagnostic + "]" : "");
+    setDeviceGate("Device verification failed", detail, { retry: true, signOut: true });
   }
 }
 
@@ -283,7 +371,14 @@ async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistr
     const data = await establishDeviceAccess(user, { allowRegistration });
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
     currentDeviceCredential = getDeviceCredential(user, { create: false })?.credential || currentDeviceCredential;
-    renderRegisteredDevices(data.devices);
+    await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "activate-session" } });
+    const activeData = await deviceApiRequest(user, currentDeviceCredential);
+    if (activeData.sessionActive !== true) {
+      const sessionError = new Error("This account is active on another device.");
+      sessionError.code = "SESSION_REPLACED";
+      throw sessionError;
+    }
+    renderRegisteredDevices(activeData.devices);
     deviceAccessAuthorized = true;
     document.documentElement.dataset.drmcqDeviceAccess = "trusted";
     releaseDeviceGate();
@@ -307,7 +402,16 @@ async function retryDeviceAccess() {
     msg("Sign in before verifying this device.", true);
     return;
   }
-  await verifyCurrentDevice(auth.currentUser, ++deviceAccessRun, { allowRegistration: true });
+  const user = auth.currentUser;
+  const run = ++deviceAccessRun;
+  try {
+    // Invoke App Check immediately from the explicit Try again click, before
+    // any other awaited network request can consume transient user activation.
+    if (appCheckRequired) await getRequiredAppCheckToken();
+    await verifyCurrentDevice(user, run, { allowRegistration: true });
+  } catch (error) {
+    showDeviceAccessFailure(error, run);
+  }
 }
 
 async function periodicDeviceVerification() {
@@ -317,23 +421,36 @@ async function periodicDeviceVerification() {
   try {
     const data = await deviceApiRequest(user, currentDeviceCredential);
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return;
+    if (data.sessionActive !== true) {
+      const sessionError = new Error("Your account became active on another device.");
+      sessionError.code = "SESSION_REPLACED";
+      throw sessionError;
+    }
     renderRegisteredDevices(data.devices);
   } catch (error) {
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return;
-    if (error.code === "DEVICE_REVOKED" || error.code === "DEVICE_NOT_REGISTERED") showDeviceAccessFailure(error, run);
+    if (error.code === "DEVICE_REVOKED" || error.code === "DEVICE_NOT_REGISTERED" || error.code === "SESSION_REPLACED") showDeviceAccessFailure(error, run);
     else setDeviceManagementMessage("Device verification is temporarily unavailable. DrMCQ will retry automatically.", true);
   }
 }
 
 $("#deviceGateRetryBtn")?.addEventListener("click", retryDeviceAccess);
 $("#deviceGateSignOutBtn")?.addEventListener("click", async () => {
-  try { if (auth) await signOut(auth); }
-  catch (error) { setDeviceGate("Sign-out failed", explain(error), { retry: true, signOut: true }); }
+  try {
+    if (auth?.currentUser && currentDeviceCredential) {
+      try {
+        await deviceApiRequest(auth.currentUser, currentDeviceCredential, { method: "POST", body: { action: "release-session" } });
+      } catch {}
+    }
+    if (auth) await signOut(auth);
+  } catch (error) {
+    setDeviceGate("Sign-out failed", explain(error), { retry: true, signOut: true });
+  }
 });
 $("#refreshDevicesBtn")?.addEventListener("click", () => refreshRegisteredDevices());
 document.addEventListener("visibilitychange", () => { if (!document.hidden) periodicDeviceVerification(); });
 window.addEventListener("focus", periodicDeviceVerification);
-setInterval(periodicDeviceVerification, 60000);
+setInterval(periodicDeviceVerification, 15000);
 
 function msg(text, error = false) {
   message.textContent = text || "";
@@ -404,6 +521,10 @@ function showAccountDetails(user) {
 
 }
 function showUser(user) {
+  // Never carry a previous account's Premium marker into a new auth session.
+  const premiumBadge = $("#studyPremiumBadge");
+  premiumBadge?.classList.add("hidden");
+  premiumBadge?.setAttribute("aria-hidden", "true");
   const greeting = $("#studyGreeting");
   const title = $("#studyGreetingTitle");
   const chip = $("#authUserChip");
@@ -434,6 +555,8 @@ function showUser(user) {
   chip.classList.remove("hidden");
   setAuthButtonLabel("Account");
   showAccountDetails(user);
+  const verificationNotice = $("#emailVerificationNotice");
+  verificationNotice?.classList.toggle("hidden", user.emailVerified === true || !user.email);
   $("#authDialogTitle").textContent = "Your account";
   $("#authDialogSubtitle").textContent = "Review your sign-in details and account access.";
   closeButton.hidden = false;
@@ -481,15 +604,53 @@ async function loadBankQuestions(bankId) {
   const data = await protectedApiRequest("/api/question-banks?action=questions&bankId=" + encodeURIComponent(bankId));
   return Array.isArray(data.questions) ? data.questions : [];
 }
-async function previewYearQuestions(program, year) {
+async function previewYearQuestions(program, year, topics = null, includeQuestions = false) {
   requireTrustedDevice();
+  const scope = { program: String(program), year: Number(year) };
+  if (Array.isArray(topics) && topics.length) {
+    return protectedApiRequest("/api/question-banks", {
+      method: "POST",
+      body: { action: "preview-year", ...scope, topics }
+    });
+  }
   const params = new URLSearchParams({
     action: "preview-year",
-    program: String(program),
-    year: String(year)
+    program: scope.program,
+    year: String(scope.year)
   });
-  const data = await protectedApiRequest("/api/question-banks?" + params.toString());
-  return Array.isArray(data.questions) ? data.questions : [];
+  if (includeQuestions) params.set("includeQuestions", "true");
+  return protectedApiRequest("/api/question-banks?" + params.toString());
+}
+async function checkAiLibrary() {
+  requireTrustedDevice();
+  return protectedApiRequest("/api/ai-library?action=health");
+}
+async function listAiExplanations({
+  status="all",query="",limit=30,offset=0,program="",year="",subject="",topic=""
+}={}) {
+  requireTrustedDevice();
+  const isTopic = Boolean(program && year && subject && topic);
+  const params = new URLSearchParams({
+    action: isTopic ? "list" : "folders",
+    status: String(status),
+    q: String(query).slice(0,120)
+  });
+  if (isTopic) {
+    params.set("program",String(program));
+    params.set("year",String(year));
+    params.set("subject",String(subject));
+    params.set("topic",String(topic));
+    params.set("limit",String(Math.max(1,Math.min(30,Number(limit)||30))));
+    params.set("offset",String(Math.max(0,Number(offset)||0)));
+  }
+  return protectedApiRequest("/api/ai-library?" + params.toString());
+}
+async function reviewAiExplanation(explanationId, status) {
+  requireTrustedDevice();
+  return protectedApiRequest("/api/ai-library", {
+    method: "POST",
+    body: { explanationId: String(explanationId), status: String(status) }
+  });
 }
 async function loadBankQuestionById(bankId, questionId) {
   requireTrustedDevice();
@@ -540,6 +701,13 @@ async function deleteMyExamResult(resultId) {
 async function publishQuestionBank({ program, year, subject, topic, filename, questions }) {
   await verifyAdminForWrite();
   if (!Array.isArray(questions) || questions.length < 1) throw new Error("The JSON file contains no questions to publish.");
+  // Plan and validate payloads before creating a draft, so a single oversized
+  // question cannot leave an empty unpublished bank behind.
+  const plannedBatches = buildQuestionUploadBatches({
+    bankId: "x".repeat(32),
+    questions,
+    topic
+  });
   const created = await protectedApiRequest("/api/question-banks", {
     method: "POST",
     body: {
@@ -548,15 +716,12 @@ async function publishQuestionBank({ program, year, subject, topic, filename, qu
       questionCount: questions.length
     }
   });
-  const batchSize = 400;
   try {
-    for (let start = 0; start < questions.length; start += batchSize) {
-      const batch = questions.slice(start, start + batchSize).map(question => ({
-        ...question, topic: String(question.topic || topic)
-      }));
+    const batches = plannedBatches.map(batch => ({ ...batch, bankId: created.id }));
+    for (const batch of batches) {
       await protectedApiRequest("/api/question-banks", {
         method: "POST",
-        body: { action: "upload-questions", bankId: created.id, startOrder: start, questions: batch }
+        body: batch
       });
     }
     await protectedApiRequest("/api/question-banks", { method: "POST", body: { action: "publish", bankId: created.id } });
@@ -618,21 +783,14 @@ $("#authOpenBtn").addEventListener("click", () => {
     msg("");
   }
 });
-$("#authCloseBtn").addEventListener("click", () => {
-  if (auth?.currentUser) dialog.close();
-  else msg("Please sign in to begin using DrMCQ.", true);
-});
-dialog.addEventListener("cancel", event => {
-  if (!auth?.currentUser) {
-    event.preventDefault();
-    msg("Sign-in is required to begin using DrMCQ.", true);
-  }
+// The account dialog is dismissible even when signed out. Protected actions
+// remain gated by Firebase authentication and device verification.
+$("#authCloseBtn").addEventListener("click", () => dialog.close());
+dialog.addEventListener("cancel", () => {
+  // Allow Escape to dismiss the dialog without signing the user out.
 });
 dialog.addEventListener("click", event => {
-  if (event.target === dialog) {
-    if (auth?.currentUser) dialog.close();
-    else msg("Please sign in to begin using DrMCQ.", true);
-  }
+  if (event.target === dialog) dialog.close();
 });
 
 function setAuthMode(mode) {
@@ -641,6 +799,8 @@ function setAuthMode(mode) {
   $("#authModeToggleBtn").textContent = authMode === "signup" ? "Already have an account? Sign in" : "Create an account";
   $("#forgotPasswordBtn").classList.toggle("hidden", authMode === "signup");
   $("#authPassword").autocomplete = authMode === "signup" ? "new-password" : "current-password";
+  $("#authPassword").minLength = authMode === "signup" ? 12 : 8;
+  $("#authPassword").placeholder = authMode === "signup" ? "At least 12 characters" : "At least 8 characters";
   $("#authDialogTitle").textContent = authMode === "signup" ? "Create your DrMCQ account" : (auth?.currentUser ? "Your account" : "Welcome to DrMCQ");
   $("#authDialogSubtitle").textContent = authMode === "signup" ? "Create an account to save your study progress." : "Sign in to continue your study journey.";
 }
@@ -672,15 +832,57 @@ $("#googleAuthBtn").addEventListener("click", async event => {
 $("#emailAuthBtn").addEventListener("click", async event => {
   const button = event.currentTarget, email = $("#authEmail").value.trim(), password = $("#authPassword").value;
   if (!email) { $("#authEmail").focus(); return msg("Enter your email address first.", true); }
-  if (!password || password.length < 8) { $("#authPassword").focus(); return msg("Enter a password with at least 8 characters.", true); }
+  const minimumPasswordLength = authMode === "signup" ? 12 : 8;
+  if (!password || password.length < minimumPasswordLength) {
+    $("#authPassword").focus();
+    return msg("Enter a password with at least " + minimumPasswordLength + " characters.", true);
+  }
   busy(button, true, authMode === "signup" ? "Creating account…" : "Signing in…");
   msg("");
   try {
     if (!auth) throw new Error("Firebase setup is incomplete. Check firebase-config.js.");
-    if (authMode === "signup") await createUserWithEmailAndPassword(auth, email, password);
-    else await signInWithEmailAndPassword(auth, email, password);
-    $("#authPassword").value = "";
-    dialog.close();
+    if (authMode === "signup") {
+      const credential = await createUserWithEmailAndPassword(auth, email, password);
+      await sendEmailVerification(credential.user);
+      $("#authPassword").value = "";
+      msg("Your account was created. Verify your email using the link we sent, then refresh DrMCQ to finish account verification.");
+    } else {
+      await signInWithEmailAndPassword(auth, email, password);
+      $("#authPassword").value = "";
+      dialog.close();
+    }
+  } catch (error) {
+    msg(explain(error), true);
+  } finally {
+    busy(button, false);
+  }
+});
+$("#resendVerificationBtn")?.addEventListener("click", async event => {
+  const button = event.currentTarget;
+  const user = auth?.currentUser;
+  if (!user || user.emailVerified || !user.email) return msg("This account does not need email verification.");
+  busy(button, true, "Sending…");
+  try {
+    await sendEmailVerification(user);
+    msg("Verification email sent. Check your inbox and spam folder.");
+  } catch (error) {
+    msg(explain(error), true);
+  } finally {
+    busy(button, false);
+  }
+});
+$("#refreshVerificationBtn")?.addEventListener("click", async event => {
+  const button = event.currentTarget;
+  const user = auth?.currentUser;
+  if (!user) return msg("Sign in again to refresh verification status.", true);
+  busy(button, true, "Checking…");
+  try {
+    await user.reload();
+    if (!auth.currentUser?.emailVerified) {
+      msg("The email is not verified yet. Open the verification link, then try again.", true);
+      return;
+    }
+    window.location.reload();
   } catch (error) {
     msg(explain(error), true);
   } finally {
@@ -699,6 +901,11 @@ $("#forgotPasswordBtn").addEventListener("click", async () => {
 $("#signOutBtn").addEventListener("click", async () => {
   try {
     setDeviceGate("Signing out", "DrMCQ is ending this sign-in. Your registered-device slot will remain reserved.", { checking: true });
+    if (auth?.currentUser && currentDeviceCredential) {
+      try {
+        await deviceApiRequest(auth.currentUser, currentDeviceCredential, { method: "POST", body: { action: "release-session" } });
+      } catch {}
+    }
     await signOut(auth);
     $("#authPassword").value = "";
     setAuthMode("signin");
@@ -712,7 +919,7 @@ $("#signOutBtn").addEventListener("click", async () => {
 
 async function initializeDrMCQAuth() {
   try {
-    const response = await fetch("/api/firebase-config", { cache: "no-store", credentials: "same-origin" });
+    const response = await fetchWithRetry("/api/firebase-config", { cache: "no-store", credentials: "same-origin" });
     const firebaseConfig = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new Error(firebaseConfig.message || "Firebase is not configured for this environment. Ask the administrator to configure the Pages environment variables.");
@@ -721,10 +928,24 @@ async function initializeDrMCQAuth() {
         !firebaseConfig.messagingSenderId || !firebaseConfig.appId) {
       throw new Error("Firebase Web configuration is incomplete for this environment.");
     }
+    appCheckRequired = firebaseConfig.appCheckRequired === true;
     const app = initializeApp(firebaseConfig);
+    if (firebaseConfig.appCheckSiteKey) {
+      appCheck = initializeAppCheck(app, {
+        provider: new ReCaptchaEnterpriseProvider(firebaseConfig.appCheckSiteKey),
+        isTokenAutoRefreshEnabled: true
+      });
+    } else if (firebaseConfig.appCheckRequired === true) {
+      throw new Error("App Check is required, but FIREBASE_APPCHECK_SITE_KEY is missing from this Pages environment.");
+    }
     auth = getAuth(app);
-    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
-    window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult };
+    // Persist the Firebase session across page loads before resolving any OAuth redirect.
+    await setPersistence(auth, browserLocalPersistence);
+    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, checkAiLibrary, listAiExplanations, reviewAiExplanation, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
+    async function saveBookmark(bookmark) { return protectedApiRequest("/api/bookmarks", { method: "POST", body: { action: "save", bookmark } }); }
+async function listMyBookmarks() { const data = await protectedApiRequest("/api/bookmarks"); return Array.isArray(data.bookmarks) ? data.bookmarks : []; }
+async function deleteMyBookmark(bookmarkId) { await protectedApiRequest("/api/bookmarks?bookmarkId=" + encodeURIComponent(bookmarkId), { method: "DELETE" }); return true; }
+window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, saveBookmark, listMyBookmarks, deleteMyBookmark };
     window.drmcqAuth = {
       getCurrentUser: () => auth?.currentUser || null,
       isDeviceAuthorized: () => deviceAccessAuthorized,
@@ -737,7 +958,8 @@ async function initializeDrMCQAuth() {
         requireTrustedDevice();
         if (!currentDeviceCredential) throw new Error("This browser has not been registered.");
         return currentDeviceCredential;
-      }
+      },
+      getAppCheckToken: async () => getRequiredAppCheckToken()
     };
     onAuthStateChanged(auth, async user => {
       const run = ++deviceAccessRun;

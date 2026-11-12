@@ -1,3 +1,5 @@
+import { verifyAppCheckToken, enforceUserRateLimit, isEmailVerificationRequired } from "../_shared/security.js";
+
 const CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 const MAX_BODY_BYTES = 2048;
 
@@ -30,7 +32,7 @@ async function getFirebaseUser(idToken, apiKey) {
   if (!response.ok) return null;
   const result = await response.json();
   const user = result?.users?.[0];
-  return user?.localId ? { uid: user.localId, email: user.email || null } : null;
+  return user?.localId ? { uid: user.localId, email: user.email || null, emailVerified: user.emailVerified === true } : null;
 }
 
 function getDeviceCredential(request) {
@@ -39,22 +41,46 @@ function getDeviceCredential(request) {
 }
 
 async function validateUser(request, env) {
+  const origin = request.headers.get("Origin");
+  if (origin) {
+    try {
+      if (new URL(origin).origin !== new URL(request.url).origin) {
+        return { response: json({ error: "REQUEST_ORIGIN_NOT_ALLOWED" }, 403) };
+      }
+    } catch {
+      return { response: json({ error: "REQUEST_ORIGIN_NOT_ALLOWED" }, 403) };
+    }
+  }
+  const appCheck = await verifyAppCheckToken(env, request.headers.get("X-Firebase-AppCheck") || "");
+  if (!appCheck.ok) return { response: json({ error: appCheck.error || "APP_CHECK_REQUIRED" }, appCheck.error === "APP_CHECK_VERIFICATION_UNAVAILABLE" ? 503 : 401) };
+  const clientIp = String(request.headers.get("CF-Connecting-IP") || "").trim();
+  if (clientIp) {
+    const ipRate = await enforceUserRateLimit(env, "device-api-ip:" + clientIp, 120, 60);
+    if (!ipRate.allowed) {
+      const status = ipRate.status === 503 ? 503 : 429;
+      return { response: json({ error: ipRate.error || "RATE_LIMITED", message: "Too many device requests from this network. Please wait and retry." }, status) };
+    }
+  }
   const token = getBearerToken(request);
   if (!token) {
     return { response: json({ error: "AUTH_REQUIRED", message: "Sign in with Google to continue." }, 401) };
   }
-  if (!env.FIREBASE_API_KEY) {
+  const firebaseServerApiKey = env.FIREBASE_SERVER_API_KEY || env.FIREBASE_API_KEY;
+  if (!firebaseServerApiKey) {
     return { response: json({ error: "SERVER_CONFIGURATION_ERROR" }, 503) };
   }
 
   let user;
   try {
-    user = await getFirebaseUser(token, env.FIREBASE_API_KEY);
+    user = await getFirebaseUser(token, firebaseServerApiKey);
   } catch {
     return { response: json({ error: "AUTH_VERIFICATION_UNAVAILABLE", message: "We could not verify your sign-in. Please retry." }, 503) };
   }
   if (!user) {
     return { response: json({ error: "INVALID_AUTH_TOKEN", message: "Your sign-in has expired. Please sign in again." }, 401) };
+  }
+  if (isEmailVerificationRequired(env) && (!user.email || user.emailVerified !== true)) {
+    return { response: json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before registering or managing a device." }, 403) };
   }
   return { user };
 }
@@ -91,6 +117,8 @@ export async function onRequestGet({ request, env }) {
   const auth = await validateUser(request, env);
   if (auth.response) return auth.response;
 
+  const rate = await enforceUserRateLimit(env, "device-read:" + auth.user.uid, 60, 60);
+  if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED" }, rate.status || 429);
   const credential = getDeviceCredential(request);
   if (!credential) return json({ error: "INVALID_DEVICE_CREDENTIAL" }, 400);
 
@@ -104,6 +132,8 @@ export async function onRequestPost({ request, env }) {
   const auth = await validateUser(request, env);
   if (auth.response) return auth.response;
 
+  const rate = await enforceUserRateLimit(env, "device-write:" + auth.user.uid, 10, 3600);
+  if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED" }, rate.status || 429);
   const credential = getDeviceCredential(request);
   if (!credential) return json({ error: "INVALID_DEVICE_CREDENTIAL" }, 400);
 
@@ -149,6 +179,13 @@ export async function onRequestPost({ request, env }) {
       action: "remove",
       credential,
       deviceId: body.deviceId
+    });
+  }
+
+  if (body.action === "activate-session" || body.action === "release-session") {
+    return runRegistryOperation(env, auth.user.uid, {
+      action: body.action,
+      credential
     });
   }
 
