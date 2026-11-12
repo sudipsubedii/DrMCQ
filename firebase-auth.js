@@ -371,14 +371,7 @@ async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistr
     const data = await establishDeviceAccess(user, { allowRegistration });
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
     currentDeviceCredential = getDeviceCredential(user, { create: false })?.credential || currentDeviceCredential;
-    await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "activate-session" } });
-    const activeData = await deviceApiRequest(user, currentDeviceCredential);
-    if (activeData.sessionActive !== true) {
-      const sessionError = new Error("This account is active on another device.");
-      sessionError.code = "SESSION_REPLACED";
-      throw sessionError;
-    }
-    renderRegisteredDevices(activeData.devices);
+    renderRegisteredDevices(data.devices);
     deviceAccessAuthorized = true;
     document.documentElement.dataset.drmcqDeviceAccess = "trusted";
     releaseDeviceGate();
@@ -421,11 +414,6 @@ async function periodicDeviceVerification() {
   try {
     const data = await deviceApiRequest(user, currentDeviceCredential);
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return;
-    if (data.sessionActive !== true) {
-      const sessionError = new Error("Your account became active on another device.");
-      sessionError.code = "SESSION_REPLACED";
-      throw sessionError;
-    }
     renderRegisteredDevices(data.devices);
   } catch (error) {
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return;
@@ -437,11 +425,6 @@ async function periodicDeviceVerification() {
 $("#deviceGateRetryBtn")?.addEventListener("click", retryDeviceAccess);
 $("#deviceGateSignOutBtn")?.addEventListener("click", async () => {
   try {
-    if (auth?.currentUser && currentDeviceCredential) {
-      try {
-        await deviceApiRequest(auth.currentUser, currentDeviceCredential, { method: "POST", body: { action: "release-session" } });
-      } catch {}
-    }
     if (auth) await signOut(auth);
   } catch (error) {
     setDeviceGate("Sign-out failed", explain(error), { retry: true, signOut: true });
@@ -901,11 +884,6 @@ $("#forgotPasswordBtn").addEventListener("click", async () => {
 $("#signOutBtn").addEventListener("click", async () => {
   try {
     setDeviceGate("Signing out", "DrMCQ is ending this sign-in. Your registered-device slot will remain reserved.", { checking: true });
-    if (auth?.currentUser && currentDeviceCredential) {
-      try {
-        await deviceApiRequest(auth.currentUser, currentDeviceCredential, { method: "POST", body: { action: "release-session" } });
-      } catch {}
-    }
     await signOut(auth);
     $("#authPassword").value = "";
     setAuthMode("signin");
