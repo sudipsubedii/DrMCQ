@@ -8,25 +8,21 @@ The two-device registry and server-protected question/progress APIs have been me
 
 In Firebase Console → Authentication → Sign-in method, keep Google enabled and enable **Email/Password**. Phone sign-in is no longer shown in DrMCQ. Existing Google accounts and their UIDs are preserved. A user who previously signed in with Google does not automatically gain an email/password credential; account linking is a separate flow.
 
-## Cloudflare Pages Function: Ask ChatGPT
+## Cloudflare Pages Function: Workers AI explanations
 
-The endpoint is `functions/api/ask-explanation.js`; the browser calls `/api/ask-explanation`. The OpenAI secret must never be included in `index.html`, `firebase-auth.js`, or any GitHub file.
+The endpoint is `functions/api/ask-explanation.js`; the browser calls `/api/ask-explanation`. AI inference runs through the Cloudflare Workers AI binding named **`AI`** using model `@cf/zai-org/glm-4.7-flash`. The endpoint does not call OpenAI and does not require an `OPENAI_API_KEY`.
 
-In Cloudflare Dashboard → Workers & Pages → your DrMCQ Pages project → Settings → Variables and Secrets, add:
+For each DrMCQ Pages environment (Production and Preview), configure the Workers AI binding in Cloudflare Dashboard → Workers & Pages → DrMCQ → Settings → Bindings → Add → Workers AI:
+- **Variable name:** `AI`
+- Save the binding for the intended environment, then redeploy that environment.
 
-- **Secret** `OPENAI_API_KEY`: the replacement OpenAI API key, stored server-side.
-- **Variable** `FIREBASE_API_KEY`: the Firebase Web API key for the same Firebase project used by that Pages environment. This is a public client configuration value and is also used to verify ID tokens through Firebase's account lookup endpoint. Do not put an OpenAI key here.
-- **Variable** `FIREBASE_PROJECT_ID`: the Firebase project ID used by that Pages environment.
-- **Variable** `FIREBASE_WEB_CONFIG_JSON`: JSON containing that project's public Firebase Web config (`apiKey`, `authDomain`, `projectId`, `messagingSenderId`, `appId`, and optionally `storageBucket`/`measurementId`). This is served by `/api/firebase-config` and can differ between Preview and Production; do not put service-account keys in it.
+Pages Functions use dashboard-managed bindings; a Wrangler binding in a separate Worker config does not automatically configure the Pages project. See Cloudflare's Workers AI binding documentation.
 
-Create a Workers KV namespace for daily AI usage and bind it in Cloudflare Pages:
+The existing daily usage limiter remains a Workers KV binding named **`DRMCQ_AI_LIMITS`**. It allows five new explanations per authenticated Firebase UID per Nepal calendar day. Practice requests are checked against a published Firestore question; review requests are checked against a saved exam result owned by the signed-in user and the matching published question/options. KV is eventually consistent and can allow edge-case overages during simultaneous requests.
 
-1. Open Workers & Pages → KV and create a namespace, for example `drmcq-ai-limits`.
-2. In the DrMCQ Pages project, open Settings → Bindings → Add → KV namespace.
-3. Set the binding name to **`DRMCQ_AI_LIMITS`** and select that namespace.
-4. Configure production and preview environments as appropriate, then redeploy.
+Keep the Firebase variables and the `FIREBASE_SERVICE_ACCOUNT_JSON` secret described below. They remain necessary for account verification and protected Firestore access; they are unrelated to the AI provider.
 
-The first version limits each authenticated Firebase UID to five AI explanations per Nepal calendar day. It supports both practice mode (after the student chooses an answer) and post-exam review, but never during a timed exam. Practice requests are checked against a published Firestore question; review requests are checked against a saved exam result owned by the signed-in user and the matching published question/options. KV is eventually consistent; it is a lightweight limit and can allow edge-case overages during simultaneous requests. Set a budget/usage alert in the OpenAI platform as well. A daily app limit does not replace provider-side billing controls. OpenAI API usage is billed separately from a ChatGPT subscription.
+After the Workers AI binding is confirmed and the AI endpoint succeeds, the obsolete `OPENAI_API_KEY` secret can be removed from the Cloudflare Pages environment. Do not delete Firebase projects, Firebase credentials, or the KV namespace as part of this AI-provider change.
 
 ## Two registered devices and server-protected data
 
@@ -40,17 +36,13 @@ Before deploying the preview backend, configure the Pages **Preview** environmen
 - Secret `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete JSON key for a dedicated Google Cloud service account with the Firestore data permissions required by these endpoints. Create it in Google Cloud IAM, grant only the permissions needed for DrMCQ's Firestore records, and store it only as a Cloudflare secret. Never commit the JSON key to GitHub or paste it into chat.
 - Durable Object binding `DRMCQ_DEVICE_REGISTRY`: bind the Preview Pages environment to the `UserDeviceRegistry` namespace of `drmcq-device-registry-preview`. Keep production unbound until separately approved.
 
-The protected API also needs the existing `OPENAI_API_KEY` secret and `DRMCQ_AI_LIMITS` KV binding for the AI explanation feature. Configure these in Preview as well if that feature is included in the preview test.
+The protected API also needs the `AI` Workers AI binding and `DRMCQ_AI_LIMITS` KV binding in Preview if AI explanations are included in the preview test.
 
 **Firestore rules are a required security step, not optional documentation.** Review `firestore.rules`. These rules deny direct client access to `admins`, `questionBanks`, question subcollections, and `users/{uid}/examResults`; the protected Cloudflare API uses the server-side service account instead. A copy of rules in GitHub does not automatically update Firebase.
 
 **Important: Firestore rules are project-wide.** If the live website and Preview use the same Firebase project, publishing these rules will also block the current live site if it still uses direct Firestore reads/writes. Do not publish these rules to a shared production project during preview testing. Use a separate staging Firebase project for Preview, and publish the protected rules there when it is configured; for Production, switch the live Pages code and rules together during an explicitly approved cutover. No Firebase rules have been published or production settings changed as part of this branch.
 
 Question access is served by `GET /api/question-banks`; admin operations use `POST /api/question-banks`; exam history uses `/api/progress`. All require the Firebase bearer token and `X-DrMCQ-Device-Credential`. If device registry verification, Firestore service-account access, or Firebase token verification fails, the API fails closed instead of returning protected data.
-
-## OpenAI key safety
-
-A key previously pasted into the ChatGPT conversation should be revoked in the OpenAI API platform. Create a fresh key and store it only as the Cloudflare `OPENAI_API_KEY` secret. Do not send the replacement key in chat.
 
 ## Social links
 
