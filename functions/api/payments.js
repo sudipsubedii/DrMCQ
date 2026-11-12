@@ -90,14 +90,14 @@ function getPaymentMethods() {
       label: "eSewa",
       walletId: "9745997040",
       holder: "Sandeep Subedi",
-      qrPath: "/assets/payments/esewa-personal-qr.png",
+      qrPath: "/payment-qr/esewa.png",
       configured: true
     },
     khalti: {
       label: "Khalti",
       walletId: "9745997040",
       holder: "Sandeep Subedi",
-      qrPath: "/assets/payments/khalti-personal-qr.png",
+      qrPath: "/payment-qr/khalti.png",
       configured: true
     }
   };
