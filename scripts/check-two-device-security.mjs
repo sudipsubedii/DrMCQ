@@ -133,11 +133,18 @@ assert.match(sessionWorker, /activate-session/);
 assert.match(sessionWorker, /check-session/);
 assert.match(sessionWorker, /release-session/);
 assert.match(sessionWorker, /SESSION_REPLACED/);
+assert.match(sessionWorker, /bootstrap-session/, "The first trusted device must be able to claim an uninitialized account session.");
+assert.match(sessionWorker, /sessionReleased/, "Sign-out must leave a release marker so another signed-in browser cannot silently reclaim access.");
 assert.match(sessionWorker, /sessionActive:\s*result\.sessionActive/, "The device list response must return the active-session status consumed by the frontend.");
-assert.match(shared, /action: "list"/, "Every protected API request must verify that the browser is a registered device.");
-assert.doesNotMatch(auth, /activate-session/, "The Pages frontend must not require an active-session API until the Production Worker is upgraded.");
-assert.doesNotMatch(auth, /release-session/, "Sign-out must not call an active-session API until the Production Worker is upgraded.");
+assert.match(shared, /action: "check-session"/, "Every protected API request must verify that this registered device owns the active session.");
+assert.match(devicesApi, /bootstrap-session/, "The Pages device API must expose the one-time session bootstrap action.");
+assert.match(devicesApi, /check-session/, "The Pages device API must expose periodic active-session verification.");
+assert.match(auth, /action: "activate-session"/, "An explicit sign-in must take over the single active session.");
+assert.match(auth, /action: "bootstrap-session"/, "A pre-existing account without a session must be initialized safely.");
+assert.match(auth, /action: "release-session"/, "Sign-out must release the active session without deleting the device registration.");
+assert.match(auth, /action: "check-session"/, "The browser must periodically detect when another device takes over.");
 assert.match(auth, /code === "SESSION_REPLACED"/, "The UI must block a device whose active session was replaced.");
+assert.match(auth, /code === "SESSION_NOT_ACTIVE"/, "A released session must require a fresh explicit sign-in or takeover.");
 
 
 const uploadQuestions = Array.from({ length: 1001 }, (_, index) => ({
