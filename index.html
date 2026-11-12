@@ -3317,9 +3317,9 @@ function updateQuizStats(){
 function setAdminTab(tab){
  const panels={upload:"#adminUploadPanel",manager:"#adminManagerPanel","ai-library":"#adminAiLibraryPanel"};
  Object.entries(panels).forEach(([key,selector])=>$(selector)?.classList.toggle("hidden",key!==tab));
- $("[data-admin-tab]").forEach(button=>{const active=button.dataset.adminTab===tab;button.classList.toggle("active",active);button.setAttribute("aria-selected",String(active))});
+ $$("[data-admin-tab]").forEach(button=>{const active=button.dataset.adminTab===tab;button.classList.toggle("active",active);button.setAttribute("aria-selected",String(active))});
 }
-$("[data-admin-tab]").forEach(button=>button.addEventListener("click",()=>setAdminTab(button.dataset.adminTab)));
+$$("[data-admin-tab]").forEach(button=>button.addEventListener("click",()=>setAdminTab(button.dataset.adminTab)));
 function openAdmin(){setAdminTab("upload");refreshUploadSubjects();$("#adminDialog").showModal()}
 function refreshUploadSubjects(){const p=$("#uploadProgram").value,yearSelect=$("#uploadYear"),yearMap=curriculum[p]||{},availableYears=Object.keys(yearMap).sort((a,b)=>Number(a)-Number(b)),previousYear=yearSelect.value;yearSelect.replaceChildren();availableYears.forEach(y=>{const option=document.createElement("option");option.value=y;option.textContent="Year "+y;yearSelect.append(option)});yearSelect.value=availableYears.includes(previousYear)?previousYear:(availableYears[0]||"");const y=yearSelect.value,select=$("#uploadSubject");select.replaceChildren();Object.keys(yearMap[y]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;select.append(o)});if(path.program===p&&String(path.year)===y&&path.subject&&[...select.options].some(o=>o.value===path.subject))select.value=path.subject;$("#uploadTopic").value=path.program===p&&String(path.year)===y&&path.subject?path.topic||"":""}
 function showToast(msg){const t=$("#toast");t.textContent=msg;t.classList.remove("hidden");clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.add("hidden"),2600)}
