@@ -489,6 +489,10 @@ function setAdminStatus(text, state = "checking") {
   if (!status) return;
   status.textContent = text;
   status.dataset.state = state;
+  // Show this status only to active administrators; regular learners do not
+  // need an account-panel warning that they do not have admin privileges.
+  status.hidden = state !== "active";
+  status.classList.toggle("hidden", state !== "active");
 }
 function showAccountDetails(user) {
   const panel = $("#signedInActions");
