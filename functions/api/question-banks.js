@@ -161,9 +161,8 @@ async function getUserEntitlements(env, uid) {
   try {
     const doc = await firestoreFetch(env, "users/" + encodeURIComponent(uid));
     const fields = decodeFields(doc?.fields || {});
-    const records = Array.isArray(fields.subscriptions)
-      ? fields.subscriptions
-      : (fields.subscription ? [fields.subscription] : []);
+    const modern = Array.isArray(fields.subscriptions) ? fields.subscriptions : [];
+    const records = modern.length ? modern : (fields.subscription ? [fields.subscription] : []);
     return records.filter(item =>
       item && item.status === "active" &&
       Number.isFinite(Date.parse(item.expiresAt || "")) &&
