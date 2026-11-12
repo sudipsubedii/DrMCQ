@@ -6,7 +6,7 @@ The Preview implementation is hardened and its build/security checks pass. Produ
 
 ## Firebase Authentication
 
-In Firebase Console → Authentication → Sign-in method, keep Google enabled and enable **Email/Password**. Phone sign-in is no longer shown in DrMCQ. Existing Google accounts and their UIDs are preserved. A user who previously signed in with Google does not automatically gain an email/password credential; account linking is a separate flow.
+In Firebase Console → Authentication → Sign-in method, enable **Email/Password**. Google sign-in is temporarily removed from the DrMCQ interface and its OAuth popup/redirect code is not invoked in this release. The Firebase Google provider and existing Google-linked accounts are not deleted; Google sign-in can be reintroduced later. Users who only have a Google-linked account must continue using an already active session or wait until Google sign-in returns; a Google account does not automatically have an email/password credential.
 
 ## Cloudflare Pages Function: AI explanations
 
@@ -32,7 +32,7 @@ Email verification is required by default on protected APIs and device registrat
 
 Payment quote, submission and administrator mutation endpoints have account-based request throttles. Add Cloudflare WAF/rate-limit rules as an IP-based second layer, especially for sign-in, device registration and other high-volume endpoints. Client-side throttling is not a security control.
 
-Security headers are set in `_headers` for static content and `functions/_middleware.js` for Pages Function responses. CSP is **Report-Only** at present. Review browser console reports and test Google sign-in, Firebase auth helpers, App Check, images, AI explanations, payment QR loading and mobile layouts before enforcing a restrictive CSP.
+Security headers are set in `_headers` for static content and `functions/_middleware.js` for Pages Function responses. CSP is **Report-Only** at present. Review browser console reports and test email/password sign-in, Firebase auth helpers, App Check, images, AI explanations, payment QR loading and mobile layouts before enforcing a restrictive CSP.
 
 ## Two registered devices and server-protected data
 
@@ -199,15 +199,9 @@ Do not use the Production Durable Object namespace for Preview. The Preview Fire
 No Production branch merge or live-site deployment is performed by this feature branch.
 
 
-## Firebase Google sign-in on Cloudflare Pages
+## Google sign-in temporarily disabled
 
-Cloudflare Pages Preview and Production are not hosted on `firebaseapp.com`. For browser-safe Firebase redirect sign-in, the Pages Functions proxy at `/__/auth/*` forwards Firebase Auth helper requests to the original Firebase Hosting auth domain, while `/api/firebase-config` returns the active Pages hostname as the browser `authDomain`.
-
-For every DrMCQ Pages hostname used for sign-in, add that hostname under Firebase Console → Authentication → Settings → Authorized domains. Also open the Google OAuth 2.0 Web client used by Firebase Authentication and add its callback URI under Authorized redirect URIs:
-- `https://drmcq.pages.dev/__/auth/handler`
-- `https://feature-personal-qr-payments.drmcq.pages.dev/__/auth/handler`
-
-Keep the existing `https://drmcq-fe509.firebaseapp.com/__/auth/handler` URI as well. Preview aliases with different hostnames need their own callback URI. The Firebase Web config stored in Cloudflare must continue to contain the original Firebase `authDomain` (for the upstream proxy); the Pages Function overrides only the browser-facing config response. See Firebase's redirect best-practices guide for the cross-origin storage issue and proxy setup.
+Google OAuth is intentionally not called by the application in this release. The sign-in dialog uses Firebase Email/Password only, so no Google OAuth redirect URI or popup configuration is needed for the current release. The Firebase Google provider, linked user records, and `functions/__/auth/*` helper proxy are retained so Google sign-in can be restored later without deleting existing accounts. Re-enabling Google sign-in requires restoring the Firebase SDK provider imports, UI action and callback authorization for the production hostname.
 
 
 ## Production launch safety for Premium pricing
