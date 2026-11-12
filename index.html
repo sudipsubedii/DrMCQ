@@ -927,6 +927,8 @@ body.dark .year-cta-button.is-continue{color:#e3b957}
 }
 
 .admin-modal-subtitle{margin:5px 0 0;color:var(--muted);font-size:12px}.admin-modal-body{display:grid;gap:16px}.admin-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;position:sticky;top:0;background:var(--surface);z-index:2;padding:2px 0 10px}.admin-tab{min-height:42px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--muted);font:inherit;font-size:12px;font-weight:700;padding:9px 8px;cursor:pointer}.admin-tab.active{background:var(--green-soft,#eaf7ef);border-color:var(--green);color:var(--green-dark)}.admin-panel{min-width:0}.admin-panel.hidden{display:none}.ai-library-intro{margin-bottom:16px}.ai-library-intro h3{margin:8px 0}.ai-library-intro p,.ai-library-status-card p{color:var(--muted);font-size:13px;line-height:1.6}.ai-library-status-card{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--surface-soft,var(--surface))}.ai-library-status-card strong{display:block;font-size:14px}@media(max-width:520px){.admin-tabs{gap:5px}.admin-tab{font-size:10px;padding:8px 4px}}
+
+.stats-row{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:480px){.stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
   <link rel="stylesheet" href="./payments.css?v=premium-account-glyph-gold-20261105-1">
 </head>
@@ -1004,7 +1006,10 @@ body.dark .year-cta-button.is-continue{color:#e3b957}
       </section>
 
       <section class="stats-row" id="statsRow">
-        <div><strong id="subjectCount">—</strong><span>Curriculum subjects</span></div><div><strong id="topicCount">—</strong><span>Study topics</span></div><div><strong id="questionTotal">0</strong><span>Questions loaded here</span></div>
+        <div><strong id="subjectCount">—</strong><span>Curriculum subjects</span></div>
+        <div><strong id="topicCount">—</strong><span>Study topics</span></div>
+        <div><strong id="bankCount">0</strong><span>Question banks</span></div>
+        <div><strong id="questionTotal">0</strong><span>Questions in banks</span></div>
       </section>
     </main>
     <footer class="site-footer">
@@ -3095,7 +3100,13 @@ function updateStats(){
  let subjects=0,topics=0;
  for(const p of Object.keys(curriculum))for(const y of Object.keys(curriculum[p])){subjects+=Object.keys(curriculum[p][y]).length;topics+=Object.values(curriculum[p][y]).reduce((n,a)=>n+a.length,0)}
  $("#subjectCount").textContent=subjects;$("#topicCount").textContent=topics;
- $("#questionTotal").textContent=Object.values(questionBank).reduce((n,a)=>n+a.length,0)+uploadedFiles.reduce((n,f)=>n+(!f.cloud&&!f.bankId?(f.questions||[]).length:0),0)+cloudBanks.reduce((n,b)=>n+(Number(b.questionCount)||0),0);
+ const isAdmin=document.documentElement.dataset.drmcqAdmin==="true";
+ const visibleBanks=isAdmin&&adminBanks.length?adminBanks:cloudBanks;
+ const localBanks=uploadedFiles.filter(f=>!f.cloud&&!f.bankId);
+ $("#bankCount").textContent=visibleBanks.length+localBanks.length;
+ const bankQuestionCount=visibleBanks.reduce((n,b)=>n+(Number(b.questionCount)||0),0);
+ const localQuestionCount=localBanks.reduce((n,f)=>n+(f.questions||[]).length,0);
+ $("#questionTotal").textContent=bankQuestionCount+localQuestionCount+Object.values(questionBank).reduce((n,a)=>n+a.length,0);
 }
 function crumb(label,callback){const b=document.createElement("button");b.className="crumb";b.textContent=label;b.onclick=callback;return b}
 function makeBreadcrumbs(target,parts){target.replaceChildren();parts.forEach((part,i)=>{if(i){const sep=document.createElement("span");sep.textContent="›";target.append(sep)}target.append(crumb(part.label,part.action))})}
