@@ -87,9 +87,8 @@ async function hasActiveCourseYearAccess({ env, uid, email, emailVerified, progr
     throw error;
   }
   const fields = decodeFirestoreValue({ mapValue: { fields: userDoc?.fields || {} } }) || {};
-  const records = Array.isArray(fields.subscriptions)
-    ? fields.subscriptions
-    : (fields.subscription ? [fields.subscription] : []);
+  const modern = Array.isArray(fields.subscriptions) ? fields.subscriptions : [];
+  const records = modern.length ? modern : (fields.subscription ? [fields.subscription] : []);
   const now = Date.now();
   return records.some(item =>
     item && item.status === "active" &&
