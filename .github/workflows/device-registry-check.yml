@@ -3,6 +3,7 @@ name: Device registry checks
 on:
   push:
     branches:
+      - main
       - feature/two-device-registry
       - feature/personal-qr-payments
     paths:
