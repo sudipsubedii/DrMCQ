@@ -66,6 +66,11 @@ function setDeviceGate(title, detail, { checking = false, retry = false, signOut
 function releaseDeviceGate() {
   $("#deviceVerificationStatus")?.remove();
   $("#deviceAccessGate")?.classList.add("hidden");
+  const retryButton = $("#deviceGateRetryBtn");
+  if (retryButton) {
+    retryButton.textContent = "Try again";
+    retryButton.dataset.takeover = "false";
+  }
   document.documentElement.dataset.drmcqDeviceAccess = "trusted";
 }
 
