@@ -447,9 +447,8 @@ async function periodicDeviceVerification() {
   const user = auth.currentUser;
   const run = deviceAccessRun;
   try {
-    const data = await deviceApiRequest(user, currentDeviceCredential, { action: "check-session" });
+    await deviceApiRequest(user, currentDeviceCredential, { action: "check-session" });
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return;
-    renderRegisteredDevices(data.devices);
   } catch (error) {
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return;
     if (error.code === "DEVICE_REVOKED" || error.code === "DEVICE_NOT_REGISTERED" || error.code === "SESSION_REPLACED" || error.code === "SESSION_NOT_ACTIVE") showDeviceAccessFailure(error, run);
