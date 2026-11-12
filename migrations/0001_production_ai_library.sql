@@ -69,6 +69,9 @@ CREATE TABLE IF NOT EXISTS ai_service_config (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Ensure the AI library health check sees its default service configuration immediately.
+INSERT OR IGNORE INTO ai_service_config (config_id) VALUES (1);
+
 CREATE TABLE IF NOT EXISTS ai_user_daily_usage (
   usage_date TEXT NOT NULL,
   user_id TEXT NOT NULL,
