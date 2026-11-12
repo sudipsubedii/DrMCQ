@@ -1,3 +1,5 @@
+import { requireFirebaseProjectId, isAppCheckRequired } from "../_shared/security.js";
+
 const PUBLIC_FIELDS = [
   "apiKey", "authDomain", "projectId", "storageBucket",
   "messagingSenderId", "appId", "measurementId"
@@ -44,7 +46,13 @@ export async function onRequestGet({ request, env }) {
   if (env.FIREBASE_API_KEY && config.apiKey !== env.FIREBASE_API_KEY) {
     return json({ error: "FIREBASE_CONFIG_MISMATCH", message: "The browser Firebase API key and server verification API key do not match." }, 503);
   }
-  if (env.FIREBASE_PROJECT_ID && config.projectId !== env.FIREBASE_PROJECT_ID) {
+  let serverProjectId;
+  try {
+    serverProjectId = requireFirebaseProjectId(env);
+  } catch {
+    return json({ error: "FIREBASE_PROJECT_ID_REQUIRED", message: "Set FIREBASE_PROJECT_ID to the isolated Firebase project dedicated to this Pages environment." }, 503);
+  }
+  if (config.projectId !== serverProjectId) {
     return json({ error: "FIREBASE_CONFIG_MISMATCH", message: "The browser Firebase project ID and server-side Firestore project ID do not match." }, 503);
   }
   // For Cloudflare Pages, use the current DrMCQ hostname as Firebase authDomain.
@@ -54,5 +62,12 @@ export async function onRequestGet({ request, env }) {
   if (host === "drmcq.pages.dev" || host.endsWith(".drmcq.pages.dev")) {
     config.authDomain = host;
   }
+  const appCheckSiteKey = String(env.FIREBASE_APPCHECK_SITE_KEY || "").trim();
+  const appCheckRequired = isAppCheckRequired(env);
+  if (appCheckRequired && (!appCheckSiteKey || !/^\d{6,20}$/.test(String(env.FIREBASE_PROJECT_NUMBER || "").trim()))) {
+    return json({ error: "APP_CHECK_NOT_CONFIGURED", message: "App Check is required but its site key or Firebase project number is missing." }, 503);
+  }
+  if (appCheckSiteKey) config.appCheckSiteKey = appCheckSiteKey;
+  config.appCheckRequired = appCheckRequired;
   return json(config);
 }

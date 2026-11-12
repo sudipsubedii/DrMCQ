@@ -1,15 +1,25 @@
 import assert from "node:assert/strict";
+import { buildQuestionUploadBatches } from "../question-upload-batches.js";
 import { readFile } from "node:fs/promises";
 
 const read = path => readFile(new URL(path, import.meta.url), "utf8");
-const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared] = await Promise.all([
+const [rules, auth, questionApi, progressApi, aiApi, firebaseConfigApi, shared, payments, runtime, devicesApi, paymentClient, html, middleware, aiLibrary, app, staticHeaders] = await Promise.all([
   read("../firestore.rules"),
   read("../firebase-auth.js"),
   read("../functions/api/question-banks.js"),
   read("../functions/api/progress.js"),
   read("../functions/api/ask-explanation.js"),
   read("../functions/api/firebase-config.js"),
-  read("../functions/_shared/security.js")
+  read("../functions/_shared/security.js"),
+  read("../functions/api/payments.js"),
+  read("../runtime.js"),
+  read("../functions/api/devices.js"),
+  read("../payments.js"),
+  read("../index.html"),
+  read("../functions/_middleware.js"),
+  read("../functions/api/ai-library.js"),
+  read("../app.js"),
+  read("../_headers")
 ]);
 
 assert.match(rules, /match \/admins\/{adminUid}\s*\{\s*allow read, write: if false;/);
@@ -21,7 +31,7 @@ assert.match(rules, /match \/{document=\*\*}\s*\{\s*allow read, write: if false;
 assert.doesNotMatch(auth, /firebase-firestore\.js/);
 assert.match(auth, /protectedApiRequest\("\/api\/question-banks\?action=published"/);
 assert.match(auth, /protectedApiRequest\("\/api\/progress"/);
-assert.match(auth, /fetch\("\/api\/firebase-config"/);
+assert.match(auth, /fetchWithRetry\("\/api\/firebase-config"/);
 
 for (const [name, source] of [["question-bank API", questionApi], ["progress API", progressApi]]) {
   assert.match(source, /authorizeRegisteredRequest\(request, env\)/, name + " must verify Firebase and device credentials");
@@ -37,5 +47,148 @@ assert.match(shared, /DRMCQ_DEVICE_REGISTRY/);
 assert.match(shared, /path\.startsWith\(":"\)/, "Firestore REST action URLs must be formed correctly");
 assert.match(firebaseConfigApi, /PUBLIC_FIELDS/);
 assert.match(firebaseConfigApi, /FIREBASE_CONFIG_MISMATCH/);
+assert.match(payments, /requestId = String\(body\.requestId \|\| ""\)/, "Payment writes must accept a stable idempotency key.");
+assert.match(payments, /prior\.userUid !== user\.uid/, "Idempotency keys must be scoped to the authenticated user.");
+assert.match(auth, /fetchWithRetry\(/, "Authentication API calls must use bounded retry handling.");
+assert.match(runtime, /Boolean\(new Headers\(init\.headers\)\.get\("Idempotency-Key"\)\)/, "Unsafe HTTP methods may only retry with an idempotency key.");
 
-console.log("Two-device security invariants passed.");
+// Security regressions covered by the Preview hardening work.
+assert.match(questionApi, /return decodeValue\(doc\?\.fields\?\.premiumRequired\) !== false/);
+assert.match(questionApi, /if \(error\?\.status === 404\) return true;/, "Missing payment settings must not disable Premium access.");
+assert.match(questionApi, /new Set\(normalizedOptions\)/, "Question upload must reject duplicate options.");
+assert.match(questionApi, /enforceUserRateLimit/);
+assert.match(shared, /verifyAppCheckToken/);
+assert.match(shared, /export function isAppCheckRequired/);
+assert.ok(shared.includes('return deployed || mode === "true" || (siteKeyConfigured && mode !== "false");'), "Deployed environments must always require App Check.");
+assert.ok(shared.includes("return !allowUnverifiedLocal;"), "Only isolated local development may bypass verified-email enforcement.");
+assert.match(shared, /export function isEmailVerificationRequired/);
+assert.match(shared, /const deployed = Boolean\(String\(env\?\.CF_PAGES_BRANCH/);
+assert.match(shared, /!deployed &&/);
+assert.match(shared, /FIREBASE_APPCHECK_REQUIRED/);
+assert.match(shared, /FIREBASE_SERVER_API_KEY/);
+assert.match(shared, /export function requireFirebaseProjectId/);
+assert.match(shared, /FIREBASE_PROJECT_ID must identify the Firebase project/);
+assert.ok(shared.includes("serviceAccount.project_id !== configuredProjectId"), "Service-account project must match the configured Firebase project.");
+assert.match(shared, /APP_CHECK_NOT_CONFIGURED/);
+assert.match(shared, /PRODUCTION_FIREBASE_PROJECT_ID/);
+assert.match(shared, /branch && branch !== "main"/, "Non-production branches must reject the live Firebase project.");
+assert.doesNotMatch(shared + questionApi + payments + progressApi, /FIREBASE_PROJECT_ID\s*\|\|\s*["']drmcq-fe509["']/, "Protected APIs must never fall back to the production Firebase project.");
+assert.match(firebaseConfigApi, /FIREBASE_PROJECT_ID_REQUIRED/);
+assert.match(firebaseConfigApi, /APP_CHECK_NOT_CONFIGURED/);
+assert.match(shared, /RATE_LIMIT_DATABASE_UNAVAILABLE/, "Rate limits must fail closed when D1 is unavailable.");
+assert.match(devicesApi, /FIREBASE_SERVER_API_KEY/);
+assert.match(aiApi, /FIREBASE_SERVER_API_KEY/);
+assert.ok(payments.includes("feature/personal-qr-payments"), "Preview price floor should be limited to the intended Preview branch.");
+assert.match(shared, /global-api:/, "Protected APIs need an account-scoped rate limit.");
+assert.match(shared, /protected-api-ip:/, "Protected APIs need a network-level rate limit as well as account limits.");
+assert.match(devicesApi, /device-api-ip:/, "Device registration needs a network-level rate limit.");
+assert.match(aiApi, /ai-generation-ip:/, "AI generation needs a network-level rate limit.");
+assert.match(auth, /initializeAppCheck/);
+assert.match(auth, /ReCaptchaEnterpriseProvider/, "The web client must use the current Firebase App Check Enterprise provider.");
+assert.doesNotMatch(auth, /ReCaptchaV3Provider/, "Do not register the deprecated reCAPTCHA Classic App Check provider.");
+assert.match(auth, /X-Firebase-AppCheck/);
+assert.match(app, /getAppCheckToken/);
+assert.match(app, /X-Firebase-AppCheck/, "Direct AI requests must carry App Check tokens.");
+assert.match(app, /hasFullAccess=window\.drmcqPayments\?\.hasAccess\?\.\(program,String\(year\)\)===true/, "Only the matching active Premium entitlement or admin bypass may load the full topic bank.");
+assert.match(app, /hasFullAccess\?\[\.\.\.pool\]:randomSample\(pool,10\)/, "Non-Premium users must remain limited to ten topic questions.");
+assert.match(auth, /minimumPasswordLength = authMode === "signup" \? 12 : 8/);
+assert.match(devicesApi, /enforceUserRateLimit/);
+assert.match(aiApi, /enforceUserRateLimit/);
+assert.ok(aiApi.indexOf("verifyRegisteredDevice(env, user.uid") < aiApi.indexOf('enforceUserRateLimit(env, "ai-request:"'), "AI quota throttle must only be consumed after registered-device verification.");
+assert.match(payments, /couponRedemptionLocks/);
+assert.match(payments, /enforceUserRateLimit/);
+assert.match(payments, /admin_audit_events/);
+assert.ok(payments.indexOf("await appendAdminAuditEvent") < payments.indexOf('if (action === "review") return reviewPayment'), "Audit and throttle must run before every payment admin mutation.");
+assert.match(questionApi, /appendQuestionBankAuditEvent/);
+assert.match(aiLibrary, /appendAiReviewAuditEvent/);
+assert.match(auth, /sendEmailVerification/);
+assert.match(shared, /\(!user\.email \|\| user\.emailVerified !== true\)/, "Protected APIs must reject accounts without a verified email address.");
+assert.match(devicesApi, /\(!user\.email \|\| user\.emailVerified !== true\)/);
+assert.match(aiApi, /\(!user\.email \|\| user\.emailVerified !== true\)/);
+assert.match(auth, /resendVerificationBtn/);
+assert.match(payments, /qrPath: "\/payment-qr\/esewa\.png"/);
+assert.match(payments, /qrPath: "\/payment-qr\/khalti\.png"/);
+assert.match(payments, /walletId: "9745997040"/);
+assert.match(payments, /paymentQrConfigured = true/);
+assert.doesNotMatch(payments, /DRMCQ_PAYMENT_METHODS_JSON|DRMCQ_PAYMENT_QR|env\.ASSETS\.fetch/);
+assert.match(paymentClient, /image\.src = details\.qrPath/);
+assert.doesNotMatch(paymentClient, /api\/payment-qr|createObjectURL/);
+const paymentDialog = html.match(/<dialog[^>]+id="paymentDialog"[\s\S]*?<\/dialog>/)?.[0] || "";
+assert.doesNotMatch(paymentDialog, /9745997040|Sandeep Subedi|assets\/payments\//, "Wallet details and QR paths must not be embedded in the payment dialog.");
+assert.doesNotMatch(paymentClient, /Sandeep Subedi|assets\/payments\//, "Personal wallet holder names and public QR paths must not be embedded in client code.");
+assert.match(middleware, /X-Content-Type-Options/);
+assert.match(middleware, /Strict-Transport-Security/);
+assert.match(middleware, /FIREBASE_PROJECT_ID/);
+assert.doesNotMatch(middleware + staticHeaders, /drmcq-fe509/, "Preview security headers must not embed the production Firebase project.");
+assert.match(middleware, /Referrer-Policy/);
+assert.match(middleware, /Permissions-Policy/);
+assert.match(middleware, /Content-Security-Policy-Report-Only/);
+assert.match(middleware, /X-Robots-Tag/);
+
+
+
+const sessionWorker = await read("../device-registry-worker/src/index.js");
+assert.match(sessionWorker, /CREATE TABLE IF NOT EXISTS active_sessions/);
+assert.match(sessionWorker, /activate-session/);
+assert.match(sessionWorker, /check-session/);
+assert.match(sessionWorker, /release-session/);
+assert.match(sessionWorker, /SESSION_REPLACED/);
+assert.match(sessionWorker, /sessionActive:\s*result\.sessionActive/, "The device list response must return the active-session status consumed by the frontend.");
+assert.match(shared, /action: "check-session"/, "Every protected API request must verify the active device session.");
+assert.match(auth, /body: \{ action: "activate-session" \}/, "Successful device verification must activate the current device session.");
+assert.match(auth, /body: \{ action: "release-session" \}/, "Sign-out must release the active session while preserving the trusted device.");
+assert.match(auth, /code === "SESSION_REPLACED"/, "The UI must block a device whose active session was replaced.");
+
+
+const uploadQuestions = Array.from({ length: 1001 }, (_, index) => ({
+  question: "Question " + index,
+  options: ["Option A", "Option B", "Option C", "Option D"],
+  correct_option: index % 4
+}));
+const uploadBatches = buildQuestionUploadBatches({
+  bankId: "x".repeat(32),
+  questions: uploadQuestions,
+  topic: "Regression topic"
+});
+assert.equal(uploadBatches.length, 3, "A 1,001-question import should split into 400, 400 and 201-question batches.");
+let nextUploadOrder = 0;
+for (const batch of uploadBatches) {
+  assert.ok(batch.questions.length <= 400, "A batch must not exceed the server question-count limit.");
+  assert.equal(batch.startOrder, nextUploadOrder, "Question batches must retain contiguous order offsets.");
+  assert.ok(new TextEncoder().encode(JSON.stringify(batch)).byteLength <= 1_800_000, "A batch must stay below the safe UTF-8 Pages request-body limit.");
+  nextUploadOrder += batch.questions.length;
+}
+assert.equal(nextUploadOrder, uploadQuestions.length, "Batching must preserve every question.");
+
+assert.equal(uploadBatches.flatMap(batch => batch.questions).at(-1).topic, "Regression topic");
+const unicodeQuestions = Array.from({ length: 180 }, (_, index) => ({
+  question: "नेपाल चिकित्सा प्रश्न ".repeat(220) + index,
+  options: ["विकल्प क", "विकल्प ख", "विकल्प ग", "विकल्प घ"],
+  correct_option: index % 4
+}));
+const unicodeBatches = buildQuestionUploadBatches({
+  bankId: "x".repeat(32),
+  questions: unicodeQuestions,
+  topic: "नेपाली विषय"
+});
+assert.ok(unicodeBatches.length > 1, "Multibyte question text must be split by UTF-8 byte size.");
+for (const batch of unicodeBatches) {
+  assert.ok(new TextEncoder().encode(JSON.stringify(batch)).byteLength <= 1_800_000,
+    "A multilingual upload batch must stay below the UTF-8 request-body limit.");
+}
+assert.equal(unicodeBatches.flatMap(batch => batch.questions).length, unicodeQuestions.length,
+  "Multilingual batching must preserve every question.");
+
+assert.throws(
+  () => buildQuestionUploadBatches({
+    bankId: "x".repeat(32),
+    questions: [{ question: "x".repeat(1_900_000), options: ["A", "B"], correct_option: 0 }],
+    topic: "Too large"
+  }),
+  /too large for a safe upload request/,
+  "A single oversized question must be rejected before creating a draft bank."
+);
+assert.match(auth, /buildQuestionUploadBatches/);
+assert.match(auth, /plannedBatches\.map\(batch => \(\{ \.\.\.batch, bankId: created\.id \}\)\)/);
+
+console.log("DrMCQ security invariants passed.");
