@@ -53,14 +53,15 @@ export async function verifyRegisteredDevice(env, uid, credential) {
     const response = await stub.fetch("https://device-registry.internal/operate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid, action: "list", credential })
+      body: JSON.stringify({ uid, action: "check-session", credential })
     });
     if (response.ok) return { ok: true };
     const result = await response.json().catch(() => ({}));
     return {
       ok: false,
       status: response.status === 403 || response.status === 409 ? response.status : 503,
-      error: result.message || "This browser is not a registered device."
+      error: result.error || "DEVICE_ACCESS_DENIED",
+      message: result.message || "This browser is not the active DrMCQ session."
     };
   } catch {
     return { ok: false, status: 503, error: "Device verification is temporarily unavailable." };
@@ -247,7 +248,7 @@ export async function authorizeRegisteredRequest(request, env) {
 
   const credential = request.headers.get("X-DrMCQ-Device-Credential") || "";
   const device = await verifyRegisteredDevice(env, user.uid, credential);
-  if (!device.ok) return { response: json({ error: "DEVICE_ACCESS_DENIED", message: device.error }, device.status) };
+  if (!device.ok) return { response: json({ error: device.error, message: device.message || "This browser is not the active DrMCQ session." }, device.status) };
   const globalLimit = Math.max(60, Math.min(2000, Number(env.DRMCQ_GLOBAL_API_LIMIT_PER_MINUTE) || 300));
   const rate = await enforceUserRateLimit(env, "global-api:" + user.uid, globalLimit, 60);
   if (!rate.allowed) return { response: json({ error: rate.error || "RATE_LIMITED", message: "Too many requests. Please wait and retry." }, rate.status || 429) };
