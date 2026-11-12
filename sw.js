@@ -1,4 +1,4 @@
-const CACHE_NAME = "drmcq-static-v8";;
+const CACHE_NAME = "drmcq-static-v9";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -25,7 +25,7 @@ const APP_SHELL = [
   "/assets/logos/programmes.svg",
   "/payment-qr/esewa.png",
   "/payment-qr/khalti.png"
-]
+];
 
 self.addEventListener("install", event => {
   event.waitUntil(
