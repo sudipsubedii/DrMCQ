@@ -1,28 +1,18 @@
+import { fetchWithRetry, validateFormFields } from "./runtime.js";
 const $ = selector => document.querySelector(selector);
-const PAYMENT_METHODS = {
-  esewa: {
-    label: "eSewa",
-    qr: "./assets/payments/esewa-personal-qr.png",
-    walletId: "9745997040",
-    holder: "Sandeep Subedi"
-  },
-  khalti: {
-    label: "Khalti",
-    qr: "./assets/payments/khalti-personal-qr.png",
-    walletId: "9745997040",
-    holder: "Sandeep Subedi"
-  }
-};
+let paymentMethods = {};
 const ADMIN_WHATSAPP = ["9779740261041", "9779745997040"];
 let selectedMethod = "esewa";
 let planConfig = null;
 let currentQuote = null;
 let lastRequest = null;
+let pendingPaymentRequestId = null;
 let mySubscriptions = [];
 let selectedProgram = "";
 let selectedYear = "";
 let selectedPlanCode = "1m";
 let isAdminUser = false;
+let paymentsInitialized = false;
 
 function setMessage(node, message, error = false) {
   if (!node) return;
@@ -38,10 +28,13 @@ async function paymentApi(action, { method = "GET", body = null, params = {} } =
     Authorization: "Bearer " + await auth.getIdToken(),
     "X-DrMCQ-Device-Credential": auth.getDeviceCredential()
   };
+  const appCheckToken = await auth.getAppCheckToken?.();
+  if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
+  if (body?.requestId) headers["Idempotency-Key"] = body.requestId;
   const query = new URLSearchParams({ action, ...Object.fromEntries(Object.entries(params).map(([key, value]) => [key, String(value)])) });
   const url = "/api/payments" + (method === "GET" ? "?" + query.toString() : "");
-  const response = await fetch(url, {
+  const response = await fetchWithRetry(url, {
     method,
     headers,
     body: body === null ? undefined : JSON.stringify(body),
@@ -56,12 +49,23 @@ function formatNPR(value) {
   return "NPR " + Number(value || 0).toLocaleString("en-IN");
 }
 function renderMethod() {
-  const details = PAYMENT_METHODS[selectedMethod];
-  $("#paymentQr").src = details.qr;
-  $("#paymentQr").alt = details.label + " personal payment QR code";
-  $("#paymentMethodName").textContent = details.label;
-  $("#paymentWalletId").textContent = details.walletId;
-  $("#paymentAccountHolder").textContent = details.holder;
+  const details = paymentMethods[selectedMethod] || {};
+  const image = $("#paymentQr");
+  $("#paymentMethodName").textContent = details.label || "Payment method";
+  $("#paymentWalletId").textContent = details.walletId || "Not configured";
+  $("#paymentAccountHolder").textContent = details.holder || "Not configured";
+  image.onerror = () => {
+    image.classList.add("hidden");
+    image.removeAttribute("src");
+  };
+  if (details.configured && details.qrPath) {
+    image.src = details.qrPath;
+    image.classList.remove("hidden");
+  } else {
+    image.removeAttribute("src");
+    image.classList.add("hidden");
+  }
+  image.alt = (details.label || "Payment") + " QR code";
   document.querySelectorAll("[data-payment-method]").forEach(button => {
     const active = button.dataset.paymentMethod === selectedMethod;
     button.classList.toggle("is-selected", active);
@@ -82,7 +86,9 @@ function renderPremiumBadge() {
   const active = mySubscriptions.some(item =>
     item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
   );
-  $("#studyPremiumBadge")?.classList.toggle("hidden", !active);
+  const badge = $("#studyPremiumBadge");
+  badge?.classList.toggle("hidden", !active);
+  badge?.setAttribute("aria-hidden", active ? "false" : "true");
   // Gold treatment applies only to the Account button user glyph.
   $("#authOpenBtn")?.classList.toggle("is-premium-account", active);
   const premiumButton = $("#paymentOpenBtn");
@@ -162,7 +168,7 @@ function renderPlanCards() {
   });
 }
 function renderPlan() {
-  const configured = Boolean(planConfig?.configured);
+  const configured = Boolean(planConfig?.configured && planConfig?.paymentMethodsConfigured && planConfig?.paymentQrConfigured);
   const scopeReady = Boolean(selectedProgram && selectedYear);
   const quote = currentQuote || {
     planCode: selectedPlanCode,
@@ -242,6 +248,8 @@ async function refreshPaymentData() {
     paymentApi("admin-status")
   ]);
   planConfig = config;
+  paymentMethods = config.paymentMethods || {};
+  await renderMethod();
   currentQuote = quote;
   isAdminUser = adminStatus?.isAdmin === true;
   mySubscriptions = Array.isArray(mine.subscriptions) ? mine.subscriptions : (mine.isActive && mine.subscription ? [mine.subscription] : []);
@@ -282,7 +290,10 @@ async function applyCoupon() {
     return;
   }
   const code = $("#paymentCouponCode").value.trim().toUpperCase();
+  if (button.dataset.busy === "true") return;
+  button.dataset.busy = "true";
   button.disabled = true;
+  button.setAttribute("aria-busy", "true");
   setMessage($("#paymentCouponMessage"), code ? "Checking coupon…" : "Removing coupon…");
   try {
     await refreshQuote();
@@ -295,6 +306,8 @@ async function applyCoupon() {
     setMessage($("#paymentCouponMessage"), error.message, true);
   } finally {
     button.disabled = false;
+    delete button.dataset.busy;
+    button.removeAttribute("aria-busy");
   }
 }
 function renderAdminSettings() {
@@ -312,7 +325,16 @@ async function refreshAdminSettings() {
 }
 async function saveAdminSettings() {
   const button = $("#savePaymentSettingsBtn");
+  if (!validateFormFields([
+    { element: $("#adminPlanName"), validate: value => value.length < 2 ? "Enter a plan name." : "" },
+    { element: $("#adminPrice1Month"), validate: value => !(Number(value) > 0) ? "Enter a positive one-month price." : "" },
+    { element: $("#adminPrice6Months"), validate: value => !(Number(value) > 0) ? "Enter a positive six-month price." : "" },
+    { element: $("#adminPrice12Months"), validate: value => !(Number(value) > 0) ? "Enter a positive twelve-month price." : "" }
+  ])) return;
+  if (button.dataset.busy === "true") return;
+  button.dataset.busy = "true";
   button.disabled = true;
+  button.setAttribute("aria-busy", "true");
   setMessage($("#paymentSettingsMessage"), "Saving subscription settings…");
   try {
     await paymentApi("", {
@@ -333,6 +355,8 @@ async function saveAdminSettings() {
     setMessage($("#paymentSettingsMessage"), error.message, true);
   } finally {
     button.disabled = false;
+    delete button.dataset.busy;
+    button.removeAttribute("aria-busy");
   }
 }
 function couponDescription(coupon) {
@@ -389,7 +413,17 @@ async function refreshCouponCards() {
 }
 async function createCouponCard() {
   const button = $("#createCouponBtn");
+  const discountType = $("#couponDiscountType").value;
+  if (!validateFormFields([
+    { element: $("#couponTitle"), validate: value => value.length < 2 ? "Enter a coupon title." : "" },
+    { element: $("#couponCode"), validate: value => value && !/^[A-Z0-9-]{4,32}$/i.test(value) ? "Use 4–32 letters, numbers or hyphens for the coupon code." : "" },
+    { element: $("#couponDiscountValue"), validate: value => !(Number(value || 100) > 0) || (discountType === "percent" && Number(value) > 100) ? "Enter a valid positive discount (up to 100%)." : "" },
+    { element: $("#couponMaxUses"), validate: value => value && (!Number.isInteger(Number(value)) || Number(value) < 0) ? "Maximum uses must be a non-negative whole number." : "" }
+  ])) return;
+  if (button.dataset.busy === "true") return;
+  button.dataset.busy = "true";
   button.disabled = true;
+  button.setAttribute("aria-busy", "true");
   setMessage($("#couponCreateMessage"), "Creating coupon card…");
   try {
     const payload = {
@@ -412,6 +446,8 @@ async function createCouponCard() {
     setMessage($("#couponCreateMessage"), error.message, true);
   } finally {
     button.disabled = false;
+    delete button.dataset.busy;
+    button.removeAttribute("aria-busy");
   }
 }
 async function openPaymentDialog({ program = "", year = "" } = {}) {
@@ -443,6 +479,40 @@ async function openPaymentDialog({ program = "", year = "" } = {}) {
 }
 function openSubscriptionFor(program, year) {
   return openPaymentDialog({ program, year });
+}
+async function refreshAdminAudit() {
+  const list = $("#adminAuditList");
+  if (!list) return;
+  let data;
+  try {
+    data = await paymentApi("admin-audit");
+  } catch (error) {
+    list.replaceChildren();
+    const unavailable = document.createElement("p");
+    unavailable.className = "payment-empty";
+    unavailable.textContent = "Audit history is temporarily unavailable. Administrator actions remain subject to server-side audit settings.";
+    list.append(unavailable);
+    console.warn("DrMCQ administrator audit history unavailable:", error?.message || "unknown error");
+    return;
+  }
+  list.replaceChildren();
+  if (!Array.isArray(data.events) || !data.events.length) {
+    const empty = document.createElement("p");
+    empty.className = "payment-empty";
+    empty.textContent = "No administrator actions recorded yet.";
+    list.append(empty);
+    return;
+  }
+  data.events.forEach(event => {
+    const row = document.createElement("article");
+    row.className = "payment-admin-card";
+    const heading = document.createElement("strong");
+    heading.textContent = event.action.replace(/-/g, " ") + " · " + (event.resourceType || "record");
+    const meta = document.createElement("p");
+    meta.textContent = [event.actorEmail || event.actorUid, event.resourceId, event.createdAt ? new Date(event.createdAt).toLocaleString() : ""].filter(Boolean).join(" · ");
+    row.append(heading, meta);
+    list.append(row);
+  });
 }
 async function refreshAdminQueue() {
   const data = await paymentApi("admin-list");
@@ -526,14 +596,23 @@ async function reviewRequest(id, decision, button) {
   }
 }
 async function initializePayments() {
+  if (paymentsInitialized) return;
   const payButton = $("#paymentOpenBtn");
   if (!payButton) return;
+  paymentsInitialized = true;
   payButton.addEventListener("click", openPaymentDialog);
+  $("#refreshAdminAuditBtn")?.addEventListener("click", async () => {
+    const button = $("#refreshAdminAuditBtn");
+    button.disabled = true;
+    try { await refreshAdminAudit(); }
+    catch (error) { setMessage($("#paymentAdminMessage"), error.message, true); }
+    finally { button.disabled = false; }
+  });
   $("#paymentAdminBtn")?.addEventListener("click", async () => {
     $("#paymentAdminDialog").showModal();
     setMessage($("#paymentAdminMessage"), "Loading payment requests…");
     try {
-      await Promise.all([refreshAdminQueue(), refreshAdminSettings(), refreshCouponCards()]);
+      await Promise.all([refreshAdminQueue(), refreshAdminSettings(), refreshCouponCards(), refreshAdminAudit()]);
       setMessage($("#paymentAdminMessage"), "");
     } catch (error) {
       setMessage($("#paymentAdminMessage"), error.message, true);
@@ -575,18 +654,35 @@ async function initializePayments() {
     selectedMethod = button.dataset.paymentMethod;
     renderMethod();
   });
+  ["#paymentPayerName", "#paymentPayerPhone", "#paymentReference", "#paymentCouponCode"].forEach(selector => {
+    $(selector)?.addEventListener("input", () => { pendingPaymentRequestId = null; });
+  });
+  document.querySelectorAll("[data-payment-method], [data-payment-plan]").forEach(element => {
+    element.addEventListener("click", () => { pendingPaymentRequestId = null; });
+    element.addEventListener("change", () => { pendingPaymentRequestId = null; });
+  });
   $("#paymentSubmitBtn").addEventListener("click", async () => {
     const payerName = $("#paymentPayerName").value.trim();
     const payerPhone = $("#paymentPayerPhone").value.trim();
     const transactionReference = $("#paymentReference").value.trim();
     const button = $("#paymentSubmitBtn");
+    const couponRedemption = currentQuote?.payableAmountNPR === 0 && Boolean(currentQuote?.coupon);
+    if (!validateFormFields([
+      { element: $("#paymentPayerName"), validate: value => value.length < 2 ? "Enter your name (at least 2 characters)." : "" },
+      { element: $("#paymentReference"), validate: value => couponRedemption ? "" : value.length < 4 ? "Enter the wallet transaction reference (at least 4 characters)." : "" }
+    ])) return;
+    if (button.dataset.busy === "true") return;
+    button.dataset.busy = "true";
     button.disabled = true;
+    button.setAttribute("aria-busy", "true");
     setMessage($("#paymentFormMessage"), "Submitting your payment request…");
     try {
+      pendingPaymentRequestId ||= crypto.randomUUID().replace(/-/g, "");
       const request = await paymentApi("", {
         method: "POST",
         body: {
           action: "create-request",
+          requestId: pendingPaymentRequestId,
           method: selectedMethod,
           program: selectedProgram,
           year: Number(selectedYear),
@@ -598,6 +694,7 @@ async function initializePayments() {
         }
       });
       lastRequest = request;
+      pendingPaymentRequestId = null;
       $("#paymentReference").value = "";
       $("#paymentCouponCode").value = "";
       $("#paymentCouponMessage").textContent = "";
@@ -616,6 +713,8 @@ async function initializePayments() {
       setMessage($("#paymentFormMessage"), error.message, true);
     } finally {
       button.disabled = !planConfig?.configured;
+      delete button.dataset.busy;
+      button.removeAttribute("aria-busy");
     }
   });
   window.addEventListener("drmcq-device-access-ready", async () => {

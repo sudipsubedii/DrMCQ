@@ -1,0 +1,30 @@
+name: DrMCQ Browser E2E
+on:
+  push:
+    branches: [feature/personal-qr-payments]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser-e2e:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    env:
+      DRMCQ_E2E_BASE_URL: ${{ secrets.DRMCQ_E2E_BASE_URL }}
+      DRMCQ_E2E_EMAIL: ${{ secrets.DRMCQ_E2E_EMAIL }}
+      DRMCQ_E2E_PASSWORD: ${{ secrets.DRMCQ_E2E_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run check
+      - run: npm run build
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - run: npx playwright test --project=${{ matrix.browser }}

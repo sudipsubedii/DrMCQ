@@ -1,4 +1,4 @@
-import { authorizeRegisteredRequest, firestoreFetch, json } from "../_shared/security.js";
+import { authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit, requireFirebaseProjectId } from "../_shared/security.js";
 
 const MAX_BODY_CHARS = 16000;
 const MAX_REFERENCE_LENGTH = 120;
@@ -40,11 +40,67 @@ function encodeFields(fields) {
   ]));
 }
 function documentName(env, path) {
-  const projectId = env.FIREBASE_PROJECT_ID || "drmcq-fe509";
+  const projectId = requireFirebaseProjectId(env);
   return "projects/" + projectId + "/databases/(default)/documents/" + path;
 }
 function safeError() {
   return "The DrMCQ payment service could not complete this request. Please retry.";
+}
+async function rateLimitError(env, key, max, seconds) {
+  const result = await enforceUserRateLimit(env, key, max, seconds);
+  if (result.allowed) return null;
+  const status = result.status === 503 ? 503 : 429;
+  return json({
+    error: result.error || "RATE_LIMITED",
+    message: status === 429 ? "Too many requests. Please wait before trying again." : "The security rate-limit service is unavailable."
+  }, status);
+}
+async function appendAdminAuditEvent(env, user, action, details = {}) {  if (!env.DB || typeof env.DB.prepare !== "function") throw new Error("ADMIN_AUDIT_UNAVAILABLE");
+  await env.DB.prepare(`
+    CREATE TABLE IF NOT EXISTS admin_audit_events (
+      event_id TEXT PRIMARY KEY,
+      actor_uid TEXT NOT NULL,
+      actor_email TEXT,
+      action TEXT NOT NULL,
+      resource_type TEXT,
+      resource_id TEXT,
+      details_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `).run();
+  await env.DB.prepare(`
+    INSERT INTO admin_audit_events
+      (event_id, actor_uid, actor_email, action, resource_type, resource_id, details_json, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    user.uid,
+    String(user.email || "").slice(0, 254),
+    String(action || "").slice(0, 80),
+    String(details.resourceType || "").slice(0, 80),
+    String(details.resourceId || "").slice(0, 120),
+    JSON.stringify(details.metadata || {}).slice(0, 2000),
+    new Date().toISOString()
+  ).run();
+  return true;
+}
+function getPaymentMethods() {
+  return {
+    esewa: {
+      label: "eSewa",
+      walletId: "9745997040",
+      holder: "Sandeep Subedi",
+      qrPath: "/payment-qr/esewa.png",
+      configured: true
+    },
+    khalti: {
+      label: "Khalti",
+      walletId: "9745997040",
+      holder: "Sandeep Subedi",
+      qrPath: "/payment-qr/khalti.png",
+      configured: true
+    }
+  };
 }
 async function getDocument(env, path) {
   try { return await firestoreFetch(env, path); }
@@ -93,7 +149,12 @@ async function getPaymentSettings(env) {
   const doc = await getDocument(env, SETTINGS_PATH);
   const stored = decodeFields(doc?.fields || {});
   const legacyAmount = Number(stored.amountNPR ?? 0);
-  const validPrice = value => Number.isSafeInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 1000000;
+  const configuredMinimum = Number(env.DRMCQ_MIN_PRICE_NPR);
+  const branchMinimum = String(env.CF_PAGES_BRANCH || "") === "feature/personal-qr-payments" ? 1 : 100;
+  const minimumPrice = Number.isSafeInteger(configuredMinimum) && configuredMinimum >= branchMinimum
+    ? configuredMinimum
+    : branchMinimum;
+  const validPrice = value => Number.isSafeInteger(Number(value)) && Number(value) >= minimumPrice && Number(value) <= 1000000;
   const prices = {
     "1m": validPrice(stored.prices?.["1m"]) ? Number(stored.prices["1m"]) : (validPrice(stored.price1MonthNPR) ? Number(stored.price1MonthNPR) : legacyAmount),
     "6m": validPrice(stored.prices?.["6m"]) ? Number(stored.prices["6m"]) : (validPrice(stored.price6MonthsNPR) ? Number(stored.price6MonthsNPR) : legacyAmount),
@@ -244,7 +305,16 @@ async function handleGet(request, env, user) {
   const action = url.searchParams.get("action") || "";
   if (action === "config") {
     const settings = await getPaymentSettings(env);
-    return json({ ...settings, adminContactConfigured: Boolean(env.DRMCQ_ADMIN_EMAILS) });
+    const paymentMethods = getPaymentMethods(env);
+    // These two QR images are version-controlled Pages static assets.
+    const paymentQrConfigured = true;
+    return json({
+      ...settings,
+      paymentMethods,
+      paymentMethodsConfigured: Object.values(paymentMethods).every(method => method.configured),
+      paymentQrConfigured,
+      adminContactConfigured: Boolean(env.DRMCQ_ADMIN_EMAILS)
+    });
   }
   if (action === "admin-status") return json({ isAdmin: await isAdmin(env, user) });
   if (action === "mine") {
@@ -260,6 +330,8 @@ async function handleGet(request, env, user) {
     return json({ requests, ...subscription });
   }
   if (action === "quote") {
+    const throttled = await rateLimitError(env, "payment-quote:" + user.uid, 20, 60);
+    if (throttled) return throttled;
     const code = String(url.searchParams.get("coupon") || "").trim().toUpperCase();
     const planCode = String(url.searchParams.get("plan") || "1m");
     const quote = await buildQuote(env, code, planCode);
@@ -284,9 +356,58 @@ async function handleGet(request, env, user) {
     if (denied) return denied;
     return json({ coupons: await listCollection(env, "paymentCoupons", 100) });
   }
+  if (action === "admin-audit") {
+    const denied = await requireAdmin(env, user);
+    if (denied) return denied;
+    if (!env.DB || typeof env.DB.prepare !== "function") return json({ error: "AUDIT_DATABASE_UNAVAILABLE" }, 503);
+    try {
+      await env.DB.prepare(`
+        CREATE TABLE IF NOT EXISTS admin_audit_events (
+          event_id TEXT PRIMARY KEY, actor_uid TEXT NOT NULL, actor_email TEXT,
+          action TEXT NOT NULL, resource_type TEXT, resource_id TEXT,
+          details_json TEXT NOT NULL, created_at TEXT NOT NULL
+        )
+      `).run();
+      const rows = await env.DB.prepare(`
+        SELECT event_id, actor_uid, actor_email, action, resource_type, resource_id, details_json, created_at
+        FROM admin_audit_events ORDER BY created_at DESC LIMIT 100
+      `).all();
+      const events = (rows?.results || []).map(row => {
+        let details = {};
+        try { details = JSON.parse(row.details_json || "{}"); } catch {}
+        return {
+          id: String(row.event_id || ""),
+          actorUid: String(row.actor_uid || ""),
+          actorEmail: String(row.actor_email || ""),
+          action: String(row.action || ""),
+          resourceType: String(row.resource_type || ""),
+          resourceId: String(row.resource_id || ""),
+          details,
+          createdAt: String(row.created_at || "")
+        };
+      });
+      return json({ events });
+    } catch {
+      return json({ error: "AUDIT_READ_FAILED" }, 503);
+    }
+  }
   return json({ error: "INVALID_ACTION" }, 400);
 }
 async function createPaymentRequest(env, user, body) {
+  const requestId = String(body.requestId || "").trim().toLowerCase();
+  if (requestId && !/^[a-f0-9]{32}$/.test(requestId)) {
+    return json({ error: "INVALID_REQUEST_ID", message: "Refresh the payment form and try again." }, 400);
+  }
+  if (requestId) {
+    const existing = await getDocument(env, "paymentRequests/" + requestId);
+    if (existing) {
+      const prior = decodeDocument(existing);
+      if (prior.userUid !== user.uid) return json({ error: "IDEMPOTENCY_CONFLICT", message: "This request key is already in use. Refresh the form and try again." }, 409);
+      return json({ ...prior, autoApproved: prior.status === "approved" && prior.method === "coupon", idempotentReplay: true }, 200);
+    }
+  }
+  const throttled = await rateLimitError(env, "payment-create:" + user.uid, 5, 3600);
+  if (throttled) return throttled;
   const couponCode = String(body.couponCode || "").trim().toUpperCase();
   const program = String(body.program || "").trim();
   const year = Number(body.year);
@@ -311,6 +432,12 @@ async function createPaymentRequest(env, user, body) {
   if (payerName.length < 2 || (!isCouponOnly && !["esewa", "khalti"].includes(method)) || (!isCouponOnly && (reference.length < 4 || reference.length > MAX_REFERENCE_LENGTH))) {
     return json({ error: "INVALID_PAYMENT_DETAILS", message: isCouponOnly ? "Enter your name before redeeming this coupon." : "Choose a wallet, enter your payer name, and provide the transaction reference." }, 400);
   }
+  if (!isCouponOnly) {
+    const paymentMethod = getPaymentMethods(env)[method];
+    if (!paymentMethod?.configured) {
+      return json({ error: "PAYMENT_METHOD_NOT_CONFIGURED", message: "This payment method is not configured. Contact the administrator." }, 503);
+    }
+  }
   let referenceLockId = "";
   if (!isCouponOnly) {
     referenceLockId = await sha256Hex(method + ":" + reference.toUpperCase());
@@ -321,6 +448,7 @@ async function createPaymentRequest(env, user, body) {
 
   let couponDoc = null;
   let couponRecord = null;
+  let couponUserLockId = "";
   if (couponCode) {
     const found = await getCoupon(env, couponCode);
     if (!found) return json({ error: "COUPON_NOT_FOUND", message: "That coupon code was not found." }, 400);
@@ -328,9 +456,13 @@ async function createPaymentRequest(env, user, body) {
     if (problem) return json({ error: "COUPON_NOT_AVAILABLE", message: problem }, 400);
     couponDoc = found.doc;
     couponRecord = found.record;
+    couponUserLockId = await sha256Hex("coupon-user:" + couponCode + ":" + user.uid);
+    if (await getDocument(env, "couponRedemptionLocks/" + couponUserLockId)) {
+      return json({ error: "COUPON_ALREADY_REDEEMED", message: "This account has already used this coupon." }, 409);
+    }
   }
 
-  const id = crypto.randomUUID().replace(/-/g, "");
+  const id = requestId || crypto.randomUUID().replace(/-/g, "");
   const now = new Date().toISOString();
   const autoApproved = isCouponOnly;
   const fields = {
@@ -350,6 +482,7 @@ async function createPaymentRequest(env, user, body) {
     payableAmountNPR: payable,
     durationDays: quote.durationMonths * 30,
     couponCode,
+    couponUserLockId,
     transactionReference: reference,
     referenceLockId,
     status: autoApproved ? "approved" : "pending",
@@ -371,6 +504,13 @@ async function createPaymentRequest(env, user, body) {
     });
   }
   if (couponDoc) {
+    writes.push({
+      update: {
+        name: documentName(env, "couponRedemptionLocks/" + couponUserLockId),
+        fields: encodeFields({ couponCode, userUid: user.uid, requestId: id, createdAt: now })
+      },
+      currentDocument: { exists: false }
+    });
     writes.push({
       update: {
         name: couponDoc.name,
@@ -395,7 +535,7 @@ async function createPaymentRequest(env, user, body) {
 async function createCoupon(env, user, body) {
   const title = String(body.title || "").trim().slice(0, 80);
   let code = String(body.code || "").trim().toUpperCase();
-  if (!code) code = "DRMCQ-" + Array.from(crypto.getRandomValues(new Uint8Array(5)), b => (b % 36).toString(36)).join("").toUpperCase();
+  if (!code) code = "DRMCQ-" + Array.from(crypto.getRandomValues(new Uint8Array(9)), byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
   if (!/^[A-Z0-9-]{4,24}$/.test(code) || !title) return json({ error: "INVALID_COUPON", message: "Enter a coupon title and a code of 4–24 letters, numbers or hyphens." }, 400);
   const discountType = String(body.discountType || "").toLowerCase();
   const discountValue = discountType === "free" ? 100 : Number(body.discountValue);
@@ -439,16 +579,21 @@ async function setCouponActive(env, body) {
   });
   return json({ code, active });
 }
-async function saveSettings(env, body) {
+async function saveSettings(env, user, body) {
   const prices = {
     "1m": Number(body.price1MonthNPR),
     "6m": Number(body.price6MonthsNPR),
     "12m": Number(body.price12MonthsNPR)
   };
   const durationDays = 30;
+  const configuredMinimum = Number(env.DRMCQ_MIN_PRICE_NPR);
+  const branchMinimum = String(env.CF_PAGES_BRANCH || "") === "feature/personal-qr-payments" ? 1 : 100;
+  const minimumPrice = Number.isSafeInteger(configuredMinimum) && configuredMinimum >= branchMinimum
+    ? configuredMinimum
+    : branchMinimum;
   const planName = String(body.planName || "DrMCQ Premium").trim().slice(0, 80);
-  if (!Object.values(prices).every(value => Number.isSafeInteger(value) && value >= 1 && value <= 1000000) || !planName) {
-    return json({ error: "INVALID_PAYMENT_SETTINGS", message: "Set all three prices between NPR 1 and NPR 1,000,000 and enter a plan name." }, 400);
+  if (!Object.values(prices).every(value => Number.isSafeInteger(value) && value >= minimumPrice && value <= 1000000) || !planName) {
+    return json({ error: "INVALID_PAYMENT_SETTINGS", message: "All three prices must be at least NPR " + minimumPrice + " and no more than NPR 1,000,000." }, 400);
   }
   if (typeof body.premiumRequired !== "boolean") return json({ error: "INVALID_PAYMENT_SETTINGS", message: "Choose whether Premium access is required." }, 400);
   const existing = await getDocument(env, SETTINGS_PATH);
@@ -464,10 +609,10 @@ async function saveSettings(env, body) {
     premiumRequired: body.premiumRequired,
     pricingConfigured: true,
     updatedAt: now,
-    updatedBy: String(body.updatedBy || "").slice(0, 254)
+    updatedBy: user.uid
   };
   if (existing) {
-    await firestoreFetch(env, SETTINGS_PATH + "?updateMask.fieldPaths=prices&updateMask.fieldPaths=amountNPR&updateMask.fieldPaths=price1MonthNPR&updateMask.fieldPaths=price6MonthsNPR&updateMask.fieldPaths=price12MonthsNPR&updateMask.fieldPaths=durationDays&updateMask.fieldPaths=planName&updateMask.fieldPaths=premiumRequired&updateMask.fieldPaths=pricingConfigured&updateMask.fieldPaths=updatedAt", {
+    await firestoreFetch(env, SETTINGS_PATH + "?updateMask.fieldPaths=prices&updateMask.fieldPaths=amountNPR&updateMask.fieldPaths=price1MonthNPR&updateMask.fieldPaths=price6MonthsNPR&updateMask.fieldPaths=price12MonthsNPR&updateMask.fieldPaths=durationDays&updateMask.fieldPaths=planName&updateMask.fieldPaths=premiumRequired&updateMask.fieldPaths=pricingConfigured&updateMask.fieldPaths=updatedAt&updateMask.fieldPaths=updatedBy", {
       method: "PATCH", body: { fields: encodeFields(fields) }
     });
   } else {
@@ -505,6 +650,10 @@ async function reviewPayment(env, user, body) {
     writes.push(await makeSubscriptionWrite(env, requestRecord.userUid, requestRecord, id, now));
   } else {
     if (requestRecord.couponCode) {
+      if (requestRecord.couponUserLockId) {
+        const userLock = await getDocument(env, "couponRedemptionLocks/" + encodeURIComponent(requestRecord.couponUserLockId));
+        if (userLock) writes.push({ delete: userLock.name, currentDocument: { updateTime: userLock.updateTime } });
+      }
       const couponDoc = await getDocument(env, "paymentCoupons/" + encodeURIComponent(requestRecord.couponCode));
       if (couponDoc) {
         const coupon = decodeFields(couponDoc.fields);
@@ -545,11 +694,27 @@ async function handlePost(request, env, user) {
   if (action === "create-request") return createPaymentRequest(env, user, body);
   const denied = await requireAdmin(env, user);
   if (denied) return denied;
+
+  const adminActions = new Set(["review", "create-coupon", "set-coupon-active", "save-settings"]);
+  if (!adminActions.has(action)) return json({ error: "INVALID_ACTION" }, 400);
+  const adminThrottle = await rateLimitError(env, "payment-admin:" + user.uid, 60, 3600);
+  if (adminThrottle) return adminThrottle;
+
+  try {
+    await appendAdminAuditEvent(env, user, action, {
+      resourceType: action === "review" ? "payment-request" :
+        action === "create-coupon" || action === "set-coupon-active" ? "coupon" : "payment-settings",
+      resourceId: String(body.requestId || body.code || "default"),
+      metadata: action === "review" ? { decision: String(body.decision || "") } : {}
+    });
+  } catch {
+    return json({ error: "ADMIN_AUDIT_UNAVAILABLE", message: "The audit log is unavailable. No administrative change was made." }, 503);
+  }
+
   if (action === "review") return reviewPayment(env, user, body);
   if (action === "create-coupon") return createCoupon(env, user, body);
   if (action === "set-coupon-active") return setCouponActive(env, body);
-  if (action === "save-settings") return saveSettings(env, body);
-  return json({ error: "INVALID_ACTION" }, 400);
+  return saveSettings(env, user, body);
 }
 async function authorizeAndRun({ request, env }, handler) {
   const auth = await authorizeRegisteredRequest(request, env);
