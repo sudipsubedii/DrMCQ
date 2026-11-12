@@ -53,7 +53,7 @@ export async function verifyRegisteredDevice(env, uid, credential) {
     const response = await stub.fetch("https://device-registry.internal/operate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ uid, action: "check-session", credential })
+      body: JSON.stringify({ uid, action: "list", credential })
     });
     if (response.ok) return { ok: true };
     const result = await response.json().catch(() => ({}));
