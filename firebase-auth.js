@@ -618,21 +618,14 @@ $("#authOpenBtn").addEventListener("click", () => {
     msg("");
   }
 });
-$("#authCloseBtn").addEventListener("click", () => {
-  if (auth?.currentUser) dialog.close();
-  else msg("Please sign in to begin using DrMCQ.", true);
-});
-dialog.addEventListener("cancel", event => {
-  if (!auth?.currentUser) {
-    event.preventDefault();
-    msg("Sign-in is required to begin using DrMCQ.", true);
-  }
+// The account dialog is dismissible even when signed out. Protected actions
+// remain gated by Firebase authentication and device verification.
+$("#authCloseBtn").addEventListener("click", () => dialog.close());
+dialog.addEventListener("cancel", () => {
+  // Allow Escape to dismiss the dialog without signing the user out.
 });
 dialog.addEventListener("click", event => {
-  if (event.target === dialog) {
-    if (auth?.currentUser) dialog.close();
-    else msg("Please sign in to begin using DrMCQ.", true);
-  }
+  if (event.target === dialog) dialog.close();
 });
 
 function setAuthMode(mode) {
