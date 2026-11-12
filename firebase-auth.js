@@ -5,8 +5,7 @@ import {
   initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getFirebaseAppCheckToken
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
 import {
-  getAuth, GoogleAuthProvider, browserLocalPersistence, setPersistence,
-  signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
+  getAuth, browserLocalPersistence, setPersistence, onAuthStateChanged, signOut,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
@@ -463,12 +462,8 @@ function explain(error) {
     return "Firebase has not authorized this website (" + host + "). In Firebase Console → Authentication → Settings → Authorized domains, add that exact hostname, save, and retry.";
   }
   const map = {
-    "auth/popup-closed-by-user": "The Google sign-in window was closed before sign-in completed. Retry and finish the Google step.",
-    "auth/popup-blocked": "The browser blocked the Google sign-in window. Allow pop-ups for this DrMCQ site and retry.",
-    "auth/popup-timeout": "Google sign-in did not respond. Check Brave Shields or your popup blocker, allow pop-ups for this site, then retry. If the error code is unauthorized-domain, add this Preview hostname to Firebase Authorized domains.",
-    "auth/cancelled-popup-request": "Another Google sign-in popup is already active. Close any open Google sign-in window and retry.",
     "auth/web-storage-unsupported": "This browser is blocking the storage Firebase Auth needs. Allow site data for this DrMCQ preview and retry.",
-    "auth/operation-not-allowed": "Google sign-in is disabled in Firebase. Enable Google under Firebase Console → Authentication → Sign-in method.",
+    "auth/operation-not-allowed": "Email/password sign-in is disabled in Firebase. Enable Email/Password under Firebase Console → Authentication → Sign-in method.",
     "auth/invalid-api-key": "The Preview Firebase API key is invalid. Check FIREBASE_WEB_CONFIG_JSON and FIREBASE_API_KEY in the Cloudflare Preview environment.",
     "auth/api-key-not-valid": "The Preview Firebase API key is invalid or restricted. Check the Firebase Web config and API-key website restrictions.",
     "auth/network-request-failed": "Firebase could not reach its authentication service. Check the connection and Brave Shields/network filters, then retry.",
@@ -525,10 +520,6 @@ function showAccountDetails(user) {
 
 }
 function showUser(user) {
-  // Restore the Google button whenever Firebase changes auth state. This clears
-  // the previous session's loading label after sign-out and after OAuth completes.
-  const googleButton = $("#googleSignInBtn");
-  if (googleButton) busy(googleButton, false);
   // Never carry a previous account's Premium marker into a new auth session.
   const premiumBadge = $("#studyPremiumBadge");
   premiumBadge?.classList.add("hidden");
@@ -540,15 +531,6 @@ function showUser(user) {
   const closeButton = $("#authCloseBtn");
 
   if (!user) {
-    // A previous OAuth attempt can leave stale button markup in memory.
-    // The signed-out state always has a stable, usable Google action.
-    const googleButton = $("#googleSignInBtn");
-    if (googleButton) {
-      googleButton.disabled = false;
-      googleButton.removeAttribute("aria-busy");
-      googleButton.textContent = "Continue with Google";
-      delete googleButton.dataset.savedMarkup;
-    }
     greeting.classList.add("hidden");
     chip.classList.add("hidden");
     setAuthButtonLabel("Sign in");
@@ -559,7 +541,7 @@ function showUser(user) {
     closeButton.hidden = true;
     if (!dialog.open) dialog.showModal();
     setAuthMode("signin");
-    msg("Sign in with Google or email and password to begin.");
+    msg("Sign in with your email address and password to begin.");
     setAdminStatus("Sign in to check whether this account has administrator access.", "checking");
     return;
   }
@@ -810,37 +792,6 @@ dialog.addEventListener("click", event => {
   if (event.target === dialog) dialog.close();
 });
 
-$("#googleSignInBtn").addEventListener("click", async event => {
-  const button = event.currentTarget;
-  busy(button, true, "Redirecting to Google…");
-  msg("You will be taken to Google in this tab. Choose your account there; DrMCQ will reopen automatically.");
-  try {
-    if (!auth) throw new Error("Firebase setup is incomplete. Check the Preview Firebase configuration.");
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-    // Prefer a popup: it avoids redirect-state/sessionStorage failures in browsers
-    // that partition or clear storage during a full-page OAuth redirect.
-    try {
-      const credential = await signInWithPopup(auth, provider);
-      if (credential?.user) dialog.close();
-    } catch (popupError) {
-      // Use redirect only when the browser explicitly blocks popups. Do not hide
-      // cancellation, network, configuration, or storage errors behind a redirect.
-      if (popupError?.code === "auth/popup-blocked") {
-        msg("The sign-in popup was blocked. DrMCQ will continue with a secure redirect.");
-        await signInWithRedirect(auth, provider);
-        return;
-      }
-      throw popupError;
-    }
-  } catch (error) {
-    const code = error?.code ? " [" + error.code + "]" : "";
-    msg(explain(error) + code, true);
-    busy(button, false);
-  }
-});
-
-
 function setAuthMode(mode) {
   authMode = mode === "signup" ? "signup" : "signin";
   $("#emailAuthBtn").textContent = authMode === "signup" ? "Create account" : "Sign in with email";
@@ -931,13 +882,6 @@ $("#signOutBtn").addEventListener("click", async () => {
       } catch {}
     }
     await signOut(auth);
-    const googleButton = $("#googleSignInBtn");
-    if (googleButton) {
-      googleButton.disabled = false;
-      googleButton.removeAttribute("aria-busy");
-      googleButton.textContent = "Continue with Google";
-      delete googleButton.dataset.savedMarkup;
-    }
     $("#authPassword").value = "";
     setAuthMode("signin");
     msg("You have signed out.");
@@ -972,14 +916,6 @@ async function initializeDrMCQAuth() {
     auth = getAuth(app);
     // Persist the Firebase session across page loads before resolving any OAuth redirect.
     await setPersistence(auth, browserLocalPersistence);
-    // Complete a redirect-based Google sign-in only for browsers that blocked popups.
-    try {
-      const result = await getRedirectResult(auth);
-      if (result?.user) dialog.close();
-    } catch (error) {
-      const suffix = error?.code ? " [" + error.code + "]" : "";
-      msg(explain(error) + suffix, true);
-    }
     window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, checkAiLibrary, listAiExplanations, reviewAiExplanation, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
     async function saveBookmark(bookmark) { return protectedApiRequest("/api/bookmarks", { method: "POST", body: { action: "save", bookmark } }); }
 async function listMyBookmarks() { const data = await protectedApiRequest("/api/bookmarks"); return Array.isArray(data.bookmarks) ? data.bookmarks : []; }
