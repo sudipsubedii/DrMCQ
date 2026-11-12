@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
-  getAuth, onAuthStateChanged, signOut,
+  getAuth, onAuthStateChanged, signOut, GoogleAuthProvider, signInWithPopup,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
@@ -645,6 +645,30 @@ function setAuthMode(mode) {
   $("#authDialogSubtitle").textContent = authMode === "signup" ? "Create an account to save your study progress." : "Sign in to continue your study journey.";
 }
 $("#authModeToggleBtn").addEventListener("click", () => { setAuthMode(authMode === "signup" ? "signin" : "signup"); msg(""); });
+$("#googleAuthBtn").addEventListener("click", async event => {
+  const button = event.currentTarget;
+  busy(button, true, "Connecting to Google…");
+  msg("");
+  try {
+    if (!auth) throw new Error("Firebase setup is incomplete. Try again after the page loads.");
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    await signInWithPopup(auth, provider);
+    dialog.close();
+  } catch (error) {
+    if (error?.code === "auth/popup-closed-by-user" || error?.code === "auth/cancelled-popup-request") {
+      msg("Google sign-in was cancelled. You can try again.");
+    } else if (error?.code === "auth/unauthorized-domain") {
+      msg("This website domain is not authorized for Google sign-in. Contact the administrator.", true);
+    } else if (error?.code === "auth/operation-not-allowed") {
+      msg("Google sign-in is not enabled for this Firebase project yet.", true);
+    } else {
+      msg(explain(error), true);
+    }
+  } finally {
+    busy(button, false);
+  }
+});
 $("#emailAuthBtn").addEventListener("click", async event => {
   const button = event.currentTarget, email = $("#authEmail").value.trim(), password = $("#authPassword").value;
   if (!email) { $("#authEmail").focus(); return msg("Enter your email address first.", true); }
