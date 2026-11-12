@@ -95,7 +95,7 @@ export class UserDeviceRegistry extends DurableObject {
     if (typeof credential !== "string" || !CREDENTIAL_PATTERN.test(credential)) {
       return json({ error: "INVALID_DEVICE_CREDENTIAL" }, 400);
     }
-    if (!["register", "list", "remove", "activate-session", "check-session", "release-session"].includes(action)) {
+    if (!["register", "list", "remove", "activate-session", "bootstrap-session", "check-session", "release-session"].includes(action)) {
       return json({ error: "INVALID_ACTION" }, 400);
     }
 
@@ -117,6 +117,7 @@ export class UserDeviceRegistry extends DurableObject {
     if (action === "register") return this.registerDevice(credentialHash, cleanLabel(body.label));
     if (action === "list") return this.listDevices(credentialHash);
     if (action === "activate-session") return this.activateSession(credentialHash);
+    if (action === "bootstrap-session") return this.bootstrapSession(credentialHash);
     if (action === "check-session") return this.checkSession(credentialHash);
     if (action === "release-session") return this.releaseSession(credentialHash);
     return this.removeDevice(credentialHash, body.deviceId);
@@ -192,9 +193,12 @@ export class UserDeviceRegistry extends DurableObject {
       const active = this.ctx.storage.sql.exec(
         "SELECT credential_hash FROM active_sessions WHERE singleton = 1"
       ).toArray()[0];
+      const sessionReleased = Boolean(active?.credential_hash?.startsWith("released:"));
       return {
         devices: rows.map(row => publicDevice(row, credentialHash)),
-        sessionActive: Boolean(active && active.credential_hash === credentialHash)
+        sessionActive: Boolean(active && active.credential_hash === credentialHash),
+        sessionUnclaimed: !active,
+        sessionInUse: Boolean(active && !sessionReleased && active.credential_hash !== credentialHash)
       };
     });
 
@@ -204,7 +208,7 @@ export class UserDeviceRegistry extends DurableObject {
     if (result.error) {
       return json({ error: result.error, message: "This browser is not registered for this account." }, 403);
     }
-    return json({ ok: true, maximumDevices: MAX_DEVICES, devices: result.devices, sessionActive: result.sessionActive });
+    return json({ ok: true, maximumDevices: MAX_DEVICES, devices: result.devices, sessionActive: result.sessionActive, sessionUnclaimed: result.sessionUnclaimed, sessionInUse: result.sessionInUse });
   }
 
 
@@ -236,6 +240,45 @@ export class UserDeviceRegistry extends DurableObject {
     return json({ ...result, sessionActive: true });
   }
 
+  bootstrapSession(credentialHash) {
+    const now = Date.now();
+    const result = this.ctx.storage.transactionSync(() => {
+      const revoked = this.ctx.storage.sql.exec(
+        "SELECT credential_hash FROM revoked_credentials WHERE credential_hash = ?",
+        credentialHash
+      ).toArray()[0];
+      if (revoked) return { error: "DEVICE_REVOKED" };
+      const device = this.ctx.storage.sql.exec(
+        "SELECT device_id FROM registered_devices WHERE credential_hash = ?",
+        credentialHash
+      ).toArray()[0];
+      if (!device) return { error: "DEVICE_NOT_REGISTERED" };
+      const active = this.ctx.storage.sql.exec(
+        "SELECT credential_hash FROM active_sessions WHERE singleton = 1"
+      ).toArray()[0];
+      if (!active) {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO active_sessions (singleton, credential_hash, activated_at) VALUES (1, ?, ?)",
+          credentialHash, now
+        );
+      } else if (active.credential_hash !== credentialHash) {
+        return {
+          error: active.credential_hash.startsWith("released:") ? "SESSION_NOT_ACTIVE" : "SESSION_REPLACED"
+        };
+      }
+      this.ctx.storage.sql.exec(
+        "UPDATE registered_devices SET last_seen_at = ? WHERE device_id = ?",
+        now, device.device_id
+      );
+      return { ok: true, sessionActive: true, bootstrapped: !active };
+    });
+    if (result.error === "DEVICE_REVOKED") return json({ error: result.error, message: "This browser was removed from the account." }, 403);
+    if (result.error === "DEVICE_NOT_REGISTERED") return json({ error: result.error, message: "This browser is not registered for this account." }, 403);
+    if (result.error === "SESSION_NOT_ACTIVE") return json({ error: result.error, message: "The previous session ended. Sign in again or choose Take over session on this device." }, 409);
+    if (result.error === "SESSION_REPLACED") return json({ error: result.error, message: "This account is active on another device. Choose Take over session to move it here." }, 409);
+    return json(result);
+  }
+
   checkSession(credentialHash) {
     const result = this.ctx.storage.transactionSync(() => {
       const revoked = this.ctx.storage.sql.exec(
@@ -251,11 +294,15 @@ export class UserDeviceRegistry extends DurableObject {
       const active = this.ctx.storage.sql.exec(
         "SELECT credential_hash FROM active_sessions WHERE singleton = 1"
       ).toArray()[0];
-      return { sessionActive: Boolean(active && active.credential_hash === credentialHash) };
+      if (!active) return { error: "SESSION_NOT_ACTIVE" };
+      if (active.credential_hash.startsWith("released:")) return { error: "SESSION_NOT_ACTIVE" };
+      if (active.credential_hash !== credentialHash) return { error: "SESSION_REPLACED" };
+      return { sessionActive: true };
     });
     if (result.error === "DEVICE_REVOKED") return json({ error: result.error, message: "This browser was removed from the account." }, 403);
-    if (result.error) return json({ error: result.error, message: "This browser is not registered for this account." }, 403);
-    if (!result.sessionActive) return json({ error: "SESSION_REPLACED", message: "This account became active on another device. Sign in again here to take over the session." }, 409);
+    if (result.error === "DEVICE_NOT_REGISTERED") return json({ error: result.error, message: "This browser is not registered for this account." }, 403);
+    if (result.error === "SESSION_NOT_ACTIVE") return json({ error: result.error, message: "There is no active session. Sign in again or choose Take over session on this device." }, 409);
+    if (result.error === "SESSION_REPLACED") return json({ error: result.error, message: "This account became active on another device. Choose Take over session to move it here." }, 409);
     return json({ ok: true, sessionActive: true });
   }
 
@@ -275,9 +322,14 @@ export class UserDeviceRegistry extends DurableObject {
         "SELECT credential_hash FROM active_sessions WHERE singleton = 1"
       ).toArray()[0];
       if (active && active.credential_hash === credentialHash) {
-        this.ctx.storage.sql.exec("DELETE FROM active_sessions WHERE singleton = 1");
+        // Retain a release marker so a different still-signed-in browser cannot
+        // silently claim the session after logout. A fresh login must activate it.
+        this.ctx.storage.sql.exec(
+          "UPDATE active_sessions SET credential_hash = ?, activated_at = ? WHERE singleton = 1",
+          "released:" + credentialHash, Date.now()
+        );
       }
-      return { ok: true };
+      return { ok: true, sessionReleased: Boolean(active && active.credential_hash === credentialHash) };
     });
     if (result.error === "DEVICE_REVOKED") return json({ error: result.error }, 403);
     if (result.error) return json({ error: result.error }, 403);
@@ -295,6 +347,11 @@ export class UserDeviceRegistry extends DurableObject {
         credentialHash
       ).toArray()[0];
       if (!current) return { error: "DEVICE_NOT_REGISTERED" };
+      const active = this.ctx.storage.sql.exec(
+        "SELECT credential_hash FROM active_sessions WHERE singleton = 1"
+      ).toArray()[0];
+      if (!active || active.credential_hash.startsWith("released:")) return { error: "SESSION_NOT_ACTIVE" };
+      if (active.credential_hash !== credentialHash) return { error: "SESSION_REPLACED" };
       if (current.device_id === targetDeviceId) return { error: "CANNOT_REMOVE_CURRENT_DEVICE" };
 
       const target = this.ctx.storage.sql.exec(
@@ -324,6 +381,8 @@ export class UserDeviceRegistry extends DurableObject {
     if (result.error === "DEVICE_NOT_REGISTERED") {
       return json({ error: result.error, message: "Only a registered device can manage registered devices." }, 403);
     }
+    if (result.error === "SESSION_NOT_ACTIVE") return json({ error: result.error, message: "Sign in again to activate this device before managing registered devices." }, 409);
+    if (result.error === "SESSION_REPLACED") return json({ error: result.error, message: "This account is active on another device. Take over the session before managing registered devices." }, 409);
     if (result.error === "CANNOT_REMOVE_CURRENT_DEVICE") {
       return json({ error: result.error, message: "Use another registered device to remove this device." }, 400);
     }
