@@ -925,6 +925,8 @@ body.dark .year-cta-button.is-continue{color:#e3b957}
     max-width:27px!important;max-height:27px!important;flex-basis:27px!important;
   }
 }
+
+.admin-modal-subtitle{margin:5px 0 0;color:var(--muted);font-size:12px}.admin-modal-body{display:grid;gap:16px}.admin-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;position:sticky;top:0;background:var(--surface);z-index:2;padding:2px 0 10px}.admin-tab{min-height:42px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--muted);font:inherit;font-size:12px;font-weight:700;padding:9px 8px;cursor:pointer}.admin-tab.active{background:var(--green-soft,#eaf7ef);border-color:var(--green);color:var(--green-dark)}.admin-panel{min-width:0}.admin-panel.hidden{display:none}.ai-library-intro{margin-bottom:16px}.ai-library-intro h3{margin:8px 0}.ai-library-intro p,.ai-library-status-card p{color:var(--muted);font-size:13px;line-height:1.6}.ai-library-status-card{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--surface-soft,var(--surface))}.ai-library-status-card strong{display:block;font-size:14px}@media(max-width:520px){.admin-tabs{gap:5px}.admin-tab{font-size:10px;padding:8px 4px}}
 </style>
   <link rel="stylesheet" href="./payments.css?v=premium-account-glyph-gold-20261105-1">
 </head>
@@ -1028,23 +1030,35 @@ body.dark .year-cta-button.is-continue{color:#e3b957}
   </div>
 
   <dialog id="adminDialog" class="modal">
-    <form method="dialog" class="modal-head"><div><span class="eyebrow">CONTENT MANAGER</span><h2>Upload question bank</h2></div><button class="icon-btn" aria-label="Close">×</button></form>
-    <div class="modal-body">
-      <div class="notice"><strong>Firebase question-bank publishing</strong><p>Published JSON questions are saved to Firestore and can appear for other signed-in students. Each file is checked first; it only appears after every question uploads successfully.</p></div>
-      <div class="form-grid">
-        <label>Programme<select id="uploadProgram"><option value="MBBS">MBBS</option><option value="BDS">BDS</option><option value="BSC_NURSING">B.Sc. Nursing</option><option value="BMLT">BMLT / B.Sc. Laboratory Medicine</option><option value="BPT">BPT</option></select></label>
-        <label>Year<select id="uploadYear"><option value="1">Year 1</option><option value="2">Year 2</option><option value="3">Year 3</option><option value="4">Year 4</option><option value="5">Year 5</option></select></label>
-        <label class="full">Subject<select id="uploadSubject"></select></label>
-        <label class="full">Topic<input id="uploadTopic" placeholder="e.g. Cardiovascular Physiology" required></label>
+    <form method="dialog" class="modal-head"><div><span class="eyebrow">CONTENT MANAGER</span><h2>Admin panel</h2><p class="admin-modal-subtitle">Manage question uploads, published banks and shared AI explanations.</p></div><button class="icon-btn" aria-label="Close">×</button></form>
+    <div class="modal-body admin-modal-body">
+      <div class="admin-tabs" role="tablist" aria-label="Admin sections">
+        <button type="button" class="admin-tab active" data-admin-tab="upload" role="tab" aria-selected="true">Upload questions</button>
+        <button type="button" class="admin-tab" data-admin-tab="manager" role="tab" aria-selected="false">Question bank manager</button>
+        <button type="button" class="admin-tab" data-admin-tab="ai-library" role="tab" aria-selected="false">AI explanation library</button>
       </div>
-      <label class="dropzone" for="jsonFile"><span class="upload-icon">↑</span><strong>Choose a JSON file</strong><span>Use a question array or an object containing a questions array.</span><input id="jsonFile" type="file" accept=".json,application/json"></label>
-      <div class="file-picked hidden" id="filePicked"></div>
-      <div class="modal-actions"><button class="button button-outline" id="downloadTemplate" type="button">Download sample JSON</button><button class="button button-primary" id="uploadNow" type="button">Import questions</button></div>
-      <p class="form-message" id="uploadMessage" role="status"></p><p class="json-format-hint">Required per question: <code>question</code>, <code>options</code> (array), and <code>correct_option</code> (zero-based integer). <code>explanation</code> and <code>difficulty</code> are optional.</p>
-      <div class="uploaded-manager">
+      <section id="adminUploadPanel" class="admin-panel" role="tabpanel">
+        <div class="notice"><strong>Firebase question-bank publishing</strong><p>Published JSON questions are saved to Firestore and can appear for other signed-in students. Each file is checked first; it only appears after every question uploads successfully.</p></div>
+        <div class="form-grid">
+          <label>Programme<select id="uploadProgram"><option value="MBBS">MBBS</option><option value="BDS">BDS</option><option value="BSC_NURSING">B.Sc. Nursing</option><option value="BMLT">BMLT / B.Sc. Laboratory Medicine</option><option value="BPT">BPT</option></select></label>
+          <label>Year<select id="uploadYear"><option value="1">Year 1</option><option value="2">Year 2</option><option value="3">Year 3</option><option value="4">Year 4</option><option value="5">Year 5</option></select></label>
+          <label class="full">Subject<select id="uploadSubject"></select></label>
+          <label class="full">Topic<input id="uploadTopic" placeholder="e.g. Cardiovascular Physiology" required></label>
+        </div>
+        <label class="dropzone" for="jsonFile"><span class="upload-icon">↑</span><strong>Choose a JSON file</strong><span>Use a question array or an object containing a questions array.</span><input id="jsonFile" type="file" accept=".json,application/json"></label>
+        <div class="file-picked hidden" id="filePicked"></div>
+        <div class="modal-actions"><button class="button button-outline" id="downloadTemplate" type="button">Download sample JSON</button><button class="button button-primary" id="uploadNow" type="button">Import questions</button></div>
+        <p class="form-message" id="uploadMessage" role="status"></p>
+        <p class="json-format-hint">Required per question: <code>question</code>, <code>options</code> (array), and <code>correct_option</code> (zero-based integer). <code>explanation</code> and <code>difficulty</code> are optional.</p>
+      </section>
+      <section id="adminManagerPanel" class="admin-panel hidden" role="tabpanel">
         <div class="uploaded-manager-head"><div><strong>Question bank manager</strong><small>Open topics, publish or unpublish banks, and permanently delete a bank with its questions.</small></div><button class="button button-outline" id="refreshUploads" type="button">Refresh</button></div>
         <div id="uploadedFilesList" class="uploaded-files-list"><div class="empty-state">No JSON files imported yet.</div></div>
-      </div>
+      </section>
+      <section id="adminAiLibraryPanel" class="admin-panel hidden" role="tabpanel">
+        <div class="ai-library-intro"><span class="eyebrow">SHARED MEDICAL KNOWLEDGE</span><h3>AI Explanation Library</h3><p>Generated explanations will be stored and reused here so students requesting the same question can access a shared explanation.</p></div>
+        <div class="ai-library-status-card"><strong>Library backend not deployed on Production</strong><p>The live main branch currently generates explanations but does not yet expose the shared D1 library management API. This section will become active after that backend is safely deployed.</p></div>
+      </section>
     </div>
   </dialog>
 
@@ -3300,7 +3314,13 @@ function updateQuizStats(){
   $("#remainingText").textContent=isExamResult?activeQuestions.length:Math.max(0,activeQuestions.length-questionIndex);
  }
 }
-function openAdmin(){refreshUploadSubjects();$("#adminDialog").showModal()}
+function setAdminTab(tab){
+ const panels={upload:"#adminUploadPanel",manager:"#adminManagerPanel","ai-library":"#adminAiLibraryPanel"};
+ Object.entries(panels).forEach(([key,selector])=>$(selector)?.classList.toggle("hidden",key!==tab));
+ $("[data-admin-tab]").forEach(button=>{const active=button.dataset.adminTab===tab;button.classList.toggle("active",active);button.setAttribute("aria-selected",String(active))});
+}
+$("[data-admin-tab]").forEach(button=>button.addEventListener("click",()=>setAdminTab(button.dataset.adminTab)));
+function openAdmin(){setAdminTab("upload");refreshUploadSubjects();$("#adminDialog").showModal()}
 function refreshUploadSubjects(){const p=$("#uploadProgram").value,yearSelect=$("#uploadYear"),yearMap=curriculum[p]||{},availableYears=Object.keys(yearMap).sort((a,b)=>Number(a)-Number(b)),previousYear=yearSelect.value;yearSelect.replaceChildren();availableYears.forEach(y=>{const option=document.createElement("option");option.value=y;option.textContent="Year "+y;yearSelect.append(option)});yearSelect.value=availableYears.includes(previousYear)?previousYear:(availableYears[0]||"");const y=yearSelect.value,select=$("#uploadSubject");select.replaceChildren();Object.keys(yearMap[y]||{}).forEach(s=>{const o=document.createElement("option");o.value=s;o.textContent=s;select.append(o)});if(path.program===p&&String(path.year)===y&&path.subject&&[...select.options].some(o=>o.value===path.subject))select.value=path.subject;$("#uploadTopic").value=path.program===p&&String(path.year)===y&&path.subject?path.topic||"":""}
 function showToast(msg){const t=$("#toast");t.textContent=msg;t.classList.remove("hidden");clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.add("hidden"),2600)}
 function parseImport(raw){let data=JSON.parse(raw);let meta={};let qs;if(Array.isArray(data))qs=data;else if(data&&typeof data==="object"){meta={program:data.program,year:data.year,subject:data.subject,topic:data.topic};qs=data.questions||data.mcqs||data.items}if(!Array.isArray(qs))throw new Error("JSON must be an array or an object containing a questions array.");return {meta,qs}}
