@@ -56,6 +56,13 @@ const aiLibraryFilterMarkup = aiLibraryFilterStart >= 0 && aiLibraryFilterEnd > 
 if (!aiLibraryFilterMarkup.includes('<option value="all" selected>All explanations</option>')) {
   throw new Error("AI explanation library must default to All explanations so approved folders are visible.");
 }
+const productionAiMigration = fs.readFileSync("migrations/0001_production_ai_library.sql", "utf8");
+const previewAiMigration = fs.readFileSync("migrations/0001_preview_ai_library.sql", "utf8");
+for (const [name, migration] of [["Production", productionAiMigration], ["Preview", previewAiMigration]]) {
+  if (!/INSERT OR IGNORE INTO ai_service_config\\s*\\(config_id\\)\\s*VALUES\\s*\\(1\\)/i.test(migration)) {
+    throw new Error(name + " D1 migration must seed the default AI service configuration row.");
+  }
+}
 const sharedAiSource = fs.readFileSync("functions/api/ask-explanation.js", "utf8");
 if (sharedAiSource.includes("OPENAI_API_KEY") || sharedAiSource.includes("api.openai.com")) {
   throw new Error("The shared DrMCQ AI route must not depend on a paid OpenAI API.");
