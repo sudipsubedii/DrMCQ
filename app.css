@@ -1018,3 +1018,15 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
  .upload-actions{flex-direction:column}.upload-actions .button{width:100%}.upload-actions #uploadNow{min-width:0}
 }
 .google-auth-submit{width:100%;min-height:46px;display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 14px}.stats-row{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:480px){.stats-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Accessible, click-anywhere Show answers control and fast long-list rendering. */
+.bulk-show-answers{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;justify-content:flex-start;gap:9px;min-height:42px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:12px;font-weight:750;white-space:nowrap;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}
+.bulk-show-answers:focus-visible{outline:3px solid #20b65a66;outline-offset:3px}
+.bulk-show-answers-box{display:inline-grid;place-items:center;width:18px;height:18px;flex:0 0 18px;border:1.5px solid var(--muted);border-radius:4px;background:var(--surface);transition:background .12s,border-color .12s}
+.bulk-show-answers[aria-pressed=true] .bulk-show-answers-box{border-color:var(--green);background:var(--green)}
+.bulk-show-answers[aria-pressed=true] .bulk-show-answers-box:after{content:"";width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.bulk-show-answers:disabled{opacity:.6;cursor:not-allowed}
+.bulk-question-card{content-visibility:auto;contain-intrinsic-size:auto 310px}
+.bulk-question-heading-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+@media(max-width:650px){.bulk-show-answers{width:100%}.bulk-review-actions .bulk-show-answers{grid-column:1/-1}}
+@media print{.bulk-question-card{content-visibility:visible;contain-intrinsic-size:none}}
