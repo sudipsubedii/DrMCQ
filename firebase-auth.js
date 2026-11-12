@@ -20,6 +20,7 @@ let deviceAccessAuthorized = false;
 let deviceAccessRun = 0;
 let currentDeviceCredential = null;
 let registeredDeviceRecords = [];
+let sessionTakeoverRequested = false;
 
 function requireTrustedDevice() {
   if (!deviceAccessAuthorized) throw new Error("Verify this browser as one of your two registered devices before using DrMCQ.");
@@ -55,7 +56,9 @@ function setDeviceGate(title, detail, { checking = false, retry = false, signOut
   $("#deviceGateTitle").textContent = title;
   $("#deviceGateMessage").textContent = detail;
   $("#deviceGateSpinner").classList.toggle("hidden", !checking);
-  $("#deviceGateRetryBtn").classList.toggle("hidden", !retry);
+  const retryButton = $("#deviceGateRetryBtn");
+  retryButton.classList.toggle("hidden", !retry);
+  if (retryButton.dataset.takeover !== "true") retryButton.textContent = "Try again";
   $("#deviceGateSignOutBtn").classList.toggle("hidden", !signOut);
   document.documentElement.dataset.drmcqDeviceAccess = checking ? "checking" : "blocked";
 }
@@ -145,7 +148,7 @@ async function getRequiredAppCheckToken() {
   throw failure;
 }
 
-async function deviceApiRequest(user, credential, { method = "GET", body = null } = {}) {
+async function deviceApiRequest(user, credential, { method = "GET", body = null, action = null } = {}) {
   // Start App Check first: reCAPTCHA may need storage access while the user's
   // click activation is still available. Do not await the Firebase ID token first.
   const appCheckToken = await getRequiredAppCheckToken();
@@ -156,7 +159,10 @@ async function deviceApiRequest(user, credential, { method = "GET", body = null 
   let response;
   try {
     const request = method === "GET" ? fetchWithRetry : fetch;
-    response = await request("/api/devices", {
+    const endpoint = method === "GET" && action
+      ? "/api/devices?action=" + encodeURIComponent(action)
+      : "/api/devices";
+    response = await request(endpoint, {
       method, headers, body: body === null ? undefined : JSON.stringify(body),
       cache: "no-store", credentials: "same-origin"
     });
@@ -344,8 +350,11 @@ function showDeviceAccessFailure(error, run) {
     setDeviceGate("This device was removed", "A trusted device removed this browser from the account. It cannot re-register using the revoked credential. Continue on a remaining trusted device or contact DrMCQ support if this was unexpected.", { retry: true, signOut: true });
   } else if (code === "DEVICE_NOT_REGISTERED") {
     setDeviceGate("This device is not registered", "This browser is not one of the account's registered devices. Sign in from a trusted device and register this browser after removing an existing device.", { retry: true, signOut: true });
-  } else if (code === "SESSION_REPLACED") {
-    setDeviceGate("Session moved to another device", "Your account is active on another registered device. This browser is blocked. Sign in again here to move the active session back to this device.", { retry: true, signOut: true });
+  } else if (code === "SESSION_REPLACED" || code === "SESSION_NOT_ACTIVE") {
+    const button = $("#deviceGateRetryBtn");
+    button.textContent = "Take over session";
+    button.dataset.takeover = "true";
+    setDeviceGate("Session active elsewhere", "Only one device can use this account at a time. Take over the session to move access to this device.", { retry: true, signOut: true });
   } else if (code === "INVALID_DEVICE_CREDENTIAL") {
     setDeviceGate("Device credential rejected", "The Preview API returned HTTP " + (error?.status || 400) + " (INVALID_DEVICE_CREDENTIAL). The browser's device credential was not accepted by the server. Do not clear site data or register another device yet; that could consume another device slot.", { retry: true, signOut: true });
   } else if (code === "APP_CHECK_REQUIRED" || code === "APP_CHECK_NOT_CONFIGURED" ||
@@ -363,14 +372,31 @@ function showDeviceAccessFailure(error, run) {
   }
 }
 
-async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistration = true } = {}) {
+async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistration = true, takeover = false } = {}) {
   deviceAccessAuthorized = false;
   currentDeviceCredential = null;
   setDeviceGate("Checking your registered device", "DrMCQ is securely verifying this browser against the account's device registry.", { checking: true, signOut: true });
   try {
-    const data = await establishDeviceAccess(user, { allowRegistration });
+    let data = await establishDeviceAccess(user, { allowRegistration });
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
     currentDeviceCredential = getDeviceCredential(user, { create: false })?.credential || currentDeviceCredential;
+    if (takeover) {
+      await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "activate-session" } });
+      data = await deviceApiRequest(user, currentDeviceCredential);
+    } else if (data.sessionActive !== true) {
+      if (data.sessionUnclaimed === true) {
+        await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "bootstrap-session" } });
+        data = await deviceApiRequest(user, currentDeviceCredential);
+      } else {
+        const error = new Error(data.sessionInUse
+          ? "This account is active on another registered device. Take over the session to use DrMCQ here."
+          : "The previous session has ended. Sign in again or take over the session on this device.");
+        error.code = data.sessionInUse ? "SESSION_REPLACED" : "SESSION_NOT_ACTIVE";
+        error.status = 409;
+        throw error;
+      }
+    }
+    if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
     renderRegisteredDevices(data.devices);
     deviceAccessAuthorized = true;
     document.documentElement.dataset.drmcqDeviceAccess = "trusted";
@@ -397,11 +423,12 @@ async function retryDeviceAccess() {
   }
   const user = auth.currentUser;
   const run = ++deviceAccessRun;
+  const takeover = $("#deviceGateRetryBtn").dataset.takeover === "true";
   try {
-    // Invoke App Check immediately from the explicit Try again click, before
-    // any other awaited network request can consume transient user activation.
+    // Invoke App Check immediately from the explicit click, before any other
+    // awaited network request can consume transient user activation.
     if (appCheckRequired) await getRequiredAppCheckToken();
-    await verifyCurrentDevice(user, run, { allowRegistration: true });
+    await verifyCurrentDevice(user, run, { allowRegistration: true, takeover });
   } catch (error) {
     showDeviceAccessFailure(error, run);
   }
@@ -412,12 +439,12 @@ async function periodicDeviceVerification() {
   const user = auth.currentUser;
   const run = deviceAccessRun;
   try {
-    const data = await deviceApiRequest(user, currentDeviceCredential);
+    const data = await deviceApiRequest(user, currentDeviceCredential, { action: "check-session" });
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return;
     renderRegisteredDevices(data.devices);
   } catch (error) {
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return;
-    if (error.code === "DEVICE_REVOKED" || error.code === "DEVICE_NOT_REGISTERED" || error.code === "SESSION_REPLACED") showDeviceAccessFailure(error, run);
+    if (error.code === "DEVICE_REVOKED" || error.code === "DEVICE_NOT_REGISTERED" || error.code === "SESSION_REPLACED" || error.code === "SESSION_NOT_ACTIVE") showDeviceAccessFailure(error, run);
     else setDeviceManagementMessage("Device verification is temporarily unavailable. DrMCQ will retry automatically.", true);
   }
 }
@@ -425,6 +452,10 @@ async function periodicDeviceVerification() {
 $("#deviceGateRetryBtn")?.addEventListener("click", retryDeviceAccess);
 $("#deviceGateSignOutBtn")?.addEventListener("click", async () => {
   try {
+    const user = auth?.currentUser;
+    if (user && currentDeviceCredential) {
+      await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "release-session" } }).catch(() => {});
+    }
     if (auth) await signOut(auth);
   } catch (error) {
     setDeviceGate("Sign-out failed", explain(error), { retry: true, signOut: true });
@@ -798,6 +829,7 @@ $("#googleAuthBtn").addEventListener("click", async event => {
   msg("");
   try {
     if (!auth) throw new Error("Firebase setup is incomplete. Try again after the page loads.");
+    sessionTakeoverRequested = true;
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: "select_account" });
     await signInWithPopup(auth, provider);
@@ -813,6 +845,7 @@ $("#googleAuthBtn").addEventListener("click", async event => {
       msg(explain(error), true);
     }
   } finally {
+    if (!auth?.currentUser) sessionTakeoverRequested = false;
     busy(button, false);
   }
 });
@@ -834,6 +867,7 @@ $("#emailAuthBtn").addEventListener("click", async event => {
       $("#authPassword").value = "";
       msg("Your account was created. Verify your email using the link we sent, then refresh DrMCQ to finish account verification.");
     } else {
+      sessionTakeoverRequested = true;
       await signInWithEmailAndPassword(auth, email, password);
       $("#authPassword").value = "";
       dialog.close();
@@ -841,6 +875,7 @@ $("#emailAuthBtn").addEventListener("click", async event => {
   } catch (error) {
     msg(explain(error), true);
   } finally {
+    if (!auth?.currentUser) sessionTakeoverRequested = false;
     busy(button, false);
   }
 });
@@ -888,6 +923,12 @@ $("#forgotPasswordBtn").addEventListener("click", async () => {
 $("#signOutBtn").addEventListener("click", async () => {
   try {
     setDeviceGate("Signing out", "DrMCQ is ending this sign-in. Your registered-device slot will remain reserved.", { checking: true });
+    const user = auth?.currentUser;
+    if (user && currentDeviceCredential) {
+      await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "release-session" } }).catch(error => {
+        console.warn("DrMCQ could not release the active session during sign-out:", error);
+      });
+    }
     await signOut(auth);
     $("#authPassword").value = "";
     setAuthMode("signin");
@@ -947,6 +988,7 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
       const run = ++deviceAccessRun;
       showUser(user);
       if (!user) {
+        sessionTakeoverRequested = false;
         deviceAccessAuthorized = false;
         currentDeviceCredential = null;
         registeredDeviceRecords = [];
@@ -959,7 +1001,9 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
         setDeviceGate("Sign in to continue", "Sign in with your account to verify whether this browser is one of its two registered devices.");
         return;
       }
-      await verifyCurrentDevice(user, run, { allowRegistration: true });
+      const takeover = sessionTakeoverRequested;
+      sessionTakeoverRequested = false;
+      await verifyCurrentDevice(user, run, { allowRegistration: true, takeover });
     }, error => {
       deviceAccessAuthorized = false;
       currentDeviceCredential = null;
