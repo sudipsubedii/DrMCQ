@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "drmcq",
+  "compatibility_date": "2026-10-14",
+  "env": {
+    "production": {
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "drmcq-production-db",
+          "database_id": "58fb15bd-fa1c-42ba-9bc7-1b48bacb8d1b"
+        }
+      ],
+      "ai": {
+        "binding": "AI"
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "DRMCQ_DEVICE_REGISTRY",
+            "class_name": "UserDeviceRegistry",
+            "script_name": "drmcq-device-registry"
+          }
+        ]
+      }
+    }
+  }
+}
