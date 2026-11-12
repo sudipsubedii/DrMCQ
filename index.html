@@ -234,8 +234,6 @@ main{min-width:0}
 .auth-field input:focus{border-color:var(--green)}
 .auth-hint{font-size:11px;line-height:1.45;color:var(--muted);margin:0 0 14px}
 .auth-stack{gap:9px}
-.google-signin{width:100%;min-height:46px;gap:10px}
-.google-g{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;font-size:17px;font-weight:800;background:#fff;color:#4285f4;line-height:1}
 .auth-divider{margin:16px 0}
 .phone-submit{width:100%;justify-content:center;min-height:44px}
 .auth-recaptcha{margin:12px 0 0;max-width:100%;overflow-x:auto}
@@ -259,7 +257,6 @@ main{min-width:0}
 .account-admin-status[data-state="active"]{background:var(--green-pale);color:var(--green-dark)}
 .signout-button{width:100%;justify-content:center}
 body.dark .brand-logo{background:transparent!important}
-body.dark .google-g{background:#fff}
 body.dark .study-greeting{background:var(--surface)}
 @media(max-width:800px){
  .app-shell{padding-left:22px;padding-right:22px}
@@ -1226,19 +1223,18 @@ body.dark .year-cta-button.is-continue{color:#e3b957}
   </div>
   <div class="auth-body">
     <div id="authSignInPanel">
-      <div class="auth-stack"><button class="button button-primary google-signin" id="googleSignInBtn" type="button"><span class="google-g" aria-hidden="true">G</span><span>Continue with Google</span></button></div>
-      <div class="auth-divider">or continue with email</div>
+      <div class="auth-divider">Sign in with email and password</div>
       <label class="auth-field" for="authEmail">Email address<input id="authEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" required></label>
       <label class="auth-field" for="authPassword">Password<input id="authPassword" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required></label>
       <button class="button button-outline email-auth-submit" id="emailAuthBtn" type="button">Sign in with email</button>
       <div class="auth-form-links"><button type="button" class="auth-text-btn" id="forgotPasswordBtn">Forgot password?</button><button type="button" class="auth-text-btn" id="authModeToggleBtn">Create an account</button></div>
-      <p class="auth-legal">Use Google or email and password to access your study space. Phone sign-in is not available in this version.</p>
+      <p class="auth-legal">Use your email address and password to access your study space. Google sign-in is temporarily disabled and will return later.</p>
     </div>
     <p id="authMessage" class="auth-message" role="status" aria-live="polite"></p>
     <div id="signedInActions" class="account-panel hidden">
       <div class="account-profile">
         <span class="account-avatar" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg></span>
-        <div class="account-profile-copy"><strong id="accountDisplayName">Student</strong><span id="accountContact">Signed in</span><small id="accountProvider">Google account</small></div>
+        <div class="account-profile-copy"><strong id="accountDisplayName">Student</strong><span id="accountContact">Signed in</span><small id="accountProvider">Firebase account</small></div>
       </div>
       <p class="account-admin-status" id="accountAdminStatus">Checking admin access…</p>
       <section id="deviceManagementPanel" class="device-management hidden" aria-label="Registered devices">
