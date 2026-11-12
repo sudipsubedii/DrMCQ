@@ -59,7 +59,7 @@ if (!aiLibraryFilterMarkup.includes('<option value="all" selected>All explanatio
 const productionAiMigration = fs.readFileSync("migrations/0001_production_ai_library.sql", "utf8");
 const previewAiMigration = fs.readFileSync("migrations/0001_preview_ai_library.sql", "utf8");
 for (const [name, migration] of [["Production", productionAiMigration], ["Preview", previewAiMigration]]) {
-  if (!/INSERT OR IGNORE INTO ai_service_config\\s*\\(config_id\\)\\s*VALUES\\s*\\(1\\)/i.test(migration)) {
+  if (!/INSERT OR IGNORE INTO ai_service_config\s*\(config_id\)\s*VALUES\s*\(1\)/i.test(migration)) {
     throw new Error(name + " D1 migration must seed the default AI service configuration row.");
   }
 }
