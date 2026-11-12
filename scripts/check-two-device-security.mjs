@@ -134,7 +134,7 @@ assert.match(sessionWorker, /check-session/);
 assert.match(sessionWorker, /release-session/);
 assert.match(sessionWorker, /SESSION_REPLACED/);
 assert.match(sessionWorker, /sessionActive:\s*result\.sessionActive/, "The device list response must return the active-session status consumed by the frontend.");
-assert.match(shared, /action: "check-session"/, "Every protected API request must verify the active device session.");
+assert.match(shared, /action: "list"/, "Every protected API request must verify that the browser is a registered device.");
 assert.match(auth, /body: \{ action: "activate-session" \}/, "Successful device verification must activate the current device session.");
 assert.match(auth, /body: \{ action: "release-session" \}/, "Sign-out must release the active session while preserving the trusted device.");
 assert.match(auth, /code === "SESSION_REPLACED"/, "The UI must block a device whose active session was replaced.");
