@@ -1,4 +1,4 @@
-import { enforceUserRateLimit, isEmailVerificationRequired } from "../_shared/security.js";
+import { enforceUserRateLimit, isEmailVerificationRequired, isDrMCQAdmin } from "../_shared/security.js";
 
 const CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 const MAX_BODY_BYTES = 2048;
@@ -80,7 +80,10 @@ async function validateUser(request, env) {
   if (isEmailVerificationRequired(env) && (!user.email || user.emailVerified !== true)) {
     return { response: json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before registering or managing a device." }, 403) };
   }
-  return { user };
+  let isAdmin = false;
+  try { isAdmin = await isDrMCQAdmin(env, user); }
+  catch { return { response: json({ error: "ADMIN_STATUS_UNAVAILABLE", message: "Administrator access could not be verified. Please retry." }, 503) }; }
+  return { user: { ...user, isAdmin } };
 }
 
 async function runRegistryOperation(env, uid, payload) {
@@ -115,6 +118,7 @@ export async function onRequestGet({ request, env }) {
   const auth = await validateUser(request, env);
   if (auth.response) return auth.response;
 
+  if (auth.user.isAdmin) return json({ ok: true, admin: true, maximumDevices: null, devices: [], sessionActive: true });
   const rate = await enforceUserRateLimit(env, "device-read:" + auth.user.uid, 60, 60);
   if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED" }, rate.status || 429);
   const credential = getDeviceCredential(request);
@@ -134,6 +138,7 @@ export async function onRequestPost({ request, env }) {
   const auth = await validateUser(request, env);
   if (auth.response) return auth.response;
 
+  if (auth.user.isAdmin) return json({ ok: true, admin: true, maximumDevices: null, devices: [], sessionActive: true });
   const rate = await enforceUserRateLimit(env, "device-write:" + auth.user.uid, 10, 3600);
   if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED" }, rate.status || 429);
   const credential = getDeviceCredential(request);
