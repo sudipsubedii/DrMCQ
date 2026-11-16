@@ -40,7 +40,8 @@ export async function verifyFirebaseUser(idToken, apiKey) {
   return user?.localId ? { uid: user.localId, email: user.email || null, emailVerified: user.emailVerified === true } : null;
 }
 
-export async function verifyRegisteredDevice(env, uid, credential) {
+export async function verifyRegisteredDevice(env, uid, credential, isAdmin = false) {
+  if (isAdmin) return { ok: true, adminBypass: true };
   if (!env.DRMCQ_DEVICE_REGISTRY) {
     return { ok: false, status: 503, error: "Device security is not configured for this environment." };
   }
@@ -163,6 +164,20 @@ export async function enforceUserRateLimit(env, key, limit, windowSeconds) {
   }
 }
 
+export async function isDrMCQAdmin(env, user) {
+  if (!user?.uid || user.emailVerified !== true || !user.email) return false;
+  const allowedEmails = String(env?.DRMCQ_ADMIN_EMAILS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
+  if (allowedEmails.includes(user.email.toLowerCase())) return true;
+  try {
+    const doc = await firestoreFetch(env, "admins/" + encodeURIComponent(user.uid));
+    const fields = doc?.fields || {};
+    return fields.role?.stringValue === "admin" && fields.active?.booleanValue === true;
+  } catch (error) {
+    if (error?.status === 404) return false;
+    throw error;
+  }
+}
+
 export async function authorizeRegisteredRequest(request, env) {
   const url = new URL(request.url);
   const origin = request.headers.get("Origin");
@@ -203,13 +218,16 @@ export async function authorizeRegisteredRequest(request, env) {
     return { response: json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before using protected DrMCQ features." }, 403) };
   }
 
+  let isAdmin = false;
+  try { isAdmin = await isDrMCQAdmin(env, user); }
+  catch { return { response: json({ error: "ADMIN_STATUS_UNAVAILABLE", message: "Administrator access could not be verified. Please retry." }, 503) }; }
   const credential = request.headers.get("X-DrMCQ-Device-Credential") || "";
-  const device = await verifyRegisteredDevice(env, user.uid, credential);
+  const device = await verifyRegisteredDevice(env, user.uid, credential, isAdmin);
   if (!device.ok) return { response: json({ error: device.error, message: device.message || "This browser is not the active DrMCQ session." }, device.status) };
   const globalLimit = Math.max(60, Math.min(2000, Number(env.DRMCQ_GLOBAL_API_LIMIT_PER_MINUTE) || 300));
   const rate = await enforceUserRateLimit(env, "global-api:" + user.uid, globalLimit, 60);
   if (!rate.allowed) return { response: json({ error: rate.error || "RATE_LIMITED", message: "Too many requests. Please wait and retry." }, rate.status || 429) };
-  return { user, idToken: match[1], credential };
+  return { user: { ...user, isAdmin }, idToken: match[1], credential };
 }
 
 function firestoreBase64(value) {
