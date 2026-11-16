@@ -260,10 +260,10 @@ function renderRegisteredDevices(devices) {
     const name = document.createElement("span");
     name.textContent = device.label || "Unknown device";
     title.append(name);
-    if (device.isCurrent) {
+    if (device.isCurrent || device.isActive) {
       const badge = document.createElement("span");
       badge.className = "device-current-badge";
-      badge.textContent = "THIS DEVICE";
+      badge.textContent = device.isCurrent ? "THIS DEVICE" : "ACTIVE NOW";
       title.append(badge);
     }
     const meta = document.createElement("div");
@@ -344,6 +344,8 @@ function showDeviceAccessFailure(error, run) {
     setDeviceGate("This device was removed", "A trusted device removed this browser from the account. It cannot re-register using the revoked credential. Continue on a remaining trusted device or contact DrMCQ support if this was unexpected.", { retry: true, signOut: true });
   } else if (code === "DEVICE_NOT_REGISTERED") {
     setDeviceGate("This device is not registered", "This browser is not one of the account's registered devices. Sign in from a trusted device and register this browser after removing an existing device.", { retry: true, signOut: true });
+  } else if (code === "SESSION_SWITCH_CANCELLED") {
+    setDeviceGate("Existing device remains connected", "You cancelled the device switch. Your other device remains active. Retry here whenever you want to move the session.", { retry: true, signOut: true });
   } else if (code === "SESSION_REPLACED") {
     setDeviceGate("Session moved to another device", "Your account is active on another registered device. This browser is blocked. Sign in again here to move the active session back to this device.", { retry: true, signOut: true });
   } else if (code === "INVALID_DEVICE_CREDENTIAL") {
@@ -371,6 +373,26 @@ async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistr
     const data = await establishDeviceAccess(user, { allowRegistration });
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
     currentDeviceCredential = getDeviceCredential(user, { create: false })?.credential || currentDeviceCredential;
+    if (data.admin === true) {
+      deviceAccessAuthorized = true;
+      document.documentElement.dataset.drmcqDeviceAccess = "trusted";
+      releaseDeviceGate();
+      $("#deviceManagementPanel")?.classList.add("hidden");
+      setDeviceManagementMessage("Administrator account: unlimited devices and simultaneous sessions are enabled.");
+      await updateAdminVisibility(user);
+      if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
+      window.dispatchEvent(new Event("drmcq-device-access-ready"));
+      window.dispatchEvent(new Event("drmcq-firestore-ready"));
+      return true;
+    }
+    if (!data.sessionActive && data.activeDeviceLabel) {
+      const accepted = confirm("Your account is currently connected on " + data.activeDeviceLabel + ". Continuing will sign out that device. Do you want to continue on this device?");
+      if (!accepted) {
+        const switchError = new Error("Login was cancelled. Your existing device session remains active.");
+        switchError.code = "SESSION_SWITCH_CANCELLED";
+        throw switchError;
+      }
+    }
     await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "activate-session" } });
     const activeData = await deviceApiRequest(user, currentDeviceCredential);
     if (activeData.sessionActive !== true) {
@@ -1013,7 +1035,7 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
         $("#adminBtn")?.setAttribute("aria-hidden", "true");
         document.documentElement.dataset.drmcqAdmin = "false";
         setAdminStatus("Sign in to check administrator access.", "checking");
-        setDeviceGate("Sign in to continue", "Sign in with your account to verify whether this browser is one of its two registered devices.");
+        setDeviceGate("Sign in to continue", "Sign in with your account to verify this browser and check your registered devices.");
         return;
       }
       await verifyCurrentDevice(user, run, { allowRegistration: true });
