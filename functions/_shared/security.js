@@ -68,44 +68,6 @@ export async function verifyRegisteredDevice(env, uid, credential) {
   }
 }
 
-let appCheckKeys = null;
-let appCheckKeysExpiresAt = 0;
-let appCheckKeysPromise = null;
-
-function decodeBase64Url(value) {
-  const normalized = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
-  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
-  return Uint8Array.from(binary, character => character.charCodeAt(0));
-}
-function decodeBase64UrlJson(value) {
-  const bytes = decodeBase64Url(value);
-  return JSON.parse(new TextDecoder().decode(bytes));
-}
-async function getAppCheckKeys() {
-  if (appCheckKeys && Date.now() < appCheckKeysExpiresAt) return appCheckKeys;
-  if (!appCheckKeysPromise) {
-    appCheckKeysPromise = (async () => {
-      const response = await fetch("https://firebaseappcheck.googleapis.com/v1/jwks");
-      if (!response.ok) throw new Error("App Check signing keys could not be loaded.");
-      const data = await response.json();
-      if (!Array.isArray(data.keys) || data.keys.length === 0) throw new Error("App Check signing keys are unavailable.");
-      appCheckKeys = data.keys;
-      const cacheControl = response.headers.get("Cache-Control") || "";
-      const maxAge = Number(cacheControl.match(/max-age=(\d+)/i)?.[1]) || 21600;
-      appCheckKeysExpiresAt = Date.now() + Math.max(300, Math.min(maxAge, 21600)) * 1000;
-      return appCheckKeys;
-    })().finally(() => { appCheckKeysPromise = null; });
-  }
-  return appCheckKeysPromise;
-}
-
-export function isAppCheckRequired(env) {
-  const mode = String(env?.FIREBASE_APPCHECK_REQUIRED || "").trim().toLowerCase();
-  const siteKeyConfigured = Boolean(String(env?.FIREBASE_APPCHECK_SITE_KEY || "").trim());
-  const deployed = Boolean(String(env?.CF_PAGES_BRANCH || "").trim());
-  return deployed || mode === "true" || (siteKeyConfigured && mode !== "false");
-}
-
 export function isEmailVerificationRequired(env) {
   const deployed = Boolean(String(env?.CF_PAGES_BRANCH || "").trim());
   const allowUnverifiedLocal = !deployed &&
@@ -214,11 +176,6 @@ export async function authorizeRegisteredRequest(request, env) {
     }
   }
 
-  const appCheck = await verifyAppCheckToken(env, request.headers.get("X-Firebase-AppCheck") || "");
-  if (!appCheck.ok) {
-    const status = appCheck.error === "APP_CHECK_VERIFICATION_UNAVAILABLE" ? 503 : 401;
-    return { response: json({ error: appCheck.error || "APP_CHECK_REQUIRED" }, status) };
-  }
   const clientIp = String(request.headers.get("CF-Connecting-IP") || "").trim();
   if (clientIp) {
     const ipRate = await enforceUserRateLimit(env, "protected-api-ip:" + clientIp, 900, 60);
