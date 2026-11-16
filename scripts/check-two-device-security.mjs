@@ -128,6 +128,16 @@ assert.match(sessionWorker, /bootstrap-session/, "The first trusted device must 
 assert.match(sessionWorker, /sessionReleased/, "Sign-out must leave a release marker so another signed-in browser cannot silently reclaim access.");
 assert.match(sessionWorker, /sessionActive:\s*result\.sessionActive/, "The device list response must return the active-session status consumed by the frontend.");
 assert.match(shared, /action: "check-session"/, "Every protected API request must verify that this registered device owns the active session.");
+assert.match(shared, /export async function isDrMCQAdmin/, "Admin exemption must be determined server-side.");
+assert.match(shared, /verifyRegisteredDevice\(env, user\.uid, credential, isAdmin\)/, "Verified admins must bypass device-session enforcement.");
+assert.match(shared, /user: \{ \.\.\.user, isAdmin \}/, "Protected APIs must carry server-verified admin status.");
+assert.match(devicesApi, /auth\.user\.isAdmin\) return json\(\{ ok: true, admin: true, maximumDevices: null/, "Admins must have unlimited devices and concurrent sessions.");
+assert.match(aiApi, /isAdmin \? \{ ok: true \} : await verifyRegisteredDevice/, "AI explanations must honor the verified admin exemption.");
+assert.match(sessionWorker, /activeDeviceLabel/, "Normal users must be told which registered device currently owns the active session.");
+assert.match(sessionWorker, /isActive: row\.credential_hash === activeCredentialHash/, "The device list must identify the active registered device.");
+assert.match(auth, /currently connected on " \+ data\.activeDeviceLabel/, "Device switching must name the active device and request confirmation.");
+assert.match(auth, /data\.admin === true/, "Admins must bypass device registration and single-session activation.");
+assert.match(auth, /SESSION_SWITCH_CANCELLED/, "Cancelling a device switch must preserve the current session.");
 assert.match(devicesApi, /bootstrap-session/, "The Pages device API must expose the one-time session bootstrap action.");
 assert.match(devicesApi, /check-session/, "The Pages device API must expose periodic active-session verification.");
 assert.match(auth, /action: "activate-session"/, "An explicit sign-in must take over the single active session.");
