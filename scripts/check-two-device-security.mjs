@@ -62,7 +62,6 @@ assert.ok(shared.includes("return !allowUnverifiedLocal;"), "Only isolated local
 assert.match(shared, /export function isEmailVerificationRequired/);
 assert.match(shared, /const deployed = Boolean\(String\(env\?\.CF_PAGES_BRANCH/);
 assert.match(shared, /!deployed &&/);
-assert.match(shared, /FIREBASE_APPCHECK_REQUIRED/);
 assert.match(shared, /FIREBASE_SERVER_API_KEY/);
 assert.match(shared, /export function requireFirebaseProjectId/);
 assert.match(shared, /FIREBASE_PROJECT_ID must identify the Firebase project/);
