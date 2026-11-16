@@ -1,4 +1,4 @@
-import { requireFirebaseProjectId, isAppCheckRequired } from "../_shared/security.js";
+import { requireFirebaseProjectId } from "../_shared/security.js";
 
 const PUBLIC_FIELDS = [
   "apiKey", "authDomain", "projectId", "storageBucket",
@@ -62,12 +62,5 @@ export async function onRequestGet({ request, env }) {
   if (host === "drmcq.pages.dev" || host.endsWith(".drmcq.pages.dev")) {
     config.authDomain = host;
   }
-  const appCheckSiteKey = String(env.FIREBASE_APPCHECK_SITE_KEY || "").trim();
-  const appCheckRequired = isAppCheckRequired(env);
-  if (appCheckRequired && (!appCheckSiteKey || !/^\d{6,20}$/.test(String(env.FIREBASE_PROJECT_NUMBER || "").trim()))) {
-    return json({ error: "APP_CHECK_NOT_CONFIGURED", message: "App Check is required but its site key or Firebase project number is missing." }, 503);
-  }
-  if (appCheckSiteKey) config.appCheckSiteKey = appCheckSiteKey;
-  config.appCheckRequired = appCheckRequired;
   return json(config);
 }
