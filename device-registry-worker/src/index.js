@@ -28,13 +28,14 @@ async function hashCredential(credential) {
   return [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, "0")).join("");
 }
 
-function publicDevice(row, currentCredentialHash) {
+function publicDevice(row, currentCredentialHash, activeCredentialHash = null) {
   return {
     id: row.device_id,
     label: row.label,
     createdAt: new Date(Number(row.created_at)).toISOString(),
     lastSeenAt: new Date(Number(row.last_seen_at)).toISOString(),
-    isCurrent: row.credential_hash === currentCredentialHash
+    isCurrent: row.credential_hash === currentCredentialHash,
+    isActive: row.credential_hash === activeCredentialHash
   };
 }
 
@@ -190,11 +191,13 @@ export class UserDeviceRegistry extends DurableObject {
         "SELECT device_id, credential_hash, label, created_at, last_seen_at FROM registered_devices ORDER BY created_at ASC, device_id ASC"
       ).toArray();
       const active = this.ctx.storage.sql.exec(
-        "SELECT credential_hash FROM active_sessions WHERE singleton = 1"
+        "SELECT a.credential_hash, d.device_id, d.label FROM active_sessions a LEFT JOIN registered_devices d ON d.credential_hash = a.credential_hash WHERE a.singleton = 1"
       ).toArray()[0];
       return {
-        devices: rows.map(row => publicDevice(row, credentialHash)),
-        sessionActive: Boolean(active && active.credential_hash === credentialHash)
+        devices: rows.map(row => publicDevice(row, credentialHash, active?.credential_hash || null)),
+        sessionActive: Boolean(active && active.credential_hash === credentialHash),
+        activeDeviceId: active?.device_id || null,
+        activeDeviceLabel: active?.label || null
       };
     });
 
@@ -204,7 +207,7 @@ export class UserDeviceRegistry extends DurableObject {
     if (result.error) {
       return json({ error: result.error, message: "This browser is not registered for this account." }, 403);
     }
-    return json({ ok: true, maximumDevices: MAX_DEVICES, devices: result.devices, sessionActive: result.sessionActive });
+    return json({ ok: true, maximumDevices: MAX_DEVICES, devices: result.devices, sessionActive: result.sessionActive, activeDeviceId: result.activeDeviceId, activeDeviceLabel: result.activeDeviceLabel });
   }
 
 
@@ -306,6 +309,10 @@ export class UserDeviceRegistry extends DurableObject {
       this.ctx.storage.sql.exec(
         "INSERT OR IGNORE INTO revoked_credentials (credential_hash, revoked_at) VALUES (?, ?)",
         target.credential_hash, now
+      );
+      this.ctx.storage.sql.exec(
+        "DELETE FROM active_sessions WHERE singleton = 1 AND credential_hash = ?",
+        target.credential_hash
       );
       this.ctx.storage.sql.exec(
         "DELETE FROM registered_devices WHERE device_id = ?",
