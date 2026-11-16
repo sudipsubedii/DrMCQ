@@ -14,6 +14,7 @@ let auth = null, authMode = "signin";
 const DEVICE_CREDENTIAL_STORAGE_PREFIX = "drmcq.device.credential.v1:";
 const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 let deviceAccessAuthorized = false;
+let currentUserIsAdmin = false;
 let deviceAccessRun = 0;
 let currentDeviceCredential = null;
 let registeredDeviceRecords = [];
@@ -121,7 +122,8 @@ async function getRequiredAppCheckToken() {
 }
 async function deviceApiRequest(user, credential, { method = "GET", body = null, action = null } = {}) {
   const token = await user.getIdToken();
-  const headers = { "Authorization": "Bearer " + token, "X-DrMCQ-Device-Credential": credential };
+  const headers = { "Authorization": "Bearer " + token };
+  if (credential) headers["X-DrMCQ-Device-Credential"] = credential;
   if (body !== null) headers["Content-Type"] = "application/json";
   let response;
   try {
@@ -154,8 +156,9 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
   requireTrustedDevice();
   const user = auth?.currentUser;
   const credential = currentDeviceCredential;
-  if (!user || !credential) throw new Error("Sign in and verify this registered device before continuing.");
-  const headers = { "Authorization": "Bearer " + await user.getIdToken(), "X-DrMCQ-Device-Credential": credential };
+  if (!user || (!credential && !currentUserIsAdmin)) throw new Error("Sign in and verify this registered device before continuing.");
+  const headers = { "Authorization": "Bearer " + await user.getIdToken() };
+  if (credential) headers["X-DrMCQ-Device-Credential"] = credential;
   if (body !== null) headers["Content-Type"] = "application/json";
   const request = method === "GET" ? fetchWithRetry : fetch;
   const response = await request(path, {
@@ -174,6 +177,8 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
 }
 
 async function establishDeviceAccess(user, { allowRegistration = true } = {}) {
+  const adminStatus = await deviceApiRequest(user, "");
+  if (adminStatus.admin === true) return adminStatus;
   const stored = getDeviceCredential(user, { create: allowRegistration });
   if (!stored) {
     const error = new Error("This browser does not have a registered device credential.");
@@ -301,6 +306,7 @@ function showDeviceAccessFailure(error, run) {
   retryButton.textContent = "Try again";
   retryButton.dataset.takeover = "false";
   deviceAccessAuthorized = false;
+  currentUserIsAdmin = false;
   currentDeviceCredential = null;
   document.documentElement.dataset.drmcqDeviceAccess = "blocked";
   const adminButton = $("#adminBtn");
@@ -316,6 +322,8 @@ function showDeviceAccessFailure(error, run) {
     setDeviceGate("This device was removed", "A trusted device removed this browser from the account. It cannot re-register using the revoked credential. Continue on a remaining trusted device or contact DrMCQ support if this was unexpected.", { retry: true, signOut: true });
   } else if (code === "DEVICE_NOT_REGISTERED") {
     setDeviceGate("This device is not registered", "This browser is not one of the account's registered devices. Sign in from a trusted device and register this browser after removing an existing device.", { retry: true, signOut: true });
+  } else if (code === "SESSION_SWITCH_CANCELLED") {
+    setDeviceGate("Existing device remains connected", "You cancelled the device switch. Your other device remains active. Retry here whenever you want to move the session.", { retry: true, signOut: true });
   } else if (code === "SESSION_REPLACED" || code === "SESSION_NOT_ACTIVE") {
     const button = $("#deviceGateRetryBtn");
     button.textContent = "Take over session";
@@ -340,12 +348,34 @@ function showDeviceAccessFailure(error, run) {
 
 async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistration = true, takeover = false } = {}) {
   deviceAccessAuthorized = false;
+  currentUserIsAdmin = false;
   currentDeviceCredential = null;
   setDeviceGate("Checking your registered device", "DrMCQ is securely verifying this browser against the account's device registry.", { checking: true, signOut: true });
   try {
     let data = await establishDeviceAccess(user, { allowRegistration });
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
+    if (data.admin === true) {
+      currentUserIsAdmin = true;
+      deviceAccessAuthorized = true;
+      document.documentElement.dataset.drmcqDeviceAccess = "trusted";
+      releaseDeviceGate();
+      $("#deviceManagementPanel")?.classList.add("hidden");
+      setDeviceManagementMessage("Administrator account: unlimited devices and simultaneous sessions are enabled.");
+      await updateAdminVisibility(user);
+      if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
+      window.dispatchEvent(new Event("drmcq-device-access-ready"));
+      window.dispatchEvent(new Event("drmcq-firestore-ready"));
+      return true;
+    }
     currentDeviceCredential = getDeviceCredential(user, { create: false })?.credential || currentDeviceCredential;
+    if (!data.sessionActive && data.activeDeviceLabel && !takeover) {
+      const accepted = confirm("Your account is currently connected on " + data.activeDeviceLabel + ". Continuing will sign out that device. Do you want to continue on this device?");
+      if (!accepted) {
+        const switchError = new Error("Login was cancelled. Your existing device session remains active.");
+        switchError.code = "SESSION_SWITCH_CANCELLED";
+        throw switchError;
+      }
+    }
     if (takeover) {
       await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "activate-session" } });
       data = await deviceApiRequest(user, currentDeviceCredential);
