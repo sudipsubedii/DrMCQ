@@ -57,9 +57,7 @@ assert.match(questionApi, /return decodeValue\(doc\?\.fields\?\.premiumRequired\
 assert.match(questionApi, /if \(error\?\.status === 404\) return true;/, "Missing payment settings must not disable Premium access.");
 assert.match(questionApi, /new Set\(normalizedOptions\)/, "Question upload must reject duplicate options.");
 assert.match(questionApi, /enforceUserRateLimit/);
-assert.match(shared, /verifyAppCheckToken/);
-assert.match(shared, /export function isAppCheckRequired/);
-assert.ok(shared.includes('return deployed || mode === "true" || (siteKeyConfigured && mode !== "false");'), "Deployed environments must always require App Check.");
+assert.doesNotMatch(shared, /verifyAppCheckToken|isAppCheckRequired|FIREBASE_APPCHECK/);
 assert.ok(shared.includes("return !allowUnverifiedLocal;"), "Only isolated local development may bypass verified-email enforcement.");
 assert.match(shared, /export function isEmailVerificationRequired/);
 assert.match(shared, /const deployed = Boolean\(String\(env\?\.CF_PAGES_BRANCH/);
@@ -69,12 +67,10 @@ assert.match(shared, /FIREBASE_SERVER_API_KEY/);
 assert.match(shared, /export function requireFirebaseProjectId/);
 assert.match(shared, /FIREBASE_PROJECT_ID must identify the Firebase project/);
 assert.ok(shared.includes("serviceAccount.project_id !== configuredProjectId"), "Service-account project must match the configured Firebase project.");
-assert.match(shared, /APP_CHECK_NOT_CONFIGURED/);
 assert.match(shared, /PRODUCTION_FIREBASE_PROJECT_ID/);
 assert.match(shared, /branch && branch !== "main"/, "Non-production branches must reject the live Firebase project.");
 assert.doesNotMatch(shared + questionApi + payments + progressApi, /FIREBASE_PROJECT_ID\s*\|\|\s*["']drmcq-fe509["']/, "Protected APIs must never fall back to the production Firebase project.");
 assert.match(firebaseConfigApi, /FIREBASE_PROJECT_ID_REQUIRED/);
-assert.match(firebaseConfigApi, /APP_CHECK_NOT_CONFIGURED/);
 assert.match(shared, /RATE_LIMIT_DATABASE_UNAVAILABLE/, "Rate limits must fail closed when D1 is unavailable.");
 assert.match(devicesApi, /FIREBASE_SERVER_API_KEY/);
 assert.match(aiApi, /FIREBASE_SERVER_API_KEY/);
@@ -83,12 +79,8 @@ assert.match(shared, /global-api:/, "Protected APIs need an account-scoped rate 
 assert.match(shared, /protected-api-ip:/, "Protected APIs need a network-level rate limit as well as account limits.");
 assert.match(devicesApi, /device-api-ip:/, "Device registration needs a network-level rate limit.");
 assert.match(aiApi, /ai-generation-ip:/, "AI generation needs a network-level rate limit.");
-assert.match(auth, /initializeAppCheck/);
-assert.match(auth, /ReCaptchaEnterpriseProvider/, "The web client must use the current Firebase App Check Enterprise provider.");
-assert.doesNotMatch(auth, /ReCaptchaV3Provider/, "Do not register the deprecated reCAPTCHA Classic App Check provider.");
-assert.match(auth, /X-Firebase-AppCheck/);
-assert.match(app, /getAppCheckToken/);
-assert.match(app, /X-Firebase-AppCheck/, "Direct AI requests must carry App Check tokens.");
+assert.doesNotMatch(auth + app, /initializeAppCheck|ReCaptchaEnterpriseProvider|X-Firebase-AppCheck|getAppCheckToken/,
+  "The web client must not load reCAPTCHA or request Firebase App Check tokens.");
 assert.match(app, /hasFullAccess=window\.drmcqPayments\?\.hasAccess\?\.\(program,String\(year\)\)===true/, "Only the matching active Premium entitlement or admin bypass may load the full topic bank.");
 assert.match(app, /hasFullAccess\?\[\.\.\.pool\]:randomSample\(pool,10\)/, "Non-Premium users must remain limited to ten topic questions.");
 assert.match(auth, /minimumPasswordLength = authMode === "signup" \? 12 : 8/);
