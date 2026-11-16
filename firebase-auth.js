@@ -17,6 +17,7 @@ let auth = null, authMode = "signin", appCheck = null, appCheckRequired = false;
 const DEVICE_CREDENTIAL_STORAGE_PREFIX = "drmcq.device.credential.v1:";
 const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 let deviceAccessAuthorized = false;
+let currentUserIsAdmin = false;
 let deviceAccessRun = 0;
 let currentDeviceCredential = null;
 let registeredDeviceRecords = [];
@@ -181,11 +182,12 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
   requireTrustedDevice();
   const user = auth?.currentUser;
   const credential = currentDeviceCredential;
-  if (!user || !credential) throw new Error("Sign in and verify this registered device before continuing.");
+  if (!user || (!credential && !currentUserIsAdmin)) throw new Error("Sign in and verify this registered device before continuing.");
   // Acquire App Check before awaiting the Firebase ID token for the same reason
   // as deviceApiRequest: preserve a fresh token request's user-activation context.
   const appCheckToken = await getRequiredAppCheckToken();
-  const headers = { "Authorization": "Bearer " + await user.getIdToken(), "X-DrMCQ-Device-Credential": credential };
+  const headers = { "Authorization": "Bearer " + await user.getIdToken() };
+  if (credential) headers["X-DrMCQ-Device-Credential"] = credential;
   if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
   const request = method === "GET" ? fetchWithRetry : fetch;
@@ -205,6 +207,10 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
 }
 
 async function establishDeviceAccess(user, { allowRegistration = true } = {}) {
+  // Ask the server whether this is a verified administrator before requiring
+  // browser storage or creating a device credential.
+  const adminStatus = await deviceApiRequest(user, "");
+  if (adminStatus.admin === true) return adminStatus;
   const stored = getDeviceCredential(user, { create: allowRegistration });
   if (!stored) {
     const error = new Error("This browser does not have a registered device credential.");
@@ -329,6 +335,7 @@ async function removeRegisteredDevice(deviceId, button) {
 function showDeviceAccessFailure(error, run) {
   if (run !== deviceAccessRun) return;
   deviceAccessAuthorized = false;
+  currentUserIsAdmin = false;
   currentDeviceCredential = null;
   document.documentElement.dataset.drmcqDeviceAccess = "blocked";
   const adminButton = $("#adminBtn");
@@ -367,13 +374,14 @@ function showDeviceAccessFailure(error, run) {
 
 async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistration = true } = {}) {
   deviceAccessAuthorized = false;
+  currentUserIsAdmin = false;
   currentDeviceCredential = null;
   setDeviceGate("Checking your registered device", "DrMCQ is securely verifying this browser against the account's device registry.", { checking: true, signOut: true });
   try {
     const data = await establishDeviceAccess(user, { allowRegistration });
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
-    currentDeviceCredential = getDeviceCredential(user, { create: false })?.credential || currentDeviceCredential;
     if (data.admin === true) {
+      currentUserIsAdmin = true;
       deviceAccessAuthorized = true;
       document.documentElement.dataset.drmcqDeviceAccess = "trusted";
       releaseDeviceGate();
@@ -385,6 +393,7 @@ async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistr
       window.dispatchEvent(new Event("drmcq-firestore-ready"));
       return true;
     }
+    currentDeviceCredential = getDeviceCredential(user, { create: false })?.credential || currentDeviceCredential;
     if (!data.sessionActive && data.activeDeviceLabel) {
       const accepted = confirm("Your account is currently connected on " + data.activeDeviceLabel + ". Continuing will sign out that device. Do you want to continue on this device?");
       if (!accepted) {
@@ -1027,6 +1036,7 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
       showUser(user);
       if (!user) {
         deviceAccessAuthorized = false;
+        currentUserIsAdmin = false;
         currentDeviceCredential = null;
         registeredDeviceRecords = [];
         document.documentElement.dataset.drmcqDeviceAccess = "blocked";
@@ -1041,6 +1051,7 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
       await verifyCurrentDevice(user, run, { allowRegistration: true });
     }, error => {
       deviceAccessAuthorized = false;
+      currentUserIsAdmin = false;
       currentDeviceCredential = null;
       document.documentElement.dataset.drmcqDeviceAccess = "blocked";
       $("#adminBtn")?.classList.add("hidden");
