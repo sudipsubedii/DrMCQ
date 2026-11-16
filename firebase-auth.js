@@ -2,9 +2,6 @@ import { fetchWithRetry } from "./runtime.js";
 import { buildQuestionUploadBatches } from "./question-upload-batches.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {
-  initializeAppCheck, ReCaptchaEnterpriseProvider, getToken as getFirebaseAppCheckToken
-} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
-import {
   getAuth, browserLocalPersistence, setPersistence, onAuthStateChanged, signOut,
   GoogleAuthProvider, signInWithPopup,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail
@@ -13,7 +10,7 @@ import {
 const $ = selector => document.querySelector(selector);
 const dialog = $("#authDialog");
 const message = $("#authMessage");
-let auth = null, authMode = "signin", appCheck = null, appCheckRequired = false;
+let auth = null, authMode = "signin";
 const DEVICE_CREDENTIAL_STORAGE_PREFIX = "drmcq.device.credential.v1:";
 const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 let deviceAccessAuthorized = false;
@@ -118,48 +115,13 @@ function deviceLabel() {
 }
 
 async function getRequiredAppCheckToken() {
-  if (!appCheck) {
-    if (appCheckRequired) {
-      const error = new Error("Firebase App Check is required, but the browser App Check client was not initialized.");
-      error.code = "APP_CHECK_NOT_INITIALIZED";
-      throw error;
-    }
-    return "";
-  }
-
-  let firstError = null;
-  try {
-    const cached = await getFirebaseAppCheckToken(appCheck, false);
-    if (cached?.token) return cached.token;
-  } catch (error) {
-    firstError = error;
-    console.warn("DrMCQ cached App Check token lookup failed; trying a fresh token.", error);
-  }
-
-  try {
-    const fresh = await getFirebaseAppCheckToken(appCheck, true);
-    if (fresh?.token && fresh.token.length >= 100) return fresh.token;
-  } catch (error) {
-    console.error("DrMCQ fresh App Check token request failed:", error);
-    const failure = new Error("Firebase App Check could not issue a security token. The reCAPTCHA Enterprise attestation failed; review the Preview App Check site key and allowed domains.");
-    failure.code = "APP_CHECK_TOKEN_UNAVAILABLE";
-    failure.cause = error || firstError;
-    throw failure;
-  }
-
-  const failure = new Error("Firebase App Check returned no usable security token after a fresh-token retry.");
-  failure.code = "APP_CHECK_TOKEN_MISSING";
-  failure.cause = firstError;
-  throw failure;
+  // Firebase reCAPTCHA/App Check has been removed. Protected APIs continue
+  // to require Firebase authentication and a registered-device credential.
+  return "";
 }
-
 async function deviceApiRequest(user, credential, { method = "GET", body = null, action = null } = {}) {
-  // Start App Check first: reCAPTCHA may need storage access while the user's
-  // click activation is still available. Do not await the Firebase ID token first.
-  const appCheckToken = await getRequiredAppCheckToken();
   const token = await user.getIdToken();
   const headers = { "Authorization": "Bearer " + token, "X-DrMCQ-Device-Credential": credential };
-  if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
   let response;
   try {
@@ -193,11 +155,7 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
   const user = auth?.currentUser;
   const credential = currentDeviceCredential;
   if (!user || !credential) throw new Error("Sign in and verify this registered device before continuing.");
-  // Acquire App Check before awaiting the Firebase ID token for the same reason
-  // as deviceApiRequest: preserve a fresh token request's user-activation context.
-  const appCheckToken = await getRequiredAppCheckToken();
   const headers = { "Authorization": "Bearer " + await user.getIdToken(), "X-DrMCQ-Device-Credential": credential };
-  if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
   const request = method === "GET" ? fetchWithRetry : fetch;
   const response = await request(path, {
@@ -958,16 +916,7 @@ async function initializeDrMCQAuth() {
         !firebaseConfig.messagingSenderId || !firebaseConfig.appId) {
       throw new Error("Firebase Web configuration is incomplete for this environment.");
     }
-    appCheckRequired = firebaseConfig.appCheckRequired === true;
     const app = initializeApp(firebaseConfig);
-    if (firebaseConfig.appCheckSiteKey) {
-      appCheck = initializeAppCheck(app, {
-        provider: new ReCaptchaEnterpriseProvider(firebaseConfig.appCheckSiteKey),
-        isTokenAutoRefreshEnabled: true
-      });
-    } else if (firebaseConfig.appCheckRequired === true) {
-      throw new Error("App Check is required, but FIREBASE_APPCHECK_SITE_KEY is missing from this Pages environment.");
-    }
     auth = getAuth(app);
     // Persist the Firebase session across page loads before resolving any OAuth redirect.
     await setPersistence(auth, browserLocalPersistence);
