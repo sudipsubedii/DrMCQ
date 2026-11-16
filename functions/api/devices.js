@@ -1,4 +1,4 @@
-import { verifyAppCheckToken, enforceUserRateLimit, isEmailVerificationRequired } from "../_shared/security.js";
+import { enforceUserRateLimit, isEmailVerificationRequired } from "../_shared/security.js";
 
 const CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 const MAX_BODY_BYTES = 2048;
@@ -51,8 +51,6 @@ async function validateUser(request, env) {
       return { response: json({ error: "REQUEST_ORIGIN_NOT_ALLOWED" }, 403) };
     }
   }
-  const appCheck = await verifyAppCheckToken(env, request.headers.get("X-Firebase-AppCheck") || "");
-  if (!appCheck.ok) return { response: json({ error: appCheck.error || "APP_CHECK_REQUIRED" }, appCheck.error === "APP_CHECK_VERIFICATION_UNAVAILABLE" ? 503 : 401) };
   const clientIp = String(request.headers.get("CF-Connecting-IP") || "").trim();
   if (clientIp) {
     const ipRate = await enforceUserRateLimit(env, "device-api-ip:" + clientIp, 120, 60);
