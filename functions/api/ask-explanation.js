@@ -1,4 +1,4 @@
-import { firestoreFetch, verifyAppCheckToken, enforceUserRateLimit, isEmailVerificationRequired } from "../_shared/security.js";
+import { firestoreFetch, verifyAppCheckToken, enforceUserRateLimit, isEmailVerificationRequired, isDrMCQAdmin } from "../_shared/security.js";
 
 const MAX_BODY_CHARS = 14000;
 
@@ -446,11 +446,12 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before using AI explanations." }, 403);
   }
 
+  let isAdmin = false;
+  try { isAdmin = await isDrMCQAdmin(env, user); }
+  catch { return json({ error: "ADMIN_STATUS_UNAVAILABLE", message: "Administrator access could not be verified. Please retry." }, 503); }
   const deviceCredential = request.headers.get("X-DrMCQ-Device-Credential") || "";
-  if (!DEVICE_CREDENTIAL_PATTERN.test(deviceCredential)) {
-    return json({ error: "A registered device credential is required. Verify this browser and retry." }, 401);
-  }
-  const deviceCheck = await verifyRegisteredDevice(env, user.uid, deviceCredential);
+  if (!isAdmin && !DEVICE_CREDENTIAL_PATTERN.test(deviceCredential)) return json({ error: "A registered device credential is required. Verify this browser and retry." }, 401);
+  const deviceCheck = isAdmin ? { ok: true } : await verifyRegisteredDevice(env, user.uid, deviceCredential);
   if (!deviceCheck.ok) return json({ error: deviceCheck.error }, deviceCheck.status);
   const requestRate = await enforceUserRateLimit(env, "ai-request:" + user.uid, 120, 60);
   if (!requestRate.allowed) return json({ error: requestRate.error || "RATE_LIMITED", message: "Too many AI requests. Wait briefly and try again." }, requestRate.status || 429);
