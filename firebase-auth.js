@@ -177,8 +177,15 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
 }
 
 async function establishDeviceAccess(user, { allowRegistration = true } = {}) {
-  const adminStatus = await deviceApiRequest(user, "");
-  if (adminStatus.admin === true) return adminStatus;
+  // This credential-less request is only an admin probe. A regular user is
+  // expected to receive DEVICE_CREDENTIAL_REQUIRED and then continue below.
+  let adminStatus = null;
+  try {
+    adminStatus = await deviceApiRequest(user, "");
+  } catch (error) {
+    if (error.code !== "DEVICE_CREDENTIAL_REQUIRED") throw error;
+  }
+  if (adminStatus?.admin === true) return adminStatus;
   const stored = getDeviceCredential(user, { create: allowRegistration });
   if (!stored) {
     const error = new Error("This browser does not have a registered device credential.");
@@ -330,7 +337,7 @@ function showDeviceAccessFailure(error, run) {
     button.dataset.takeover = "true";
     setDeviceGate("Session active elsewhere", "Only one device can use this account at a time. Take over the session to move access to this device.", { retry: true, signOut: true });
   } else if (code === "INVALID_DEVICE_CREDENTIAL") {
-    setDeviceGate("Device credential rejected", "The Preview API returned HTTP " + (error?.status || 400) + " (INVALID_DEVICE_CREDENTIAL). The browser's device credential was not accepted by the server. Do not clear site data or register another device yet; that could consume another device slot.", { retry: true, signOut: true });
+    setDeviceGate("Device credential rejected", "The DrMCQ API returned HTTP " + (error?.status || 400) + " (INVALID_DEVICE_CREDENTIAL). The credential sent by this browser was not accepted. Do not clear site data or register another device yet; that could consume another device slot.", { retry: true, signOut: true });
   } else if (code === "APP_CHECK_REQUIRED" || code === "APP_CHECK_NOT_CONFIGURED" ||
       code === "INVALID_APP_CHECK_TOKEN" || code === "INVALID_APP_CHECK_CLAIMS" ||
       code === "APP_CHECK_APP_MISMATCH" || code === "UNKNOWN_APP_CHECK_KEY" ||

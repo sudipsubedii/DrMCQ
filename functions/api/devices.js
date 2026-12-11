@@ -121,6 +121,13 @@ export async function onRequestGet({ request, env }) {
   if (auth.user.isAdmin) return json({ ok: true, admin: true, maximumDevices: null, devices: [], sessionActive: true });
   const rate = await enforceUserRateLimit(env, "device-read:" + auth.user.uid, 60, 60);
   if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED" }, rate.status || 429);
+  const suppliedCredential = request.headers.get("X-DrMCQ-Device-Credential");
+  if (!suppliedCredential) {
+    return json({
+      error: "DEVICE_CREDENTIAL_REQUIRED",
+      message: "This account needs a registered browser credential."
+    }, 428);
+  }
   const credential = getDeviceCredential(request);
   if (!credential) return json({ error: "INVALID_DEVICE_CREDENTIAL" }, 400);
 
@@ -141,6 +148,13 @@ export async function onRequestPost({ request, env }) {
   if (auth.user.isAdmin) return json({ ok: true, admin: true, maximumDevices: null, devices: [], sessionActive: true });
   const rate = await enforceUserRateLimit(env, "device-write:" + auth.user.uid, 10, 3600);
   if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED" }, rate.status || 429);
+  const suppliedCredential = request.headers.get("X-DrMCQ-Device-Credential");
+  if (!suppliedCredential) {
+    return json({
+      error: "DEVICE_CREDENTIAL_REQUIRED",
+      message: "This account needs a registered browser credential."
+    }, 428);
+  }
   const credential = getDeviceCredential(request);
   if (!credential) return json({ error: "INVALID_DEVICE_CREDENTIAL" }, 400);
 

@@ -29,6 +29,11 @@ assert.match(rules, /match \/users\/{userId}\/examResults\/{attemptId}\s*\{\s*al
 assert.match(rules, /match \/{document=\*\*}\s*\{\s*allow read, write: if false;/);
 
 assert.doesNotMatch(auth, /firebase-firestore\.js/);
+assert.match(devicesApi, /DEVICE_CREDENTIAL_REQUIRED/,
+  "The device API must distinguish the missing credential in the admin probe from a malformed credential.");
+assert.match(auth,
+  /adminStatus = await deviceApiRequest\(user, ""\)[\s\S]*?if \(error\.code !== "DEVICE_CREDENTIAL_REQUIRED"\) throw error;/,
+  "A normal user's credential-less admin probe must continue to the browser credential registration flow.");
 assert.match(auth, /protectedApiRequest\("\/api\/question-banks\?action=published"/);
 assert.match(auth, /protectedApiRequest\("\/api\/progress"/);
 assert.match(auth, /fetchWithRetry\("\/api\/firebase-config"/);
