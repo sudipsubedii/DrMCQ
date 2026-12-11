@@ -121,19 +121,30 @@ export async function onRequestGet({ request, env }) {
   if (auth.user.isAdmin) return json({ ok: true, admin: true, maximumDevices: null, devices: [], sessionActive: true });
   const rate = await enforceUserRateLimit(env, "device-read:" + auth.user.uid, 60, 60);
   if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED" }, rate.status || 429);
-  const suppliedCredential = request.headers.get("X-DrMCQ-Device-Credential");
-  if (!suppliedCredential) {
-    return json({
-      error: "DEVICE_CREDENTIAL_REQUIRED",
-      message: "This account needs a registered browser credential."
-    }, 428);
-  }
-  const credential = getDeviceCredential(request);
-  if (!credential) return json({ error: "INVALID_DEVICE_CREDENTIAL" }, 400);
-
   const requestedAction = new URL(request.url).searchParams.get("action") || "list";
   if (!["list", "check-session"].includes(requestedAction)) {
     return json({ error: "INVALID_ACTION" }, 400);
+  }
+
+  const suppliedCredential = request.headers.get("X-DrMCQ-Device-Credential");
+  if (!suppliedCredential && requestedAction === "list") {
+    // This credential-less request is only the frontend's administrator probe.
+    // A regular user can now continue to create or load their own credential.
+    return json({
+      ok: true,
+      admin: false,
+      credentialRequired: true,
+      maximumDevices: 2,
+      devices: []
+    });
+  }
+
+  const credential = getDeviceCredential(request);
+  if (!credential) {
+    return json({
+      error: "DEVICE_CREDENTIAL_REQUIRED",
+      message: "A registered browser credential is required for this device action."
+    }, suppliedCredential ? 400 : 428);
   }
   return runRegistryOperation(env, auth.user.uid, {
     action: requestedAction,

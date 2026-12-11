@@ -83,8 +83,12 @@ assert.match(shared, /global-api:/, "Protected APIs need an account-scoped rate 
 assert.match(shared, /protected-api-ip:/, "Protected APIs need a network-level rate limit as well as account limits.");
 assert.match(devicesApi, /device-api-ip:/, "Device registration needs a network-level rate limit.");
 assert.match(aiApi, /ai-generation-ip:/, "AI generation needs a network-level rate limit.");
-assert.doesNotMatch(auth + app, /initializeAppCheck|ReCaptchaEnterpriseProvider|X-Firebase-AppCheck|getAppCheckToken/,
+assert.doesNotMatch(auth + app, /initializeAppCheck|ReCaptchaEnterpriseProvider|X-Firebase-AppCheck|getAppCheckToken|appCheckRequired|reCAPTCHA\/App Check/,
   "The web client must not load reCAPTCHA or request Firebase App Check tokens.");
+assert.doesNotMatch(auth, /appCheckRequired|getRequiredAppCheckToken/,
+  "The device retry flow must not reference an unconfigured App Check flag.");
+assert.match(devicesApi, /requestedAction === "list"[\s\S]*?credentialRequired: true/,
+  "The credential-less admin probe must return a successful regular-user bootstrap response.");
 assert.match(app, /hasFullAccess=window\.drmcqPayments\?\.hasAccess\?\.\(program,String\(year\)\)===true/, "Only the matching active Premium entitlement or admin bypass may load the full topic bank.");
 assert.match(app, /hasFullAccess\?\[\.\.\.pool\]:randomSample\(pool,10\)/, "Non-Premium users must remain limited to ten topic questions.");
 assert.match(auth, /minimumPasswordLength = authMode === "signup" \? 12 : 8/);

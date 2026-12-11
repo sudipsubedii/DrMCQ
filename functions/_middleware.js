@@ -11,9 +11,8 @@ function getSecurityHeaders(env = {}) {
     "X-Frame-Options": "DENY",
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     // Report-only while the Firebase/Google auth integrations are validated.
-    // Allow the exact Firebase Auth helper inline script hash reported by Google,
-    // plus the Identity Toolkit and App Check endpoints used by the web SDK.
-    "Content-Security-Policy-Report-Only": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; script-src 'self' 'sha256-+lo0pHKNVfEaudMdU78tlaamaJMHXu7mEV9w9cMH81c=' https://www.gstatic.com https://apis.google.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://www.gstatic.com https://identitytoolkit.googleapis.com https://www.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseappcheck.googleapis.com https://content-firebaseappcheck.googleapis.com https://apis.google.com https://accounts.google.com https://www.google.com https://www.recaptcha.net; frame-src 'self' https://accounts.google.com " + firebaseFrameOrigin + " https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/ https://www.recaptcha.net"
+    // Allow the Firebase Auth helper and Google OAuth resources used by the web SDK.
+    "Content-Security-Policy-Report-Only": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://accounts.google.com; script-src 'self' 'sha256-+lo0pHKNVfEaudMdU78tlaamaJMHXu7mEV9w9cMH81c=' https://www.gstatic.com https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://www.gstatic.com https://identitytoolkit.googleapis.com https://www.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://apis.google.com https://accounts.google.com https://www.google.com; frame-src 'self' https://accounts.google.com " + firebaseFrameOrigin + ""
   };
 }
 export async function onRequest(context) {

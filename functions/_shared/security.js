@@ -76,54 +76,6 @@ export function isEmailVerificationRequired(env) {
   return !allowUnverifiedLocal;
 }
 
-export async function verifyAppCheckToken(env, token) {
-  const required = isAppCheckRequired(env);
-  if (!required) return { ok: true, required: false };
-  if (typeof token !== "string" || token.length < 100 || token.length > 8192) return { ok: false, error: "APP_CHECK_REQUIRED" };
-  const projectNumber = String(env.FIREBASE_PROJECT_NUMBER || "").trim();
-  if (!/^\d{6,20}$/.test(projectNumber)) return { ok: false, error: "APP_CHECK_NOT_CONFIGURED" };
-  let header, claims, signingInput, signature;
-  try {
-    const parts = token.split(".");
-    if (parts.length !== 3) return { ok: false, error: "INVALID_APP_CHECK_TOKEN" };
-    header = decodeBase64UrlJson(parts[0]);
-    claims = decodeBase64UrlJson(parts[1]);
-    signingInput = new TextEncoder().encode(parts[0] + "." + parts[1]);
-    signature = decodeBase64Url(parts[2]);
-  } catch {
-    return { ok: false, error: "INVALID_APP_CHECK_TOKEN" };
-  }
-  if (header?.alg !== "RS256" || header?.typ !== "JWT" || typeof header?.kid !== "string") return { ok: false, error: "INVALID_APP_CHECK_TOKEN" };
-  const now = Math.floor(Date.now() / 1000);
-  const audiences = Array.isArray(claims?.aud) ? claims.aud : [claims?.aud];
-  if (claims?.iss !== "https://firebaseappcheck.googleapis.com/" + projectNumber ||
-      !audiences.includes("projects/" + projectNumber) ||
-      !Number.isFinite(Number(claims?.exp)) || Number(claims.exp) <= now ||
-      !Number.isFinite(Number(claims?.iat)) || Number(claims.iat) > now + 60 ||
-      typeof claims?.sub !== "string" || !claims.sub) return { ok: false, error: "INVALID_APP_CHECK_CLAIMS" };
-  let expectedAppId = String(env.FIREBASE_APP_ID || "").trim();
-  if (!expectedAppId && env.FIREBASE_WEB_CONFIG_JSON) {
-    try { expectedAppId = String(JSON.parse(env.FIREBASE_WEB_CONFIG_JSON)?.appId || "").trim(); } catch {}
-  }
-  if (!expectedAppId) return { ok: false, error: "APP_CHECK_NOT_CONFIGURED" };
-  if (claims.sub !== expectedAppId) return { ok: false, error: "APP_CHECK_APP_MISMATCH" };
-  try {
-    let jwk = (await getAppCheckKeys()).find(key => key?.kid === header.kid && key?.kty === "RSA");
-    if (!jwk) {
-      appCheckKeysExpiresAt = 0;
-      jwk = (await getAppCheckKeys()).find(key => key?.kid === header.kid && key?.kty === "RSA");
-    }
-    if (!jwk) return { ok: false, error: "UNKNOWN_APP_CHECK_KEY" };
-    const publicKey = await crypto.subtle.importKey("jwk", jwk, {
-      name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"
-    }, false, ["verify"]);
-    const valid = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", publicKey, signature, signingInput);
-    return valid ? { ok: true, appId: claims.sub } : { ok: false, error: "INVALID_APP_CHECK_SIGNATURE" };
-  } catch {
-    return { ok: false, error: "APP_CHECK_VERIFICATION_UNAVAILABLE" };
-  }
-}
-
 let lastRateLimitPruneAt = 0;
 export async function enforceUserRateLimit(env, key, limit, windowSeconds) {
   if (!env.DB || typeof env.DB.prepare !== "function") {

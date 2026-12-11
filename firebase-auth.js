@@ -115,11 +115,6 @@ function deviceLabel() {
   return (browser + " on " + platform).slice(0, 80);
 }
 
-async function getRequiredAppCheckToken() {
-  // Firebase reCAPTCHA/App Check has been removed. Protected APIs continue
-  // to require Firebase authentication and a registered-device credential.
-  return "";
-}
 async function deviceApiRequest(user, credential, { method = "GET", body = null, action = null } = {}) {
   const token = await user.getIdToken();
   const headers = { "Authorization": "Bearer " + token };
@@ -338,12 +333,6 @@ function showDeviceAccessFailure(error, run) {
     setDeviceGate("Session active elsewhere", "Only one device can use this account at a time. Take over the session to move access to this device.", { retry: true, signOut: true });
   } else if (code === "INVALID_DEVICE_CREDENTIAL") {
     setDeviceGate("Device credential rejected", "The DrMCQ API returned HTTP " + (error?.status || 400) + " (INVALID_DEVICE_CREDENTIAL). The credential sent by this browser was not accepted. Do not clear site data or register another device yet; that could consume another device slot.", { retry: true, signOut: true });
-  } else if (code === "APP_CHECK_REQUIRED" || code === "APP_CHECK_NOT_CONFIGURED" ||
-      code === "INVALID_APP_CHECK_TOKEN" || code === "INVALID_APP_CHECK_CLAIMS" ||
-      code === "APP_CHECK_APP_MISMATCH" || code === "UNKNOWN_APP_CHECK_KEY" ||
-      code === "INVALID_APP_CHECK_SIGNATURE" || code === "APP_CHECK_NOT_INITIALIZED" ||
-      code === "APP_CHECK_TOKEN_MISSING" || code === "APP_CHECK_TOKEN_UNAVAILABLE") {
-    setDeviceGate("App verification failed", error?.message || ("Firebase App Check rejected this device request (" + code + "). Check the Preview reCAPTCHA Enterprise setup and token generation."), { retry: true, signOut: true });
   } else if (code === "DEVICE_REGISTRY_NOT_CONFIGURED" || code === "SERVER_CONFIGURATION_ERROR") {
     setDeviceGate("Device security is not configured", "The device registry is not connected in this environment yet. Access remains blocked until the backend binding and Firebase verification configuration are set.", { retry: true, signOut: true });
   } else {
@@ -428,9 +417,6 @@ async function retryDeviceAccess() {
   const run = ++deviceAccessRun;
   const takeover = $("#deviceGateRetryBtn").dataset.takeover === "true";
   try {
-    // Invoke App Check immediately from the explicit click, before any other
-    // awaited network request can consume transient user activation.
-    if (appCheckRequired) await getRequiredAppCheckToken();
     await verifyCurrentDevice(user, run, { allowRegistration: true, takeover });
   } catch (error) {
     showDeviceAccessFailure(error, run);
@@ -975,7 +961,6 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
         if (!currentDeviceCredential) throw new Error("This browser has not been registered.");
         return currentDeviceCredential;
       },
-      getAppCheckToken: async () => getRequiredAppCheckToken()
     };
     onAuthStateChanged(auth, async user => {
       const run = ++deviceAccessRun;
