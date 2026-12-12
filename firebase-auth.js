@@ -958,8 +958,11 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
       },
       getDeviceCredential: () => {
         requireTrustedDevice();
-        if (!currentDeviceCredential) throw new Error("This browser has not been registered.");
-        return currentDeviceCredential;
+        if (currentDeviceCredential) return currentDeviceCredential;
+        // Administrators are not tied to a registered device. Return an empty
+        // credential so callers omit the header instead of failing hard.
+        if (currentUserIsAdmin) return "";
+        throw new Error("This browser has not been registered.");
       },
     };
     onAuthStateChanged(auth, async user => {

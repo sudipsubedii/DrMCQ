@@ -26,10 +26,11 @@ async function paymentApi(action, { method = "GET", body = null, params = {} } =
   if (!auth?.getIdToken || !auth?.getDeviceCredential || !auth.isDeviceAuthorized?.()) {
     throw new Error("Sign in and verify one of your registered devices before using payments.");
   }
+  const credential = auth.getDeviceCredential();
   const headers = {
-    Authorization: "Bearer " + await auth.getIdToken(),
-    "X-DrMCQ-Device-Credential": auth.getDeviceCredential()
+    Authorization: "Bearer " + await auth.getIdToken()
   };
+  if (credential) headers["X-DrMCQ-Device-Credential"] = credential;
   const appCheckToken = await auth.getAppCheckToken?.();
   if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
   if (body !== null) headers["Content-Type"] = "application/json";
@@ -85,7 +86,7 @@ function hasScopeAccess(program, year) {
   );
 }
 function renderPremiumBadge() {
-  const active = mySubscriptions.some(item =>
+  const active = isAdminUser || mySubscriptions.some(item =>
     item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
   );
   const badge = $("#studyPremiumBadge");
