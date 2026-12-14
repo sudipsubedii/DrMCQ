@@ -7,7 +7,8 @@ test("public study shell is responsive and keyboard reachable", async ({ page })
   await expect(page.locator('[data-program="MBBS"]')).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(page.locator(":focus")).toBeVisible();
-  await expect(page.locator("#deviceAccessGate")).toBeVisible();
+  // A signed-out visitor should be able to use the public shell without the registered-device gate.
+  await expect(page.locator("#deviceAccessGate")).toBeHidden();
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(page.locator("#hero")).toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
