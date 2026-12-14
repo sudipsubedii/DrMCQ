@@ -1,8 +1,9 @@
 import {
   authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit,
-  requireFirebaseProjectId
+  requireFirebaseProjectId, isDrMCQAdmin
 } from "../_shared/security.js";
 import { questionDocumentId } from "../_shared/question-ids.js";
+import { premiumRequiredForScope } from "../_shared/premium-access.js";
 
 const MAX_BANK_ID = /^[A-Za-z0-9_-]{1,160}$/;
 const MAX_QUESTION_ID = /^[A-Za-z0-9_-]{1,160}$/;
@@ -65,19 +66,7 @@ function safeError(error) {
 }
 
 async function getAdminStatus(env, uid, email = null, emailVerified = false) {
-  const allowedEmails = String(env.DRMCQ_ADMIN_EMAILS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
-  if (emailVerified === true && email && allowedEmails.includes(email.toLowerCase())) return true;
-  try {
-    const doc = await firestoreFetch(env, "admins/" + encodeURIComponent(uid));
-    const record = decodeFields(doc?.fields);
-    return record.role === "admin" && record.active === true;
-  } catch (error) {
-    // A missing admins/{uid} document means this user is NOT an administrator.
-    // Never fail open: returning true here grants admin access to every account
-    // whose admin record is absent.
-    if (error?.status === 404) return false;
-    throw error;
-  }
+  return isDrMCQAdmin(env, { uid, email, emailVerified });
 }
 
 async function requireAdmin(env, uid, email = null, emailVerified = false) {
@@ -146,12 +135,10 @@ async function deleteCollection(env, path) {
   return total;
 }
 
-async function premiumAccessRequired(env) {
+async function premiumAccessRequired(env, program, year) {
   try {
     const doc = await firestoreFetch(env, "paymentSettings/default");
-    // Premium is required unless an administrator explicitly disables it.
-    // Missing or malformed settings must never open the question bank.
-    return decodeValue(doc?.fields?.premiumRequired) !== false;
+    return premiumRequiredForScope(decodeFields(doc?.fields || {}), program, year);
   } catch (error) {
     if (error?.status === 404) return true;
     throw error;
@@ -185,8 +172,8 @@ function hasScopeEntitlement(entitlements, program, year) {
 }
 
 async function checkPremiumAccess(env, uid, program, year, email = null, emailVerified = false) {
-  if (!(await premiumAccessRequired(env))) return null;
   if (await getAdminStatus(env, uid, email, emailVerified)) return null;
+  if (!(await premiumAccessRequired(env, program, year))) return null;
   const entitlements = await getUserEntitlements(env, uid);
   if (hasScopeEntitlement(entitlements, program, year)) return null;
   return json({
@@ -439,15 +426,16 @@ async function handleGet(request, env, user) {
       });
     const banks = docs.map(decodeDocument).filter(bank => action === "admin-list" || bank.published === true);
     if (action === "admin-list") return json({ banks });
-    const settingsRequired = await premiumAccessRequired(env);
-    if (!settingsRequired || await getAdminStatus(env, user.uid, user.email, user.emailVerified)) {
+    if (await getAdminStatus(env, user.uid, user.email, user.emailVerified)) {
       return json({ banks: banks.map(bank => ({ ...bank, premiumLocked: false })) });
     }
+    const settings = await firestoreFetch(env, "paymentSettings/default").catch(error => error?.status === 404 ? null : Promise.reject(error));
+    const premiumScopes = decodeFields(settings?.fields || {});
     const entitlements = await getUserEntitlements(env, user.uid);
     return json({
       banks: banks.map(bank => ({
         ...bank,
-        premiumLocked: !hasScopeEntitlement(entitlements, bank.program, bank.year)
+        premiumLocked: premiumRequiredForScope(premiumScopes, bank.program, bank.year) && !hasScopeEntitlement(entitlements, bank.program, bank.year)
       }))
     });
   }

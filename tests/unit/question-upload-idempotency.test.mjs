@@ -4,7 +4,9 @@ import test from "node:test";
 import { questionDocumentId } from "../../functions/_shared/question-ids.js";
 import { readFile as readSource } from "node:fs/promises";
 import { verifyAppCheckToken } from "../../functions/_shared/security.js";
+import { isDrMCQAdmin } from "../../functions/_shared/security.js";
 import { scoreVerifiedExam } from "../../functions/_shared/exam-scoring.js";
+import { premiumRequiredForScope } from "../../functions/_shared/premium-access.js";
 
 test("replaying a question batch targets the same question documents", async () => {
   const bankId = "bank-123";
@@ -63,4 +65,28 @@ test("exam score is derived from stored correct options, not the client claim", 
   assert.deepEqual(result.answers.map(answer => answer.correct), [true, false]);
   assert.equal(result.scoreVerified, true);
   assert.throws(() => scoreVerifiedExam([{ selectedOption: 9 }], [{ optionCount: 2, correctOption: 0 }]), TypeError);
+});
+
+test("permanent administrator access requires a verified matching Firebase email", async () => {
+  assert.equal(await isDrMCQAdmin({}, { uid: "admin-1", email: "SUDIPSUBEDI1024@GMAIL.COM", emailVerified: true }), true);
+  assert.equal(await isDrMCQAdmin({}, { uid: "admin-2", email: "drmcq.nepal@gmail.com", emailVerified: true }), true);
+  assert.equal(await isDrMCQAdmin({}, { uid: "admin-2", email: "drmcq.nepal@gmail.com", emailVerified: false }), false);
+  assert.equal(await isDrMCQAdmin({}, { uid: "learner", email: "student@example.com", emailVerified: false }), false);
+});
+
+test("premium scope overrides inherit the global setting and allow explicit exceptions", () => {
+  assert.equal(premiumRequiredForScope({}, "MBBS", 1), true);
+  assert.equal(premiumRequiredForScope({ premiumRequired: false }, "MBBS", 1), false);
+  assert.equal(premiumRequiredForScope({ premiumScopes: { "MBBS:1": false } }, "MBBS", 1), false);
+  assert.equal(premiumRequiredForScope({ premiumScopes: { "MBBS:1": true } }, "MBBS", 1), true);
+});
+
+test("coupon activation enforces its start, expiry, active flag, and redemption cap on the server", async () => {
+  const source = await readSource(new URL("../../functions/api/payments.js", import.meta.url), "utf8");
+  const validator = source.slice(source.indexOf("function validateCoupon"), source.indexOf("async function buildQuote"));
+  assert.match(validator, /record\.active !== true/);
+  assert.match(validator, /record\.startsAt/);
+  assert.match(validator, /record\.expiresAt/);
+  assert.match(validator, /maxRedemptions/);
+  assert.match(source, /validateCoupon\(found\.record\)/);
 });

@@ -33,6 +33,7 @@ test("premium crown uses a visible stroked SVG when shown", async ({ page }) => 
   await page.evaluate(async () => {
     window.dispatchEvent(new Event("drmcq-device-access-ready"));
     await window.drmcqPaymentsReady;
+    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: true } }));
   });
   const crown = page.locator("#paymentOpenBtn .premium-crown-icon");
   await expect(crown).toBeVisible();

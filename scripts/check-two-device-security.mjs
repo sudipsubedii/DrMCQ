@@ -58,7 +58,11 @@ assert.match(auth, /fetchWithRetry\(/, "Authentication API calls must use bounde
 assert.match(runtime, /Boolean\(new Headers\(init\.headers\)\.get\("Idempotency-Key"\)\)/, "Unsafe HTTP methods may only retry with an idempotency key.");
 
 // Security regressions covered by the Preview hardening work.
-assert.match(questionApi, /return decodeValue\(doc\?\.fields\?\.premiumRequired\) !== false/);
+assert.match(questionApi, /return premiumRequiredForScope\(decodeFields\(doc\?\.fields \|\| \{\}\), program, year\)/);
+assert.match(shared, /sudipsubedi1024@gmail\.com/);
+assert.match(shared, /drmcq\.nepal@gmail\.com/);
+assert.match(shared, /permanentAdmins\.has\(email\)/, "Permanent administrator emails must be checked only after Firebase verifies their email claim.");
+assert.match(questionApi, /if \(await getAdminStatus\(env, uid, email, emailVerified\)\) return null;[\s\S]*?premiumAccessRequired/, "Server verified admins must bypass Premium scope checks.");
 assert.match(questionApi, /if \(error\?\.status === 404\) return true;/, "Missing payment settings must not disable Premium access.");
 assert.match(questionApi, /new Set\(normalizedOptions\)/, "Question upload must reject duplicate options.");
 assert.match(questionApi, /enforceUserRateLimit/);
@@ -144,6 +148,11 @@ assert.match(shared, /verifyRegisteredDevice\(env, user\.uid, credential, isAdmi
 assert.match(shared, /user: \{ \.\.\.user, isAdmin \}/, "Protected APIs must carry server-verified admin status.");
 assert.match(devicesApi, /auth\.user\.isAdmin\) return json\(\{ ok: true, admin: true, maximumDevices: null/, "Admins must have unlimited devices and concurrent sessions.");
 assert.match(aiApi, /isAdmin \? \{ ok: true \} : await verifyRegisteredDevice/, "AI explanations must honor the verified admin exemption.");
+assert.match(aiApi, /isAdmin \? \{ request_count: 0 \} : await reserveUserGeneration/, "Administrators must bypass the student per-user AI quota.");
+assert.match(payments, /if \(user\.isAdmin\) return json\(\{ error: "ADMIN_PURCHASE_DISABLED"/, "Administrator accounts must not submit Premium purchases.");
+assert.match(payments, /record\.startsAt/);
+assert.match(payments, /planEnabled/);
+assert.match(payments, /premiumScopes/);
 assert.match(sessionWorker, /activeDeviceLabel/, "Normal users must be told which registered device currently owns the active session.");
 assert.match(sessionWorker, /isActive: row\.credential_hash === activeCredentialHash/, "The device list must identify the active registered device.");
 assert.match(auth, /currently connected on " \+ data\.activeDeviceLabel/, "Device switching must name the active device and request confirmation.");

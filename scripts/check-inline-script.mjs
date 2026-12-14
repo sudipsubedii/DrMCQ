@@ -35,9 +35,9 @@ if (!aiLibraryApiSource.includes('action === "folders"') ||
 const askAiQuotaSource = fs.readFileSync("functions/api/ask-explanation.js", "utf8");
 if (!askAiQuotaSource.includes("FREE_DAILY_GENERATION_LIMIT = 5") ||
     !askAiQuotaSource.includes("PREMIUM_DAILY_GENERATION_LIMIT = 100") ||
-    !askAiQuotaSource.includes("const dailyLimit = premiumAccess ? PREMIUM_DAILY_GENERATION_LIMIT : FREE_DAILY_GENERATION_LIMIT;") ||
-    !askAiQuotaSource.includes("reserveUserGeneration(env.DB, kathmanduDate, user.uid, dailyLimit)")) {
-  throw new Error("AI explanations must enforce five new generations per day for Free and 100 for Premium.");
+    !askAiQuotaSource.includes("const dailyLimit = isAdmin ? Number.MAX_SAFE_INTEGER : (premiumAccess ? PREMIUM_DAILY_GENERATION_LIMIT : FREE_DAILY_GENERATION_LIMIT);") ||
+    !askAiQuotaSource.includes("isAdmin ? { request_count: 0 } : await reserveUserGeneration(env.DB, kathmanduDate, user.uid, dailyLimit)")) {
+  throw new Error("AI explanations must enforce five new generations for Free, 100 for Premium, and bypass per-user quotas for verified admins.");
 }
 if (!askAiQuotaSource.includes("if (cached)") || askAiQuotaSource.indexOf("if (cached)") > askAiQuotaSource.indexOf("const dailyLimit")) {
   throw new Error("Saved AI explanations must be returned before applying new-generation quotas.");

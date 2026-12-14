@@ -1,4 +1,4 @@
-import { authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit, requireFirebaseProjectId } from "../_shared/security.js";
+import { authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit, requireFirebaseProjectId, isDrMCQAdmin } from "../_shared/security.js";
 
 const MAX_BODY_CHARS = 16000;
 const MAX_REFERENCE_LENGTH = 120;
@@ -84,23 +84,21 @@ async function appendAdminAuditEvent(env, user, action, details = {}) {  if (!en
   ).run();
   return true;
 }
-function getPaymentMethods() {
-  return {
-    esewa: {
-      label: "eSewa",
-      walletId: "9745997040",
-      holder: "Sandeep Subedi",
-      qrPath: "/payment-qr/esewa.png",
-      configured: true
-    },
-    khalti: {
-      label: "Khalti",
-      walletId: "9745997040",
-      holder: "Sandeep Subedi",
-      qrPath: "/payment-qr/khalti.png",
-      configured: true
-    }
+function getPaymentMethods(settings = {}) {
+  const defaults = {
+    esewa: { label: "eSewa", walletId: "9745997040", holder: "Sandeep Subedi", qrPath: "/payment-qr/esewa.png" },
+    khalti: { label: "Khalti", walletId: "9745997040", holder: "Sandeep Subedi", qrPath: "/payment-qr/khalti.png" }
   };
+  return Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => {
+    const saved = settings.paymentMethods?.[key] || {};
+    const method = {
+      ...fallback,
+      ...Object.fromEntries(["walletId", "holder", "qrPath"].filter(field => Object.hasOwn(saved, field)).map(field => [field, saved[field]]))
+    };
+    const safeQrPath = typeof method.qrPath === "string" && /^\/(?:payment-qr|assets\/payments)\/[A-Za-z0-9._-]+\.(?:png|webp|svg)$/i.test(method.qrPath);
+    method.configured = Boolean(String(method.walletId || "").trim() && String(method.holder || "").trim() && safeQrPath);
+    return [key, method];
+  }));
 }
 async function getDocument(env, path) {
   try { return await firestoreFetch(env, path); }
@@ -123,12 +121,7 @@ async function listCollection(env, path, limit = 100) {
   return rows.slice(0, limit).map(decodeDocument);
 }
 async function isAdmin(env, user) {
-  const allowedEmails = String(env.DRMCQ_ADMIN_EMAILS || "").split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
-  if (user.email && user.emailVerified === true && allowedEmails.includes(user.email.toLowerCase())) return true;
-  const doc = await getDocument(env, "admins/" + encodeURIComponent(user.uid));
-  if (!doc) return false;
-  const record = decodeFields(doc.fields);
-  return record.role === "admin" && record.active === true;
+  return isDrMCQAdmin(env, user);
 }
 async function requireAdmin(env, user) {
   if (!(await isAdmin(env, user))) return json({ error: "ADMIN_REQUIRED", message: "This account is not authorized to manage DrMCQ payments." }, 403);
@@ -161,6 +154,9 @@ async function getPaymentSettings(env) {
     "12m": validPrice(stored.prices?.["12m"]) ? Number(stored.prices["12m"]) : (validPrice(stored.price12MonthsNPR) ? Number(stored.price12MonthsNPR) : legacyAmount)
   };
   const valid = stored.pricingConfigured === true && Object.values(prices).every(validPrice);
+  const planEnabled = Object.fromEntries(["1m", "6m", "12m"].map(code => [code,
+    typeof stored.planEnabled?.[code] === "boolean" ? stored.planEnabled[code] : true
+  ]));
   return {
     configured: valid,
     planId: "premium",
@@ -168,7 +164,10 @@ async function getPaymentSettings(env) {
     prices,
     amountNPR: prices["1m"],
     durationDays: 30,
-    premiumRequired: typeof stored.premiumRequired === "boolean" ? stored.premiumRequired : true
+    premiumRequired: typeof stored.premiumRequired === "boolean" ? stored.premiumRequired : true,
+    premiumScopes: stored.premiumScopes && typeof stored.premiumScopes === "object" ? stored.premiumScopes : {},
+    planEnabled,
+    paymentMethods: getPaymentMethods(stored)
   };
 }
 function addCalendarMonths(isoDate, months) {
@@ -212,7 +211,9 @@ function couponDiscount(coupon, baseAmount) {
 }
 function validateCoupon(record) {
   if (!record || record.active !== true) return "This coupon is unavailable or has been disabled.";
-  if (record.expiresAt && Date.parse(record.expiresAt) <= Date.now()) return "This coupon has expired.";
+  const now = Date.now();
+  if (record.startsAt && (!Number.isFinite(Date.parse(record.startsAt)) || Date.parse(record.startsAt) > now)) return "This coupon is not active yet.";
+  if (record.expiresAt && (!Number.isFinite(Date.parse(record.expiresAt)) || Date.parse(record.expiresAt) <= now)) return "This coupon has expired.";
   if (Number(record.maxRedemptions) > 0 && Number(record.redemptions || 0) >= Number(record.maxRedemptions)) return "This coupon has reached its redemption limit.";
   return "";
 }
@@ -221,6 +222,9 @@ async function buildQuote(env, couponCode = "", planCode = "1m", existingSetting
   const months = { "1m": 1, "6m": 6, "12m": 12 };
   if (!Object.prototype.hasOwnProperty.call(months, planCode)) {
     return { error: "INVALID_PLAN", message: "Choose a 1-, 6- or 12-month subscription." };
+  }
+  if (settings.planEnabled?.[planCode] === false) {
+    return { error: "PLAN_DISABLED", message: "This subscription term is not currently available." };
   }
   const baseAmountNPR = Number(settings.prices[planCode]);
   let coupon = null;
@@ -304,7 +308,7 @@ async function handleGet(request, env, user) {
   const action = url.searchParams.get("action") || "";
   if (action === "config") {
     const settings = await getPaymentSettings(env);
-    const paymentMethods = getPaymentMethods(env);
+    const paymentMethods = getPaymentMethods(settings);
     // These two QR images are version-controlled Pages static assets.
     const paymentQrConfigured = true;
     return json({
@@ -331,8 +335,8 @@ async function handleGet(request, env, user) {
       }),
       getMySubscription(env, user.uid)
     ]);
-    const paymentMethods = getPaymentMethods(env);
-    const quote = program && Number.isInteger(year)
+    const paymentMethods = getPaymentMethods(settings);
+    const quote = program && Number.isInteger(year) && settings.planEnabled?.[planCode] !== false
       ? await buildQuote(env, couponCode, planCode, settings)
       : null;
     if (quote?.error) return json({ error: quote.error, message: quote.message }, 400);
@@ -394,7 +398,7 @@ async function handleGet(request, env, user) {
   if (action === "admin-coupons") {
     const denied = await requireAdmin(env, user);
     if (denied) return denied;
-    return json({ coupons: await listCollection(env, "paymentCoupons", 100) });
+    return json({ coupons: await listCollection(env, "paymentCoupons", 100), serverTime: new Date().toISOString() });
   }
   if (action === "admin-audit") {
     const denied = await requireAdmin(env, user);
@@ -434,6 +438,7 @@ async function handleGet(request, env, user) {
   return json({ error: "INVALID_ACTION" }, 400);
 }
 async function createPaymentRequest(env, user, body) {
+  if (user.isAdmin) return json({ error: "ADMIN_PURCHASE_DISABLED", message: "Administrator accounts have permanent Premium access and do not submit payment requests." }, 403);
   const requestId = String(body.requestId || "").trim().toLowerCase();
   if (requestId && !/^[a-f0-9]{32}$/.test(requestId)) {
     return json({ error: "INVALID_REQUEST_ID", message: "Refresh the payment form and try again." }, 400);
@@ -473,7 +478,7 @@ async function createPaymentRequest(env, user, body) {
     return json({ error: "INVALID_PAYMENT_DETAILS", message: isCouponOnly ? "Enter your name before redeeming this coupon." : "Choose a wallet, enter your payer name, and provide the transaction reference." }, 400);
   }
   if (!isCouponOnly) {
-    const paymentMethod = getPaymentMethods(env)[method];
+    const paymentMethod = getPaymentMethods(settings)[method];
     if (!paymentMethod?.configured) {
       return json({ error: "PAYMENT_METHOD_NOT_CONFIGURED", message: "This payment method is not configured. Contact the administrator." }, 503);
     }
@@ -588,15 +593,24 @@ async function createCoupon(env, user, body) {
     return json({ error: "INVALID_COUPON", message: "Check the discount and redemption limit." }, 400);
   }
   let expiresAt = "";
+  let startsAt = "";
+  if (body.startsAt) {
+    const rawStart = String(body.startsAt);
+    const parsed = new Date(rawStart.length === 16 ? rawStart + ":00+05:45" : rawStart);
+    if (!Number.isFinite(parsed.getTime()) || parsed.getTime() <= Date.now()) {
+      return json({ error: "INVALID_COUPON_START", message: "Coupon start time must be in the future." }, 400);
+    }
+    startsAt = parsed.toISOString();
+  }
   if (body.expiresAt) {
     const parsed = new Date(String(body.expiresAt).length === 10 ? String(body.expiresAt) + "T23:59:59.999+05:45" : body.expiresAt);
-    if (!Number.isFinite(parsed.getTime()) || parsed.getTime() <= Date.now()) return json({ error: "INVALID_COUPON_EXPIRY", message: "Coupon expiry must be a future date." }, 400);
+    if (!Number.isFinite(parsed.getTime()) || parsed.getTime() <= Date.now() || (startsAt && parsed.getTime() <= Date.parse(startsAt))) return json({ error: "INVALID_COUPON_EXPIRY", message: "Coupon expiry must be after its start time and in the future." }, 400);
     expiresAt = parsed.toISOString();
   }
   const now = new Date().toISOString();
   const fields = {
     code, title, discountType, discountValue, maxRedemptions, redemptions: 0,
-    expiresAt: expiresAt || null, active: true, createdAt: now, updatedAt: now,
+    startsAt: startsAt || null, expiresAt: expiresAt || null, active: true, createdAt: now, updatedAt: now,
     createdBy: user.uid
   };
   try {
@@ -637,6 +651,34 @@ async function saveSettings(env, user, body) {
   }
   if (typeof body.premiumRequired !== "boolean") return json({ error: "INVALID_PAYMENT_SETTINGS", message: "Choose whether Premium access is required." }, 400);
   const existing = await getDocument(env, SETTINGS_PATH);
+  const prior = decodeFields(existing?.fields || {});
+  const planEnabled = body.planEnabled ?? prior.planEnabled ?? { "1m": true, "6m": true, "12m": true };
+  if (!planEnabled || typeof planEnabled !== "object" || ["1m", "6m", "12m"].some(code => typeof planEnabled[code] !== "boolean")) {
+    return json({ error: "INVALID_PAYMENT_SETTINGS", message: "Choose whether each subscription term is available." }, 400);
+  }
+  const premiumScopes = body.premiumScopes ?? prior.premiumScopes ?? {};
+  const maxYears = { MBBS: 5, BDS: 5, BSC_NURSING: 4, BMLT: 4, BPT: 4 };
+  if (!premiumScopes || typeof premiumScopes !== "object" || Array.isArray(premiumScopes) ||
+      Object.entries(premiumScopes).some(([key, value]) => {
+        const [program, yearText, extra] = key.split(":");
+        const year = Number(yearText);
+        return Boolean(extra) || !Object.hasOwn(maxYears, program) || !Number.isInteger(year) || year < 1 || year > maxYears[program] || typeof value !== "boolean";
+      })) {
+    return json({ error: "INVALID_PAYMENT_SETTINGS", message: "One or more programme/year Premium settings are invalid." }, 400);
+  }
+  const submittedMethods = body.paymentMethods ?? prior.paymentMethods;
+  const currentMethods = getPaymentMethods({ paymentMethods: submittedMethods });
+  const paymentMethods = {};
+  for (const key of ["esewa", "khalti"]) {
+    const method = currentMethods[key];
+    if (typeof method.walletId !== "string" || method.walletId.length > 80 ||
+        typeof method.holder !== "string" || method.holder.length > 100 ||
+        typeof method.qrPath !== "string" || method.qrPath.length > 160 ||
+        (method.qrPath && !/^\/(?:payment-qr|assets\/payments)\/[A-Za-z0-9._-]+\.(?:png|webp|svg)$/i.test(method.qrPath))) {
+      return json({ error: "INVALID_PAYMENT_SETTINGS", message: "Check the payment account names, IDs, and QR image paths." }, 400);
+    }
+    paymentMethods[key] = { walletId: method.walletId.trim(), holder: method.holder.trim(), qrPath: method.qrPath };
+  }
   const now = new Date().toISOString();
   const fields = {
     prices,
@@ -647,18 +689,21 @@ async function saveSettings(env, user, body) {
     durationDays,
     planName,
     premiumRequired: body.premiumRequired,
+    premiumScopes,
+    planEnabled,
+    paymentMethods,
     pricingConfigured: true,
     updatedAt: now,
     updatedBy: user.uid
   };
   if (existing) {
-    await firestoreFetch(env, SETTINGS_PATH + "?updateMask.fieldPaths=prices&updateMask.fieldPaths=amountNPR&updateMask.fieldPaths=price1MonthNPR&updateMask.fieldPaths=price6MonthsNPR&updateMask.fieldPaths=price12MonthsNPR&updateMask.fieldPaths=durationDays&updateMask.fieldPaths=planName&updateMask.fieldPaths=premiumRequired&updateMask.fieldPaths=pricingConfigured&updateMask.fieldPaths=updatedAt&updateMask.fieldPaths=updatedBy", {
+    await firestoreFetch(env, SETTINGS_PATH + "?updateMask.fieldPaths=prices&updateMask.fieldPaths=amountNPR&updateMask.fieldPaths=price1MonthNPR&updateMask.fieldPaths=price6MonthsNPR&updateMask.fieldPaths=price12MonthsNPR&updateMask.fieldPaths=durationDays&updateMask.fieldPaths=planName&updateMask.fieldPaths=premiumRequired&updateMask.fieldPaths=premiumScopes&updateMask.fieldPaths=planEnabled&updateMask.fieldPaths=paymentMethods&updateMask.fieldPaths=pricingConfigured&updateMask.fieldPaths=updatedAt&updateMask.fieldPaths=updatedBy", {
       method: "PATCH", body: { fields: encodeFields(fields) }
     });
   } else {
     await firestoreFetch(env, "paymentSettings?documentId=default", { method: "POST", body: { fields: encodeFields(fields) } });
   }
-  return json({ prices, planName, premiumRequired: body.premiumRequired });
+  return json({ prices, planName, premiumRequired: body.premiumRequired, planEnabled, premiumScopes, paymentMethods });
 }
 async function reviewPayment(env, user, body) {
   const denied = await requireAdmin(env, user);

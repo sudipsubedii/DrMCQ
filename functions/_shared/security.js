@@ -198,10 +198,14 @@ export async function enforceUserRateLimit(env, key, limit, windowSeconds) {
   }
 }
 
+const permanentAdmins = new Set(["sudipsubedi1024@gmail.com", "drmcq.nepal@gmail.com"]);
+
 export async function isDrMCQAdmin(env, user) {
   if (!user?.uid || user.emailVerified !== true || !user.email) return false;
+  const email = user.email.trim().toLowerCase();
+  if (permanentAdmins.has(email)) return true;
   const allowedEmails = String(env?.DRMCQ_ADMIN_EMAILS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
-  if (allowedEmails.includes(user.email.toLowerCase())) return true;
+  if (allowedEmails.includes(email)) return true;
   try {
     const doc = await firestoreFetch(env, "admins/" + encodeURIComponent(user.uid));
     const fields = doc?.fields || {};

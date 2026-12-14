@@ -347,7 +347,23 @@
           <label>6-month price (NPR)<input id="adminPrice6Months" type="number" min="1" max="1000000" step="1" value="1"></label>
           <label>12-month price (NPR)<input id="adminPrice12Months" type="number" min="1" max="1000000" step="1" value="1"></label>
         </div>
+        <div class="payment-admin-settings-grid admin-plan-toggles">
+          <label class="payment-switch-row"><input id="adminPlanEnabled1m" type="checkbox" checked><span>Offer 1-month plan</span></label>
+          <label class="payment-switch-row"><input id="adminPlanEnabled6m" type="checkbox" checked><span>Offer 6-month plan</span></label>
+          <label class="payment-switch-row"><input id="adminPlanEnabled12m" type="checkbox" checked><span>Offer 12-month plan</span></label>
+        </div>
+        <div id="adminPlanPreview" class="admin-plan-preview" aria-live="polite"></div>
         <label class="payment-switch-row"><input id="adminPremiumRequired" type="checkbox" checked><span><strong>Require an active subscription for full question banks</strong><small>Students can preview 10 sample questions per course/year. The selected course/year remains locked until payment approval or a valid free coupon.</small></span></label>
+        <div><strong class="payment-admin-label">Premium requirement by programme and year</strong><div id="adminPremiumScopeMatrix" class="premium-scope-matrix"></div></div>
+        <div class="payment-admin-section-heading"><h3>Wallet payment details</h3><p>These details and QR paths are student-visible. Verify them carefully before saving.</p></div>
+        <div class="payment-admin-settings-grid">
+          <label>eSewa wallet ID<input id="adminEsewaWalletId" type="text" maxlength="80" autocomplete="off"></label>
+          <label>eSewa account holder<input id="adminEsewaHolder" type="text" maxlength="100" autocomplete="name"></label>
+          <label>eSewa QR image path<input id="adminEsewaQrPath" type="text" maxlength="160" placeholder="/payment-qr/esewa.png"></label>
+          <label>Khalti wallet ID<input id="adminKhaltiWalletId" type="text" maxlength="80" autocomplete="off"></label>
+          <label>Khalti account holder<input id="adminKhaltiHolder" type="text" maxlength="100" autocomplete="name"></label>
+          <label>Khalti QR image path<input id="adminKhaltiQrPath" type="text" maxlength="160" placeholder="/payment-qr/khalti.png"></label>
+        </div>
         <button class="button button-primary" id="savePaymentSettingsBtn" type="button">Save subscription settings</button>
         <p class="payment-form-message" id="paymentSettingsMessage" role="status" aria-live="polite"></p>
       </section>
@@ -360,6 +376,7 @@
           <label>Discount type<select id="couponDiscountType"><option value="percent">Percentage</option><option value="fixed">Fixed NPR amount</option><option value="free">Free subscription</option></select></label>
           <label>Discount value<input id="couponDiscountValue" type="number" min="1" max="1000000" step="1" value="10"></label>
           <label>Maximum redemptions<input id="couponMaxUses" type="number" min="0" max="1000000" step="1" placeholder="0 = unlimited"></label>
+          <label>Start date and time (Nepal)<input id="couponStartsAt" type="datetime-local"></label>
           <label>Expiry date<input id="couponExpiry" type="date"></label>
         </div>
         <button class="button button-primary" id="createCouponBtn" type="button">Create coupon card</button>
@@ -402,7 +419,7 @@
     <div id="signedInActions" class="account-panel hidden">
       <div class="account-profile">
         <span class="account-avatar" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg></span>
-        <div class="account-profile-copy"><strong id="accountDisplayName">Student</strong><span id="accountContact">Signed in</span><small id="accountProvider">Firebase account</small></div>
+        <div class="account-profile-copy"><strong class="account-display-name"><span id="accountDisplayName">Student</span><span id="accountPremiumCrown" class="account-premium-crown hidden" aria-label="Premium verified"></span></strong><span id="accountContact">Signed in</span><small id="accountProvider">Firebase account</small></div>
       </div>
       <div id="emailVerificationNotice" class="email-verification-notice hidden">
         <p>Your email address is not verified yet. Verify it before using protected DrMCQ features.</p>

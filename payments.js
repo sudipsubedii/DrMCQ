@@ -12,6 +12,7 @@ let selectedProgram = "";
 let selectedYear = "";
 let selectedPlanCode = "1m";
 let isAdminUser = false;
+let paymentIdentityResolved = false;
 let paymentsInitialized = false;
 let subscriptionExpiryTimer = null;
 let lastPaymentDataRefreshAt = 0;
@@ -77,10 +78,16 @@ function renderMethod() {
     const active = button.dataset.paymentMethod === selectedMethod;
     button.classList.toggle("is-selected", active);
     button.setAttribute("aria-pressed", active ? "true" : "false");
+    button.disabled = !paymentMethods[button.dataset.paymentMethod]?.configured;
   });
 }
+function premiumRequiredForScope(settings, program, year) {
+  if (settings?.premiumRequired === false) return false;
+  const override = settings?.premiumScopes?.[String(program || "") + ":" + String(year || "")];
+  return typeof override === "boolean" ? override : true;
+}
 function hasScopeAccess(program, year) {
-  if (isAdminUser || planConfig?.premiumRequired === false) return true;
+  if (isAdminUser || !premiumRequiredForScope(planConfig, program, year)) return true;
   const now = Date.now();
   return mySubscriptions.some(item =>
     String(item.program || "") === String(program || "") &&
@@ -97,13 +104,23 @@ function renderPremiumBadge() {
   if (badge && !badge.firstElementChild) badge.innerHTML = PREMIUM_CROWN_ICON;
   badge?.classList.toggle("hidden", !active);
   badge?.setAttribute("aria-hidden", active ? "false" : "true");
+  const accountCrown = $("#accountPremiumCrown");
+  if (accountCrown && !accountCrown.firstElementChild) accountCrown.innerHTML = PREMIUM_CROWN_ICON;
+  accountCrown?.classList.toggle("hidden", !active);
+  $(".account-avatar")?.classList.toggle("is-premium-account", active);
   // Gold treatment applies only to the Account button user glyph.
   $("#authOpenBtn")?.classList.toggle("is-premium-account", active);
   const premiumButton = $("#paymentOpenBtn");
+  const hidePurchase = isAdminUser || !paymentIdentityResolved;
+  premiumButton?.classList.toggle("hidden", hidePurchase);
+  premiumButton?.setAttribute("aria-hidden", hidePurchase ? "true" : "false");
   premiumButton?.classList.toggle("is-premium-active", active);
   if (premiumButton) {
     premiumButton.innerHTML = PREMIUM_CROWN_ICON + (active ? "<span>Premium active</span>" : "<span>Go Premium</span>");
   }
+  const adminButton = $("#paymentAdminBtn");
+  adminButton?.classList.toggle("hidden", !isAdminUser);
+  adminButton?.setAttribute("aria-hidden", isAdminUser ? "false" : "true");
 }
 function renderSubscription(result) {
   const node = $("#paymentSubscriptionStatus");
@@ -164,14 +181,32 @@ function durationLabel(code) {
 }
 function renderPlanCards() {
   const prices = planConfig?.prices || { "1m": 0, "6m": 0, "12m": 0 };
+  const enabledPlans = planConfig?.planEnabled || { "1m": true, "6m": true, "12m": true };
+  if (enabledPlans[selectedPlanCode] === false) selectedPlanCode = ["1m", "6m", "12m"].find(code => enabledPlans[code] !== false) || "1m";
   document.querySelectorAll("[data-plan-code]").forEach(button => {
     const code = button.dataset.planCode;
     const price = Number(prices[code] || 0);
     button.classList.toggle("is-selected", code === selectedPlanCode);
     button.setAttribute("aria-pressed", code === selectedPlanCode ? "true" : "false");
+    button.disabled = enabledPlans[code] === false;
     const priceNode = button.querySelector("[data-plan-price]");
     if (priceNode) priceNode.textContent = price > 0 ? formatNPR(price) : "Not set";
   });
+  const preview = $("#adminPlanPreview");
+  if (preview) {
+    preview.replaceChildren();
+    ["1m", "6m", "12m"].forEach((code, index) => {
+      const card = document.createElement("div");
+      const price = document.createElement("strong");
+      const detail = document.createElement("small");
+      const names = ["1 month", "6 months", "12 months"];
+      const source = $("#adminPrice" + ["1Month", "6Months", "12Months"][index]);
+      price.textContent = "NPR " + Number(source?.value || prices[code] || 0).toLocaleString("en-IN");
+      detail.textContent = names[index] + (enabledPlans[code] === false ? " · unavailable" : " · student price");
+      card.append(price, detail);
+      preview.append(card);
+    });
+  }
 }
 function renderPlan() {
   const configured = Boolean(planConfig?.configured && planConfig?.paymentMethodsConfigured && planConfig?.paymentQrConfigured);
@@ -213,7 +248,7 @@ function renderPlan() {
   if (!configured) {
     warning.textContent = "Subscription checkout is not active yet. The administrator must enter and save the actual prices for all three plans.";
   }
-  $("#paymentSubmitBtn").disabled = !configured || !scopeReady || !quoteIsCurrent;
+  $("#paymentSubmitBtn").disabled = isAdminUser || !configured || !scopeReady || !quoteIsCurrent || planConfig?.planEnabled?.[selectedPlanCode] === false;
 }
 function createWhatsAppLinks(request) {
   const authUser = window.drmcqAuth?.getCurrentUser?.();
@@ -381,10 +416,47 @@ function renderAdminSettings() {
   $("#adminPrice1Month").value = pricesSaved ? String(planConfig.prices?.["1m"] ?? "") : "";
   $("#adminPrice6Months").value = pricesSaved ? String(planConfig.prices?.["6m"] ?? "") : "";
   $("#adminPrice12Months").value = pricesSaved ? String(planConfig.prices?.["12m"] ?? "") : "";
+  const enabled = planConfig.planEnabled || { "1m": true, "6m": true, "12m": true };
+  $("#adminPlanEnabled1m").checked = enabled["1m"] !== false;
+  $("#adminPlanEnabled6m").checked = enabled["6m"] !== false;
+  $("#adminPlanEnabled12m").checked = enabled["12m"] !== false;
   $("#adminPremiumRequired").checked = planConfig.premiumRequired !== false;
+  const methods = planConfig.paymentMethods || {};
+  $("#adminEsewaWalletId").value = methods.esewa?.walletId || "";
+  $("#adminEsewaHolder").value = methods.esewa?.holder || "";
+  $("#adminEsewaQrPath").value = methods.esewa?.qrPath || "";
+  $("#adminKhaltiWalletId").value = methods.khalti?.walletId || "";
+  $("#adminKhaltiHolder").value = methods.khalti?.holder || "";
+  $("#adminKhaltiQrPath").value = methods.khalti?.qrPath || "";
+  renderPremiumScopeMatrix();
+  renderPlanCards();
+}
+function renderPremiumScopeMatrix() {
+  const host = $("#adminPremiumScopeMatrix");
+  if (!host) return;
+  host.replaceChildren();
+  const years = { MBBS: 5, BDS: 5, BSC_NURSING: 4, BMLT: 4, BPT: 4 };
+  const labels = { MBBS: "MBBS", BDS: "BDS", BSC_NURSING: "Nursing", BMLT: "BMLT", BPT: "BPT" };
+  for (const [program, count] of Object.entries(years)) {
+    for (let year = 1; year <= count; year++) {
+      const key = program + ":" + year;
+      const label = document.createElement("label");
+      label.className = "premium-scope-item";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.dataset.premiumScope = key;
+      const configured = planConfig.premiumScopes?.[key];
+      checkbox.checked = typeof configured === "boolean" ? configured : planConfig.premiumRequired !== false;
+      const text = document.createElement("span");
+      text.textContent = labels[program] + " · Year " + year;
+      label.append(checkbox, text);
+      host.append(label);
+    }
+  }
 }
 async function refreshAdminSettings() {
   planConfig = await paymentApi("config");
+  paymentMethods = planConfig.paymentMethods || {};
   renderAdminSettings();
 }
 async function saveAdminSettings() {
@@ -409,7 +481,17 @@ async function saveAdminSettings() {
         price1MonthNPR: Number($("#adminPrice1Month").value),
         price6MonthsNPR: Number($("#adminPrice6Months").value),
         price12MonthsNPR: Number($("#adminPrice12Months").value),
-        premiumRequired: $("#adminPremiumRequired").checked
+        premiumRequired: $("#adminPremiumRequired").checked,
+        planEnabled: {
+          "1m": $("#adminPlanEnabled1m").checked,
+          "6m": $("#adminPlanEnabled6m").checked,
+          "12m": $("#adminPlanEnabled12m").checked
+        },
+        premiumScopes: Object.fromEntries([...document.querySelectorAll("[data-premium-scope]")].map(input => [input.dataset.premiumScope, input.checked])),
+        paymentMethods: {
+          esewa: { walletId: $("#adminEsewaWalletId").value.trim(), holder: $("#adminEsewaHolder").value.trim(), qrPath: $("#adminEsewaQrPath").value.trim() },
+          khalti: { walletId: $("#adminKhaltiWalletId").value.trim(), holder: $("#adminKhaltiHolder").value.trim(), qrPath: $("#adminKhaltiQrPath").value.trim() }
+        }
       }
     });
     await refreshPaymentData({ force: true });
@@ -431,6 +513,7 @@ function couponDescription(coupon) {
 async function refreshCouponCards() {
   const data = await paymentApi("admin-coupons");
   const list = $("#paymentCouponCards");
+  const serverNow = Date.parse(data.serverTime || "") || Date.now();
   list.replaceChildren();
   if (!data.coupons.length) {
     const empty = document.createElement("p");
@@ -448,15 +531,23 @@ async function refreshCouponCards() {
     const code = document.createElement("strong");
     code.textContent = coupon.code;
     const status = document.createElement("span");
-    status.className = "payment-status-badge " + (coupon.active ? "status-approved" : "status-rejected");
-    status.textContent = coupon.active ? "Active" : "Disabled";
+    const startsAt = Date.parse(coupon.startsAt || "");
+    const expiresAt = Date.parse(coupon.expiresAt || "");
+    const exhausted = Number(coupon.maxRedemptions) > 0 && Number(coupon.redemptions || 0) >= Number(coupon.maxRedemptions);
+    const state = coupon.active !== true ? "Disabled"
+      : Number.isFinite(expiresAt) && expiresAt <= serverNow ? "Expired"
+        : exhausted ? "Exhausted"
+          : Number.isFinite(startsAt) && startsAt > serverNow ? "Scheduled" : "Active";
+    status.className = "payment-status-badge " + (state === "Active" ? "status-approved" : state === "Scheduled" ? "status-pending" : "status-rejected");
+    status.textContent = state;
     top.append(code, status);
     const title = document.createElement("div");
     title.className = "coupon-admin-card-title";
     title.textContent = coupon.title + " · " + couponDescription(coupon);
     const meta = document.createElement("small");
-    meta.textContent = "Redeemed " + Number(coupon.redemptions || 0) + (Number(coupon.maxRedemptions) > 0 ? " / " + coupon.maxRedemptions : "") +
-      (coupon.expiresAt ? " · Expires " + new Date(coupon.expiresAt).toLocaleDateString() : " · No expiry");
+    meta.textContent = (coupon.startsAt ? "Starts " + new Date(coupon.startsAt).toLocaleString() + " · " : "") +
+      "Redeemed " + Number(coupon.redemptions || 0) + (Number(coupon.maxRedemptions) > 0 ? " / " + coupon.maxRedemptions : " / Unlimited") +
+      (coupon.expiresAt ? " · Expires " + new Date(coupon.expiresAt).toLocaleString() : " · No expiry");
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "button button-outline";
@@ -480,7 +571,7 @@ async function createCouponCard() {
   const discountType = $("#couponDiscountType").value;
   if (!validateFormFields([
     { element: $("#couponTitle"), validate: value => value.length < 2 ? "Enter a coupon title." : "" },
-    { element: $("#couponCode"), validate: value => value && !/^[A-Z0-9-]{4,32}$/i.test(value) ? "Use 4–32 letters, numbers or hyphens for the coupon code." : "" },
+    { element: $("#couponCode"), validate: value => value && !/^[A-Z0-9-]{4,24}$/i.test(value) ? "Use 4–24 letters, numbers or hyphens for the coupon code." : "" },
     { element: $("#couponDiscountValue"), validate: value => !(Number(value || 100) > 0) || (discountType === "percent" && Number(value) > 100) ? "Enter a valid positive discount (up to 100%)." : "" },
     { element: $("#couponMaxUses"), validate: value => value && (!Number.isInteger(Number(value)) || Number(value) < 0) ? "Maximum uses must be a non-negative whole number." : "" }
   ])) return;
@@ -497,12 +588,14 @@ async function createCouponCard() {
       discountType: $("#couponDiscountType").value,
       discountValue: Number($("#couponDiscountValue").value || 100),
       maxRedemptions: Number($("#couponMaxUses").value || 0),
+      startsAt: $("#couponStartsAt").value || "",
       expiresAt: $("#couponExpiry").value || ""
     };
     const result = await paymentApi("", { method: "POST", body: payload });
     $("#couponTitle").value = "";
     $("#couponCode").value = "";
     $("#couponMaxUses").value = "";
+    $("#couponStartsAt").value = "";
     $("#couponExpiry").value = "";
     setMessage($("#couponCreateMessage"), "Coupon " + result.code + " created.");
     await refreshCouponCards();
@@ -515,6 +608,7 @@ async function createCouponCard() {
   }
 }
 async function openPaymentDialog({ program = "", year = "" } = {}) {
+  if (isAdminUser) return;
   if (!window.drmcqAuth?.getCurrentUser?.()) {
     $("#authDialog")?.showModal();
     return;
@@ -713,6 +807,15 @@ async function initializePayments() {
     $("#couponDiscountValue").disabled = free;
     $("#couponDiscountValue").value = free ? "100" : ($("#couponDiscountValue").value || "10");
   });
+  ["#adminPlanName", "#adminPrice1Month", "#adminPrice6Months", "#adminPrice12Months",
+    "#adminPlanEnabled1m", "#adminPlanEnabled6m", "#adminPlanEnabled12m"].forEach(selector => {
+    $(selector)?.addEventListener("input", renderPlanCards);
+    $(selector)?.addEventListener("change", renderPlanCards);
+  });
+  $("#adminPremiumRequired")?.addEventListener("change", () => {
+    if (planConfig) planConfig.premiumRequired = $("#adminPremiumRequired").checked;
+    renderPremiumScopeMatrix();
+  });
   $("#paymentMethodButtons").addEventListener("click", event => {
     const button = event.target.closest("[data-payment-method]");
     if (!button) return;
@@ -783,6 +886,8 @@ async function initializePayments() {
     }
   });
   window.addEventListener("drmcq-device-access-ready", async () => {
+    paymentIdentityResolved = true;
+    renderPremiumBadge();
     try {
       await refreshPaymentData();
       $("#paymentAdminBtn").classList.toggle("hidden", !isAdminUser);
@@ -791,6 +896,22 @@ async function initializePayments() {
     } catch (error) {
       console.warn("DrMCQ payments are not ready:", error.message);
     }
+  });
+  window.addEventListener("drmcq-auth-session-changed", event => {
+    mySubscriptions = [];
+    isAdminUser = false;
+    paymentIdentityResolved = event.detail?.signedIn !== true;
+    lastPaymentRefreshKey = "";
+    lastPaymentDataRefreshAt = 0;
+    document.documentElement.dataset.drmcqPaymentsAdmin = "false";
+    renderPremiumBadge();
+  });
+  window.addEventListener("drmcq-admin-status-changed", event => {
+    paymentIdentityResolved = typeof event.detail?.resolved === "boolean" ? event.detail.resolved : true;
+    isAdminUser = event.detail?.isAdmin === true;
+    if (isAdminUser) mySubscriptions = [];
+    document.documentElement.dataset.drmcqPaymentsAdmin = isAdminUser ? "true" : "false";
+    renderPremiumBadge();
   });
   if (document.documentElement.dataset.drmcqDeviceAccess === "trusted") {
     try {
@@ -802,6 +923,7 @@ async function initializePayments() {
 }
 window.drmcqPayments = {
   hasAccess: (program, year) => hasScopeAccess(program, year),
+  isAdmin: () => isAdminUser,
   openSubscription: openSubscriptionFor,
   getSubscriptions: () => [...mySubscriptions],
   refresh: refreshPaymentData

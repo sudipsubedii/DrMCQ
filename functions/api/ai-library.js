@@ -1,27 +1,5 @@
-import { authorizeRegisteredRequest, firestoreFetch, json } from "../_shared/security.js";
+import { authorizeRegisteredRequest, json } from "../_shared/security.js";
 
-
-function decodeFields(fields = {}) {
-  return Object.fromEntries(Object.entries(fields).map(([key, value]) => {
-    if (typeof value?.stringValue === "string") return [key, value.stringValue];
-    if (typeof value?.booleanValue === "boolean") return [key, value.booleanValue];
-    if (value?.integerValue !== undefined) return [key, Number(value.integerValue)];
-    return [key, undefined];
-  }));
-}
-async function isAdmin(env, user) {
-  const allowedEmails = String(env.DRMCQ_ADMIN_EMAILS || "")
-    .split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
-  if (user.emailVerified === true && user.email && allowedEmails.includes(user.email.toLowerCase())) return true;
-  try {
-    const document = await firestoreFetch(env, "admins/" + encodeURIComponent(user.uid));
-    const record = decodeFields(document?.fields);
-    return record.role === "admin" && record.active === true;
-  } catch (error) {
-    if (error?.status === 404) return false;
-    throw error;
-  }
-}
 
 const REQUIRED_TABLES = [
   "questions",
@@ -35,12 +13,7 @@ const REQUIRED_TABLES = [
 export async function onRequestGet({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
-  let admin = false;
-  try { admin = await isAdmin(env, auth.user); }
-  catch (error) {
-    console.error("DrMCQ AI library admin check failed:", error);
-    return json({ error: "ADMIN_CHECK_UNAVAILABLE", message: "Could not verify administrator access." }, 503);
-  }
+  const admin = auth.user.isAdmin === true;
   if (!admin) return json({ error: "ADMIN_REQUIRED", message: "An active DrMCQ administrator account is required." }, 403);
 
   if (!env.DB || typeof env.DB.prepare !== "function") {
@@ -260,12 +233,7 @@ async function appendAiReviewAuditEvent(env, user, explanationId, status) {
 export async function onRequestPost({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
-  let admin = false;
-  try { admin = await isAdmin(env, auth.user); }
-  catch (error) {
-    console.error("DrMCQ AI library review authorization failed:", error);
-    return json({ error: "ADMIN_CHECK_UNAVAILABLE" }, 503);
-  }
+  const admin = auth.user.isAdmin === true;
   if (!admin) return json({ error: "ADMIN_REQUIRED" }, 403);
   if (!env.DB || typeof env.DB.prepare !== "function") return json({ error: "D1_BINDING_MISSING" }, 503);
   if (!(request.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) {

@@ -541,10 +541,13 @@ function showAccountDetails(user) {
 
 }
 function showUser(user) {
+  window.dispatchEvent(new CustomEvent("drmcq-auth-session-changed", { detail: { signedIn: Boolean(user) } }));
   // Never carry a previous account's Premium marker into a new auth session.
   const premiumBadge = $("#studyPremiumBadge");
   premiumBadge?.classList.add("hidden");
   premiumBadge?.setAttribute("aria-hidden", "true");
+  $("#accountPremiumCrown")?.classList.add("hidden");
+  $(".account-avatar")?.classList.remove("is-premium-account");
   const greeting = $("#studyGreeting");
   const title = $("#studyGreetingTitle");
   const chip = $("#authUserChip");
@@ -763,7 +766,7 @@ async function updateAdminVisibility(user) {
   document.documentElement.dataset.drmcqAdmin = "false";
   if (!user || !deviceAccessAuthorized) {
     setAdminStatus("Verify a registered device to check administrator access.", "checking");
-    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false } }));
+    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: false } }));
     return;
   }
   setAdminStatus("Checking administrator access for this account…", "checking");
@@ -776,17 +779,17 @@ async function updateAdminVisibility(user) {
     button.title = allowed ? "Upload question bank (admin)" : "Admin access is not enabled for this account";
     if (allowed) {
       setAdminStatus("Administrator access is active for this account.", "active");
-      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: true } }));
+      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: true, resolved: true } }));
     } else {
       setAdminStatus("No active admin record matches this signed-in UID. Check role=admin and active=true for admins/" + user.uid + ".", "inactive");
-      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false } }));
+      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: true } }));
     }
   } catch (error) {
     document.documentElement.dataset.drmcqAdmin = "false";
     button.classList.add("hidden");
     button.setAttribute("aria-hidden", "true");
     setAdminStatus(error?.message || "Could not verify administrator access. Check the server configuration.", "inactive");
-    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false } }));
+    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: false } }));
   }
 }
 

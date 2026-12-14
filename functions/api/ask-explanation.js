@@ -1,4 +1,5 @@
 import { firestoreFetch, verifyAppCheckToken, enforceUserRateLimit, isEmailVerificationRequired, isDrMCQAdmin } from "../_shared/security.js";
+import { premiumRequiredForScope } from "../_shared/premium-access.js";
 
 const MAX_BODY_CHARS = 14000;
 
@@ -56,28 +57,18 @@ function decodeFirestoreValue(value) {
   return undefined;
 }
 
-async function hasActiveCourseYearAccess({ env, uid, email, emailVerified, program, year }) {
+async function hasActiveCourseYearAccess({ env, uid, isAdmin, program, year }) {
+  if (isAdmin) return true;
   let settings = null;
   try {
     settings = await firestoreFetch(env, "paymentSettings/default");
   } catch (error) {
     if (error?.status !== 404) throw error;
   }
-  const premiumRequired = settings
-    ? firestoreValue(settings.fields, "premiumRequired") !== false
-    : true;
-  if (!premiumRequired) return true;
-
-  const allowedEmails = String(env.DRMCQ_ADMIN_EMAILS || "").split(",").map(value => value.trim().toLowerCase()).filter(Boolean);
-  if (emailVerified === true && email && allowedEmails.includes(email.toLowerCase())) return true;
-
-  try {
-    const admin = await firestoreFetch(env, "admins/" + encodeURIComponent(uid));
-    const adminFields = admin?.fields || {};
-    if (firestoreValue(adminFields, "role") === "admin" && firestoreValue(adminFields, "active") === true) return true;
-  } catch (error) {
-    if (error?.status !== 404) throw error;
-  }
+  const decodedSettings = settings
+    ? decodeFirestoreValue({ mapValue: { fields: settings.fields || {} } }) || {}
+    : {};
+  if (!premiumRequiredForScope(decodedSettings, program, year)) return true;
 
   let userDoc;
   try {
@@ -544,15 +535,16 @@ export async function onRequestPost({ request, env }) {
   let premiumAccess = false;
   try {
     premiumAccess = await hasActiveCourseYearAccess({
-      env, uid: user.uid, email: user.email, emailVerified: user.emailVerified,
+      env, uid: user.uid, isAdmin,
       program, year
     });
   } catch (error) {
     console.error("DrMCQ AI entitlement verification failed:", error);
     return json({ error: "Could not verify your DrMCQ plan. Please try again shortly." }, 503);
   }
-  const dailyLimit = premiumAccess ? PREMIUM_DAILY_GENERATION_LIMIT : FREE_DAILY_GENERATION_LIMIT;
-  const daily = await readUserDailyUsage(env.DB, kathmanduDate, user.uid, dailyLimit)
+  const dailyLimit = isAdmin ? Number.MAX_SAFE_INTEGER : (premiumAccess ? PREMIUM_DAILY_GENERATION_LIMIT : FREE_DAILY_GENERATION_LIMIT);
+  const displayedDailyLimit = isAdmin ? null : dailyLimit;
+  const daily = isAdmin ? { used: 0, remaining: null } : await readUserDailyUsage(env.DB, kathmanduDate, user.uid, dailyLimit)
     .catch(() => ({ used: 0, remaining: dailyLimit }));
 
   const options = body.options.map(option => option.trim());
@@ -615,12 +607,12 @@ export async function onRequestPost({ request, env }) {
     if (Number(lock?.meta?.changes) < 1) {
       const appeared = await findSharedExplanation(env.DB, fingerprint);
       if (appeared && !appeared.rejected) {
-        return json({ explanation: appeared.explanation, cached: true, verificationStatus: appeared.verificationStatus, model: appeared.model, remaining: daily.remaining, limit: dailyLimit, shared: true });
+        return json({ explanation: appeared.explanation, cached: true, verificationStatus: appeared.verificationStatus, model: appeared.model, remaining: daily.remaining, limit: displayedDailyLimit, shared: true });
       }
       return json({ status: "processing", message: "Another student is generating this shared explanation. DrMCQ will reuse the saved result as soon as it is ready.", retryAfterMs: 1200 }, 202);
     }
 
-    const userReservation = await reserveUserGeneration(env.DB, kathmanduDate, user.uid, dailyLimit);
+    const userReservation = isAdmin ? { request_count: 0 } : await reserveUserGeneration(env.DB, kathmanduDate, user.uid, dailyLimit);
     if (!userReservation) {
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "queued", "Per-account daily generation limit reached.");
       return json({
@@ -630,26 +622,26 @@ export async function onRequestPost({ request, env }) {
           : "You have used your five free AI explanations for today. Upgrade to Premium for up to 100 new explanations per day. Saved shared explanations remain free.",
         upgradeRequired: !premiumAccess,
         remaining: 0,
-        limit: dailyLimit
+        limit: displayedDailyLimit
       }, 429);
     }
 
     const utcDate = new Date().toISOString().slice(0, 10);
     const neuronLimit = await configuredNeuronLimit(env.DB);
     if (!neuronLimit) {
-      await refundUserGeneration(env.DB, kathmanduDate, user.uid);
+      if (!isAdmin) await refundUserGeneration(env.DB, kathmanduDate, user.uid);
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "queued", "AI generation is disabled by the administrator.");
       return json({ error: "AI_GENERATION_DISABLED", message: "New AI explanations are temporarily disabled. Saved explanations remain available." }, 503);
     }
     const globalReservation = await reserveGlobalNeuronBudget(env.DB, utcDate, neuronLimit);
     if (!globalReservation) {
-      await refundUserGeneration(env.DB, kathmanduDate, user.uid);
+      if (!isAdmin) await refundUserGeneration(env.DB, kathmanduDate, user.uid);
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "queued", "Daily free AI neuron safety limit reached.");
       return json({
         error: "FREE_AI_QUOTA_GUARD",
         message: "DrMCQ has reached its daily free AI generation budget. Existing shared explanations still work; new explanations can be generated after the daily reset.",
-        remaining: userReservation.request_count ? Math.max(0, dailyLimit - Number(userReservation.request_count)) : daily.remaining,
-        limit: dailyLimit
+        remaining: isAdmin ? null : (userReservation.request_count ? Math.max(0, dailyLimit - Number(userReservation.request_count)) : daily.remaining),
+        limit: displayedDailyLimit
       }, 429);
     }
 
@@ -680,11 +672,11 @@ Keep the explanation about 150-220 words (maximum 260). If the question or answe
     } catch (error) {
       console.error("DrMCQ Workers AI inference failed:", error);
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "Workers AI inference failed or the free allocation is unavailable.");
-      await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
+      if (!isAdmin) await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
       return json({
         error: "Workers AI could not generate this explanation. No explanation was saved and your daily new-generation allowance was restored. Please retry later; saved explanations remain available.",
-        remaining: Math.max(0, dailyLimit - Number(userReservation.request_count || 0) + 1),
-        limit: dailyLimit
+        remaining: isAdmin ? null : Math.max(0, dailyLimit - Number(userReservation.request_count || 0) + 1),
+        limit: displayedDailyLimit
       }, 503);
     }
 
@@ -706,11 +698,11 @@ Keep the explanation about 150-220 words (maximum 260). If the question or answe
       };
       console.error("DrMCQ Workers AI returned no visible text:", diagnostic);
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "Workers AI returned no visible text; inspect response-shape diagnostics.");
-      await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
+      if (!isAdmin) await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
       return json({
         error: "Workers AI did not return visible answer text. No explanation was saved and your daily new-generation allowance was restored. Please retry; if it repeats, contact the administrator.",
-        remaining: Math.max(0, dailyLimit - Number(userReservation.request_count || 0) + 1),
-        limit: dailyLimit,
+        remaining: isAdmin ? null : Math.max(0, dailyLimit - Number(userReservation.request_count || 0) + 1),
+        limit: displayedDailyLimit,
         diagnosticId: String(modelResult?.id || modelResult?.result?.id || "").slice(0, 80)
       }, 502);
     }
@@ -739,11 +731,11 @@ Keep the explanation about 150-220 words (maximum 260). If the question or answe
     const saved = await findSharedExplanation(env.DB, fingerprint);
     if (!saved || saved.rejected) {
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "The generated explanation could not be saved.");
-      await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
+      if (!isAdmin) await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
       return json({
         error: "The explanation could not be saved to the shared library. Your daily new-generation allowance was restored.",
-        remaining: Math.max(0, dailyLimit - Number(userReservation.request_count || 0) + 1),
-        limit: dailyLimit
+        remaining: isAdmin ? null : Math.max(0, dailyLimit - Number(userReservation.request_count || 0) + 1),
+        limit: displayedDailyLimit
       }, 503);
     }
 
@@ -759,8 +751,8 @@ Keep the explanation about 150-220 words (maximum 260). If the question or answe
       cached: false,
       verificationStatus: saved.verificationStatus,
       model: saved.model,
-      remaining: Math.max(0, dailyLimit - Number(userReservation.request_count || 0)),
-      limit: dailyLimit,
+      remaining: isAdmin ? null : Math.max(0, dailyLimit - Number(userReservation.request_count || 0)),
+      limit: displayedDailyLimit,
       shared: true,
       message: "Saved to the shared DrMCQ AI explanation library."
     });
