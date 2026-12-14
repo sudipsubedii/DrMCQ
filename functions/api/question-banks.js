@@ -2,6 +2,7 @@ import {
   authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit,
   requireFirebaseProjectId
 } from "../_shared/security.js";
+import { questionDocumentId } from "../_shared/question-ids.js";
 
 const MAX_BANK_ID = /^[A-Za-z0-9_-]{1,160}$/;
 const MAX_QUESTION_ID = /^[A-Za-z0-9_-]{1,160}$/;
@@ -582,7 +583,9 @@ async function handlePost(request, env, user) {
       if (question.explanation !== undefined && (typeof question.explanation !== "string" || question.explanation.length > 12000)) throw new Error("INVALID_QUESTION");
       if (question.difficulty !== undefined && (typeof question.difficulty !== "string" || question.difficulty.length > 80)) throw new Error("INVALID_QUESTION");
       if (question.source !== undefined && (typeof question.source !== "string" || question.source.length > 1000)) throw new Error("INVALID_QUESTION");
-      const id = crypto.randomUUID().replace(/-/g, "");
+      // Stable per-bank order IDs make retrying a successful-but-timed-out
+      // batch overwrite the same documents instead of duplicating questions.
+      const id = questionDocumentId(startOrder + index);
       const row = {
         question: question.question.trim(),
         options: question.options.map(value => value.trim()),

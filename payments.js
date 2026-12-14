@@ -15,6 +15,10 @@ let isAdminUser = false;
 let paymentsInitialized = false;
 let subscriptionExpiryTimer = null;
 let lastPaymentDataRefreshAt = 0;
+let lastPaymentRefreshKey = "";
+let paymentRefreshPromise = null;
+let paymentRefreshInFlightKey = "";
+const PREMIUM_CROWN_ICON = '<svg class="premium-crown-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2 20 2-12 5 5 3-9 3 9 5-5 2 12H2Z"/><path d="M2 20h20"/></svg>';
 
 function setMessage(node, message, error = false) {
   if (!node) return;
@@ -90,6 +94,7 @@ function renderPremiumBadge() {
     item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
   );
   const badge = $("#studyPremiumBadge");
+  if (badge && !badge.firstElementChild) badge.innerHTML = PREMIUM_CROWN_ICON;
   badge?.classList.toggle("hidden", !active);
   badge?.setAttribute("aria-hidden", active ? "false" : "true");
   // Gold treatment applies only to the Account button user glyph.
@@ -97,9 +102,7 @@ function renderPremiumBadge() {
   const premiumButton = $("#paymentOpenBtn");
   premiumButton?.classList.toggle("is-premium-active", active);
   if (premiumButton) {
-    premiumButton.innerHTML = active
-      ? '<svg class="premium-crown-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="premiumCrownGold" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#fff0ad"/><stop offset=".48" stop-color="#d9aa43"/><stop offset="1" stop-color="#9a6715"/></linearGradient></defs><path d="M3 7.2 8 11l4-6 4 6 5-3.8-2 10.3H5L3 7.2Z" fill="url(#premiumCrownGold)" stroke="#a6741e" stroke-width="1.1" stroke-linejoin="round"/><path d="M5.5 20h13" fill="none" stroke="#a6741e" stroke-width="1.5" stroke-linecap="round"/><circle cx="3" cy="6.5" r="1.35" fill="#e7be60"/><circle cx="12" cy="4" r="1.35" fill="#fff0ad"/><circle cx="21" cy="6.5" r="1.35" fill="#e7be60"/></svg><span>Premium active</span>'
-      : '<svg class="premium-crown-icon" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="premiumCrownGold" x1="0" y1="0" x2="0.9" y2="1"><stop offset="0" stop-color="#fff0ad"/><stop offset=".48" stop-color="#d9aa43"/><stop offset="1" stop-color="#9a6715"/></linearGradient></defs><path d="M3 7.2 8 11l4-6 4 6 5-3.8-2 10.3H5L3 7.2Z" fill="url(#premiumCrownGold)" stroke="#a6741e" stroke-width="1.1" stroke-linejoin="round"/><path d="M5.5 20h13" fill="none" stroke="#a6741e" stroke-width="1.5" stroke-linecap="round"/><circle cx="3" cy="6.5" r="1.35" fill="#e7be60"/><circle cx="12" cy="4" r="1.35" fill="#fff0ad"/><circle cx="21" cy="6.5" r="1.35" fill="#e7be60"/></svg><span>Go Premium</span>';
+    premiumButton.innerHTML = PREMIUM_CROWN_ICON + (active ? "<span>Premium active</span>" : "<span>Go Premium</span>");
   }
 }
 function renderSubscription(result) {
@@ -240,29 +243,51 @@ function createWhatsAppLinks(request) {
   });
   $("#paymentWhatsAppNote").textContent = "WhatsApp opens with a prepared message. You must tap Send in WhatsApp; the request is already saved in DrMCQ.";
 }
-async function refreshPaymentData() {
+async function refreshPaymentData({ force = false } = {}) {
   const auth = window.drmcqAuth;
   if (!auth?.isDeviceAuthorized?.()) return;
-  const params = selectedProgram && selectedYear ? { plan: selectedPlanCode } : {};
-  const [config, mine, quote, adminStatus] = await Promise.all([
-    paymentApi("config"),
-    paymentApi("mine"),
-    paymentApi("quote", { params: { ...params, ...(selectedProgram && selectedYear ? {} : { plan: "1m" }) } }),
-    paymentApi("admin-status")
-  ]);
-  planConfig = config;
-  paymentMethods = config.paymentMethods || {};
-  await renderMethod();
-  currentQuote = quote;
-  isAdminUser = adminStatus?.isAdmin === true;
-  mySubscriptions = Array.isArray(mine.subscriptions) ? mine.subscriptions : (mine.isActive && mine.subscription ? [mine.subscription] : []);
-  renderPlan();
-  renderSubscription(mine);
-  renderHistory(mine.requests || []);
-  renderPremiumBadge();
-  lastPaymentDataRefreshAt = Date.now();
-  scheduleSubscriptionExpiryRefresh();
-  window.dispatchEvent(new Event("drmcq-subscription-status-updated"));
+  const currentUser = auth.getCurrentUser?.();
+  const coupon = $("#paymentCouponCode")?.value.trim().toUpperCase() || "";
+  const params = {
+    plan: selectedPlanCode,
+    ...(selectedProgram && selectedYear ? { program: selectedProgram, year: selectedYear } : {}),
+    ...(coupon ? { coupon } : {})
+  };
+  const refreshKey = [currentUser?.uid || "", selectedProgram, selectedYear, selectedPlanCode, coupon].join("|");
+  if (paymentRefreshPromise) {
+    const inFlightKey = paymentRefreshInFlightKey;
+    await paymentRefreshPromise;
+    if (inFlightKey === refreshKey && lastPaymentRefreshKey === refreshKey && !force) return;
+  }
+  if (!force && refreshKey === lastPaymentRefreshKey && Date.now() - lastPaymentDataRefreshAt < 3000) return;
+  const job = (async () => {
+    const data = await paymentApi("bootstrap", { params });
+    planConfig = data;
+    paymentMethods = data.paymentMethods || {};
+    currentQuote = data.quote || null;
+    isAdminUser = data.isAdmin === true;
+    mySubscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : (data.isActive && data.subscription ? [data.subscription] : []);
+    renderMethod();
+    renderPlan();
+    renderSubscription(data);
+    renderHistory(data.requests || []);
+    renderPremiumBadge();
+    lastPaymentDataRefreshAt = Date.now();
+    lastPaymentRefreshKey = refreshKey;
+    scheduleSubscriptionExpiryRefresh();
+    window.dispatchEvent(new Event("drmcq-subscription-status-updated"));
+    return data;
+  })();
+  paymentRefreshPromise = job;
+  paymentRefreshInFlightKey = refreshKey;
+  try {
+    return await job;
+  } finally {
+    if (paymentRefreshPromise === job) {
+      paymentRefreshPromise = null;
+      paymentRefreshInFlightKey = "";
+    }
+  }
 }
 function scheduleSubscriptionExpiryRefresh() {
   if (subscriptionExpiryTimer !== null) window.clearTimeout(subscriptionExpiryTimer);
@@ -279,7 +304,7 @@ function scheduleSubscriptionExpiryRefresh() {
     subscriptionExpiryTimer = null;
     if (!window.drmcqAuth?.isDeviceAuthorized?.()) return;
     try {
-      await refreshPaymentData();
+      await refreshPaymentData({ force: true });
     } catch (error) {
       console.warn("DrMCQ subscription expiry refresh failed:", error.message);
       scheduleSubscriptionExpiryRefresh();
@@ -387,7 +412,7 @@ async function saveAdminSettings() {
         premiumRequired: $("#adminPremiumRequired").checked
       }
     });
-    await refreshPaymentData();
+    await refreshPaymentData({ force: true });
     renderAdminSettings();
     setMessage($("#paymentSettingsMessage"), "Subscription settings saved.");
   } catch (error) {
@@ -510,7 +535,7 @@ async function openPaymentDialog({ program = "", year = "" } = {}) {
   setMessage($("#paymentFormMessage"), "Loading subscription options…");
   try {
     await refreshPaymentData();
-    await refreshQuote();
+    if (selectedProgram && selectedYear && !currentQuote) await refreshQuote();
     setMessage($("#paymentFormMessage"), "");
   } catch (error) {
     setMessage($("#paymentFormMessage"), error.message, true);
@@ -628,7 +653,7 @@ async function reviewRequest(id, decision, button) {
     const result = await paymentApi("", { method: "POST", body: { action: "review", requestId: id, decision } });
     if (result.status !== decision) throw new Error("The payment review was not confirmed by the server.");
     await refreshAdminQueue();
-    await refreshPaymentData();
+    await refreshPaymentData({ force: true });
   } catch (error) {
     alert(error.message);
     button.disabled = false;
@@ -639,6 +664,7 @@ async function initializePayments() {
   const payButton = $("#paymentOpenBtn");
   if (!payButton) return;
   paymentsInitialized = true;
+  renderPremiumBadge();
   payButton.addEventListener("click", openPaymentDialog);
   $("#refreshAdminAuditBtn")?.addEventListener("click", async () => {
     const button = $("#refreshAdminAuditBtn");
@@ -747,7 +773,7 @@ async function initializePayments() {
         createWhatsAppLinks(request);
         setMessage($("#paymentFormMessage"), "Request submitted. Your Premium access remains locked until admin approval.");
       }
-      await refreshPaymentData();
+      await refreshPaymentData({ force: true });
     } catch (error) {
       setMessage($("#paymentFormMessage"), error.message, true);
     } finally {
@@ -759,10 +785,9 @@ async function initializePayments() {
   window.addEventListener("drmcq-device-access-ready", async () => {
     try {
       await refreshPaymentData();
-      const status = await paymentApi("admin-status");
-      $("#paymentAdminBtn").classList.toggle("hidden", status.isAdmin !== true);
-      $("#paymentAdminBtn").setAttribute("aria-hidden", status.isAdmin === true ? "false" : "true");
-      if (status.isAdmin) document.documentElement.dataset.drmcqPaymentsAdmin = "true";
+      $("#paymentAdminBtn").classList.toggle("hidden", !isAdminUser);
+      $("#paymentAdminBtn").setAttribute("aria-hidden", isAdminUser ? "false" : "true");
+      if (isAdminUser) document.documentElement.dataset.drmcqPaymentsAdmin = "true";
     } catch (error) {
       console.warn("DrMCQ payments are not ready:", error.message);
     }
@@ -770,9 +795,8 @@ async function initializePayments() {
   if (document.documentElement.dataset.drmcqDeviceAccess === "trusted") {
     try {
       await refreshPaymentData();
-      const status = await paymentApi("admin-status");
-      $("#paymentAdminBtn").classList.toggle("hidden", status.isAdmin !== true);
-      $("#paymentAdminBtn").setAttribute("aria-hidden", status.isAdmin === true ? "false" : "true");
+      $("#paymentAdminBtn").classList.toggle("hidden", !isAdminUser);
+      $("#paymentAdminBtn").setAttribute("aria-hidden", isAdminUser ? "false" : "true");
     } catch {}
   }
 }

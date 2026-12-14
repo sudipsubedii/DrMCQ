@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist");
 const types = { ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".css":"text/css; charset=utf-8", ".svg":"image/svg+xml", ".png":"image/png", ".webp":"image/webp", ".json":"application/json", ".webmanifest":"application/manifest+json" };
+const port = Number(process.env.DRMCQ_PREVIEW_PORT) || 4173;
 createServer(async (req,res) => {
   try {
     const url = new URL(req.url || "/", "http://localhost");
@@ -20,4 +21,4 @@ createServer(async (req,res) => {
   } catch {
     res.writeHead(404, { "Content-Type": "text/plain" }); res.end("Not found");
   }
-}).listen(4173, "127.0.0.1", () => process.stdout.write("DrMCQ preview test server: http://127.0.0.1:4173\n"));
+}).listen(port, "127.0.0.1", () => process.stdout.write("DrMCQ preview test server: http://127.0.0.1:" + port + "\n"));

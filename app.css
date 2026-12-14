@@ -821,7 +821,7 @@ section.hidden,#hero.hidden,#browse.hidden,#quizSection.hidden{
   width:clamp(26px,3.2vw,34px)!important;height:clamp(26px,3.2vw,34px)!important;
   flex:0 0 auto!important;background:transparent!important;border-radius:0!important;box-shadow:none!important;
 }
-.study-premium-badge .premium-crown-mark{
+.study-premium-badge .premium-crown-icon{
   display:block;width:100%;height:100%;overflow:visible;
   filter:drop-shadow(0 2px 2px rgba(161,111,17,.2));
 }
@@ -903,7 +903,7 @@ body.dark .year-cta-button.is-continue{color:#e3b957}
   border:0!important;outline:0!important;border-radius:0!important;
   background:transparent!important;box-shadow:none!important;overflow:visible!important;
 }
-.study-premium-badge .premium-crown-mark{
+.study-premium-badge .premium-crown-icon{
   display:block!important;width:100%!important;height:100%!important;
   max-width:none!important;max-height:none!important;
   border:0!important;outline:0!important;background:transparent!important;

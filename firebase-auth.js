@@ -1,6 +1,7 @@
 import { fetchWithRetry } from "./runtime.js";
 import { buildQuestionUploadBatches } from "./question-upload-batches.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider, getToken } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app-check.js";
 import {
   getAuth, browserLocalPersistence, setPersistence, onAuthStateChanged, signOut,
   GoogleAuthProvider, signInWithPopup,
@@ -19,6 +20,14 @@ let deviceAccessRun = 0;
 let currentDeviceCredential = null;
 let registeredDeviceRecords = [];
 let sessionTakeoverRequested = false;
+let appCheck = null;
+
+async function getRequiredAppCheckToken() {
+  if (!appCheck) return "";
+  const result = await getToken(appCheck, false);
+  if (!result?.token) throw new Error("Firebase App Check could not issue a verification token.");
+  return result.token;
+}
 
 function requireTrustedDevice() {
   if (!deviceAccessAuthorized) throw new Error("Verify this browser as one of your two registered devices before using DrMCQ.");
@@ -155,7 +164,12 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
   const headers = { "Authorization": "Bearer " + await user.getIdToken() };
   if (credential) headers["X-DrMCQ-Device-Credential"] = credential;
   if (body !== null) headers["Content-Type"] = "application/json";
-  const request = method === "GET" ? fetchWithRetry : fetch;
+  if (method === "POST" && body?.action === "upload-questions") {
+    headers["Idempotency-Key"] = "question-batch:" + body.bankId + ":" + body.startOrder;
+  } else if (method === "POST" && body?.action === "publish") {
+    headers["Idempotency-Key"] = "question-publish:" + body.bankId;
+  }
+  const request = method === "GET" || headers["Idempotency-Key"] ? fetchWithRetry : fetch;
   const response = await request(path, {
     method, headers, body: body === null ? undefined : JSON.stringify(body),
     cache: "no-store", credentials: "same-origin"
@@ -940,6 +954,12 @@ async function initializeDrMCQAuth() {
       throw new Error("Firebase Web configuration is incomplete for this environment.");
     }
     const app = initializeApp(firebaseConfig);
+    if (firebaseConfig.appCheckSiteKey) {
+      appCheck = initializeAppCheck(app, {
+        provider: new ReCaptchaEnterpriseProvider(firebaseConfig.appCheckSiteKey),
+        isTokenAutoRefreshEnabled: true
+      });
+    }
     auth = getAuth(app);
     // Persist the Firebase session across page loads before resolving any OAuth redirect.
     await setPersistence(auth, browserLocalPersistence);
@@ -964,6 +984,7 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
         if (currentUserIsAdmin) return "";
         throw new Error("This browser has not been registered.");
       },
+      getAppCheckToken: getRequiredAppCheckToken
     };
     onAuthStateChanged(auth, async user => {
       const run = ++deviceAccessRun;

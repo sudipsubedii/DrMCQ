@@ -26,3 +26,24 @@ test("premium crown is hidden until subscription status is confirmed", async ({ 
   const display = await page.locator("#studyPremiumBadge").evaluate(element => getComputedStyle(element).display);
   expect(display).toBe("none");
 });
+
+test("premium crown uses a visible stroked SVG when shown", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(async () => {
+    window.dispatchEvent(new Event("drmcq-device-access-ready"));
+    await window.drmcqPaymentsReady;
+  });
+  const crown = page.locator("#paymentOpenBtn .premium-crown-icon");
+  await expect(crown).toBeVisible();
+  const style = await crown.evaluate(element => ({
+    stroke: getComputedStyle(element).stroke,
+    fill: getComputedStyle(element).fill,
+    pathCount: element.querySelectorAll("path").length
+  }));
+  expect(style.stroke).not.toBe("none");
+  expect(style.fill).toBe("none");
+  expect(style.pathCount).toBeGreaterThan(0);
+  await page.locator("#studyGreeting").evaluate(element => element.classList.remove("hidden"));
+  await page.locator("#studyPremiumBadge").evaluate(element => element.classList.remove("hidden"));
+  await expect(page.locator("#studyPremiumBadge .premium-crown-icon")).toBeVisible();
+});

@@ -1,4 +1,5 @@
 import { authorizeRegisteredRequest, firestoreFetch, json, requireFirebaseProjectId } from "../_shared/security.js";
+import { scoreVerifiedExam } from "../_shared/exam-scoring.js";
 
 function decodeValue(value) {
   if (!value || typeof value !== "object") return undefined;
@@ -79,16 +80,63 @@ async function readJson(request) {
     throw Object.assign(new Error("INVALID_JSON"), { status: 400 });
   }
 }
+async function mapWithLimit(items, limit, mapper) {
+  const output = new Array(items.length);
+  let cursor = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor++;
+      output[index] = await mapper(items[index], index);
+    }
+  }));
+  return output;
+}
+async function verifyExamAnswers(env, result, submittedAnswers) {
+  const program = String(result.program || "");
+  const year = Number(result.year);
+  const maxYear = ({ MBBS: 5, BDS: 5, BSC_NURSING: 4, BMLT: 4, BPT: 4 })[program] || 0;
+  if (!maxYear || !Number.isInteger(year) || year < 1 || year > maxYear) throw new TypeError("The exam programme or year is invalid.");
+  const seen = new Set();
+  for (const answer of submittedAnswers) {
+    if (!/^[A-Za-z0-9_-]{1,160}$/.test(answer.bankId) || !/^[A-Za-z0-9_-]{1,160}$/.test(answer.questionId)) {
+      throw new TypeError("The exam contains an invalid question reference.");
+    }
+    const key = answer.bankId + ":" + answer.questionId;
+    if (seen.has(key)) throw new TypeError("The exam contains a duplicate question reference.");
+    seen.add(key);
+  }
+  const bankIds = [...new Set(submittedAnswers.map(answer => answer.bankId))];
+  const banks = new Map();
+  await mapWithLimit(bankIds, 8, async bankId => {
+    const path = "questionBanks/" + encodeURIComponent(bankId);
+    const document = await firestoreFetch(env, path);
+    const bank = decodeFields(document?.fields || {});
+    if (bank.published !== true || String(bank.program) !== program || Number(bank.year) !== year) {
+      throw new TypeError("An exam question is not from the published course and year.");
+    }
+    banks.set(bankId, bank);
+  });
+  const questions = await mapWithLimit(submittedAnswers, 12, async answer => {
+    const document = await firestoreFetch(env,
+      "questionBanks/" + encodeURIComponent(answer.bankId) + "/questions/" + encodeURIComponent(answer.questionId)
+    );
+    const fields = decodeFields(document?.fields || {});
+    const options = Array.isArray(fields.options) ? fields.options : [];
+    const bank = banks.get(answer.bankId);
+    if (typeof fields.question !== "string" || options.length < 2 || options.length > 10 ||
+        (result.subject !== "Bookmark Exam" && String(bank.subject) !== String(result.subject)) ||
+        String(fields.topic || bank.topic || "") === "") {
+      throw new TypeError("An exam question could not be matched to its stored question bank.");
+    }
+    return { optionCount: options.length, correctOption: fields.correct_option };
+  });
+  return scoreVerifiedExam(submittedAnswers, questions);
+}
 export async function onRequestGet({ request, env }) {
   const auth = await authorizeRegisteredRequest(request, env);
   if (auth.response) return auth.response;
   if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) return json({ error: "SERVER_CONFIGURATION_ERROR", message: "Protected Firestore server access is not configured." }, 503);
   try {
-    try {
-      await pruneOldExamResults(env, auth.user.uid);
-    } catch (retentionError) {
-      console.error("DrMCQ exam-history retention during read failed:", retentionError);
-    }
     const params = new URLSearchParams({ pageSize: "10", orderBy: "createdAt desc" });
     const result = await firestoreFetch(env, `users/${encodeURIComponent(auth.user.uid)}/examResults?${params.toString()}`);
     const rows = (result?.documents || []).map(decodeDocument);
@@ -114,27 +162,53 @@ export async function onRequestPost({ request, env }) {
       !Array.isArray(result.answers) || result.answers.length > 100) {
     return json({ error: "INVALID_EXAM_RESULT", message: "The exam result data is invalid." }, 400);
   }
-  const answers = result.reviewAvailable === true ? result.answers.map(item => ({
-    bankId: typeof item?.bankId === "string" ? item.bankId.slice(0, 160) : "",
-    questionId: typeof item?.questionId === "string" ? item.questionId.slice(0, 160) : "",
-    selectedOption: Number.isInteger(item?.selectedOption) ? item.selectedOption : null,
-    correct: typeof item?.correct === "boolean" ? item.correct : null
+  const maxYear = ({ MBBS: 5, BDS: 5, BSC_NURSING: 4, BMLT: 4, BPT: 4 })[result.program] || 0;
+  if (!Number.isInteger(Number(result.year)) || Number(result.year) < 1 || Number(result.year) > maxYear) {
+    return json({ error: "INVALID_EXAM_RESULT", message: "The exam programme or year is invalid." }, 400);
+  }
+  const sourceAnswers = result.reviewAvailable === true ? result.answers.map(item => ({
+    bankId: typeof item?.bankId === "string" ? item.bankId : "",
+    questionId: typeof item?.questionId === "string" ? item.questionId : "",
+    selectedOption: item?.selectedOption === null || Number.isInteger(item?.selectedOption) ? item.selectedOption : undefined
   })) : [];
+  if (result.reviewAvailable === true && sourceAnswers.length !== result.totalQuestions) {
+    return json({ error: "INVALID_EXAM_RESULT", message: "The answer list does not match the exam question count." }, 400);
+  }
+  let verifiedScore = null;
+  if (sourceAnswers.length === result.totalQuestions) {
+    try { verifiedScore = await verifyExamAnswers(env, result, sourceAnswers); }
+    catch (error) {
+      console.warn("DrMCQ exam score verification unavailable:", error);
+    }
+  }
+  const scoreFields = verifiedScore ? {
+    answeredCount: verifiedScore.answeredCount,
+    correctCount: verifiedScore.correctCount,
+    incorrectCount: verifiedScore.incorrectCount,
+    unansweredCount: verifiedScore.unansweredCount,
+    percent: verifiedScore.percent,
+    scoreVerified: true,
+    reviewAvailable: true,
+    answers: verifiedScore.answers
+  } : {
+    answeredCount: null,
+    correctCount: null,
+    incorrectCount: null,
+    unansweredCount: result.totalQuestions,
+    percent: null,
+    scoreVerified: false,
+    reviewAvailable: false,
+    answers: []
+  };
   const record = {
     uid: auth.user.uid,
     program: result.program,
     year: Number(result.year) || 0,
     subject: String(result.subject || "").slice(0, 120),
     totalQuestions: result.totalQuestions,
-    answeredCount: Math.max(0, Math.min(result.totalQuestions, Number(result.answeredCount) || 0)),
-    correctCount: Math.max(0, Math.min(result.totalQuestions, Number(result.correctCount) || 0)),
-    incorrectCount: Math.max(0, Math.min(result.totalQuestions, Number(result.incorrectCount) || 0)),
-    unansweredCount: Math.max(0, Math.min(result.totalQuestions, Number(result.unansweredCount) || 0)),
-    percent: Math.max(0, Math.min(100, Number(result.percent) || 0)),
+    ...scoreFields,
     endReason: result.endReason === "time expired" ? "time expired" : "submitted",
     durationSeconds: Math.max(0, Number(result.durationSeconds) || 0),
-    reviewAvailable: result.reviewAvailable === true && answers.length === result.totalQuestions && answers.every(item => item.bankId && item.questionId),
-    answers: result.reviewAvailable === true && answers.length === result.totalQuestions && answers.every(item => item.bankId && item.questionId) ? answers : [],
     createdAt: new Date().toISOString()
   };
   const resultId = crypto.randomUUID().replace(/-/g, "");

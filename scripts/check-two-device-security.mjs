@@ -62,7 +62,9 @@ assert.match(questionApi, /return decodeValue\(doc\?\.fields\?\.premiumRequired\
 assert.match(questionApi, /if \(error\?\.status === 404\) return true;/, "Missing payment settings must not disable Premium access.");
 assert.match(questionApi, /new Set\(normalizedOptions\)/, "Question upload must reject duplicate options.");
 assert.match(questionApi, /enforceUserRateLimit/);
-assert.doesNotMatch(shared, /verifyAppCheckToken|isAppCheckRequired|FIREBASE_APPCHECK/);
+assert.match(shared, /export async function verifyAppCheckToken/);
+assert.match(aiApi, /verifyAppCheckToken\(env, request\.headers\.get\("X-Firebase-AppCheck"\)/);
+assert.match(firebaseConfigApi, /appCheckSiteKey/);
 assert.ok(shared.includes("return !allowUnverifiedLocal;"), "Only isolated local development may bypass verified-email enforcement.");
 assert.match(shared, /export function isEmailVerificationRequired/);
 assert.match(shared, /const deployed = Boolean\(String\(env\?\.CF_PAGES_BRANCH/);
@@ -83,10 +85,10 @@ assert.match(shared, /global-api:/, "Protected APIs need an account-scoped rate 
 assert.match(shared, /protected-api-ip:/, "Protected APIs need a network-level rate limit as well as account limits.");
 assert.match(devicesApi, /device-api-ip:/, "Device registration needs a network-level rate limit.");
 assert.match(aiApi, /ai-generation-ip:/, "AI generation needs a network-level rate limit.");
-assert.doesNotMatch(auth + app, /initializeAppCheck|ReCaptchaEnterpriseProvider|X-Firebase-AppCheck|getAppCheckToken|appCheckRequired|reCAPTCHA\/App Check/,
-  "The web client must not load reCAPTCHA or request Firebase App Check tokens.");
-assert.doesNotMatch(auth, /appCheckRequired|getRequiredAppCheckToken/,
-  "The device retry flow must not reference an unconfigured App Check flag.");
+assert.match(auth, /initializeAppCheck\(app/);
+assert.match(auth, /ReCaptchaEnterpriseProvider\(firebaseConfig\.appCheckSiteKey\)/);
+assert.match(auth, /getAppCheckToken: getRequiredAppCheckToken/);
+assert.match(app, /headers\["X-Firebase-AppCheck"\]=appCheckToken/);
 assert.match(devicesApi, /requestedAction === "list"[\s\S]*?credentialRequired: true/,
   "The credential-less admin probe must return a successful regular-user bootstrap response.");
 assert.match(app, /hasFullAccess=window\.drmcqPayments\?\.hasAccess\?\.\(program,String\(year\)\)===true/, "Only the matching active Premium entitlement or admin bypass may load the full topic bank.");

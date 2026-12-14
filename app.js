@@ -13,6 +13,7 @@ let bulkAnswersVisible = false;
 let chosenIndex = null;
 let answered = false;
 let score = 0;
+let examScoreStatus = "pending";
 let questionBank = readBank();
 let uploadedFiles = readUploadedFiles();
 let cloudBanks = [];
@@ -171,6 +172,7 @@ const examContext = {
   get chosenIndex(){return chosenIndex}, set chosenIndex(value){chosenIndex=value},
   get answered(){return answered}, set answered(value){answered=value},
   get score(){return score}, set score(value){score=value},
+  get examScoreStatus(){return examScoreStatus}, set examScoreStatus(value){examScoreStatus=value},
   get path(){return path}, set path(value){path=value},
   get isExamResult(){return isExamResult}, set isExamResult(value){isExamResult=value},
   get examReviewMode(){return examReviewMode}, set examReviewMode(value){examReviewMode=value},
@@ -600,7 +602,7 @@ function renderQuestion(){
   if(isExamResult){
    const total=activeQuestions.length,answeredCount=Object.keys(examAnswers).length,unanswered=total-answeredCount;
    $("#questionCount").textContent="EXAM COMPLETE";$("#questionText").textContent=examEndReason==="time expired"?"Time is up — exam submitted":"Exam submitted";
-   $("#options").innerHTML=`<div class="exam-results"><div class="exam-result-stat"><strong>${score}/${total}</strong><span>Correct answers</span></div><div class="exam-result-stat"><strong>${answeredCount}</strong><span>Answered</span></div><div class="exam-result-stat"><strong>${unanswered}</strong><span>Unanswered</span></div></div><div class="exam-review-note">Review your submitted choices below. Only your selected answer is highlighted: green if correct and red if incorrect.</div><div class="exam-result-actions"><button class="button button-outline" id="reviewExamBtn" type="button">Review one by one →</button><button class="button button-primary" id="bulkAnswerSheetBtn" type="button">View all answers ↓</button></div>`;
+   $("#options").innerHTML=`<div class="exam-results"><div class="exam-result-stat"><strong>${examScoreStatus==="verified"?score+"/"+total:examScoreStatus==="pending"?"Verifying…":"Unavailable"}</strong><span>${examScoreStatus==="verified"?"Server-verified score":"Score status"}</span></div><div class="exam-result-stat"><strong>${answeredCount}</strong><span>Answered</span></div><div class="exam-result-stat"><strong>${unanswered}</strong><span>Unanswered</span></div></div><div class="exam-review-note">Review your submitted choices below. Only your selected answer is highlighted: green if correct and red if incorrect.</div><div class="exam-result-actions"><button class="button button-outline" id="reviewExamBtn" type="button">Review one by one →</button><button class="button button-primary" id="bulkAnswerSheetBtn" type="button">View all answers ↓</button></div>`;
    $("#difficulty").textContent="Complete";$("#reviewExamBtn").onclick=()=>{prepareExamReview();bulkReviewMode=false;questionIndex=0;renderQuestion()};$("#bulkAnswerSheetBtn").onclick=()=>{prepareExamReview();setBulkReviewMode(true)};
   }else{$("#questionCount").textContent="SET COMPLETE";$("#questionText").textContent=activeQuestions.length?"You’ve reached the end of this question set.":"No questions available yet";$("#options").innerHTML=`<div class="empty-state">${activeQuestions.length?`Your score: ${score} out of ${activeQuestions.length}. Choose another topic to continue practising.`:"Ask the administrator to import a valid JSON question bank for this topic. Premium practice loads the complete published topic bank. Only the free year preview is limited to 10 sample questions."}</div>`;}
   updateQuizStats();return;
@@ -639,6 +641,9 @@ async function askChatGPTExplanation(){
   const token=await window.drmcqAuth.getIdToken();
   const deviceCredential=window.drmcqAuth.getDeviceCredential();
   const headers={"Content-Type":"application/json","Authorization":`Bearer ${token}`,"X-DrMCQ-Device-Credential":deviceCredential};
+  const appCheckToken=await window.drmcqAuth.getAppCheckToken();
+  if(!appCheckToken)throw new Error("Firebase App Check is not configured for AI explanations in this environment.");
+  headers["X-Firebase-AppCheck"]=appCheckToken;
   const payload={mode:isReview?"review":"practice",attemptId:isReview?activeExamResultId:null,bankId:q.bankId,questionId:q.questionId,program:path.program,year:path.year,subject:q.subject||path.subject,topic:q.topic||path.topic||"",question:q.question,options:q.options,selectedOption:selected};
   let response=null,data={};
   for(let attempt=0;attempt<10;attempt++){

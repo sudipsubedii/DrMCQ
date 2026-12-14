@@ -183,7 +183,10 @@ body.dark .premium-glass-button.is-premium-active{color:#fff0c7!important}
 .premium-crown-icon{
   display:block;width:16px;height:16px;flex:0 0 16px;
   filter:drop-shadow(0 1px 1px rgba(139,96,22,.24));
+  fill:none!important;stroke:currentColor!important;stroke-width:1.8;
 }
+.premium-glass-button .premium-crown-icon{color:#9a6715}
+.study-premium-badge .premium-crown-icon{width:100%;height:100%;color:#a6741e;filter:drop-shadow(0 1px 1px rgba(161,111,17,.2))}
 .premium-glass-button>span:last-child{color:#171915!important}
 body.dark .premium-glass-button,
 body.dark .premium-glass-button.is-premium-active{

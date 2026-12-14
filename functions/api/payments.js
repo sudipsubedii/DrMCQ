@@ -216,8 +216,8 @@ function validateCoupon(record) {
   if (Number(record.maxRedemptions) > 0 && Number(record.redemptions || 0) >= Number(record.maxRedemptions)) return "This coupon has reached its redemption limit.";
   return "";
 }
-async function buildQuote(env, couponCode = "", planCode = "1m") {
-  const settings = await getPaymentSettings(env);
+async function buildQuote(env, couponCode = "", planCode = "1m", existingSettings = null) {
+  const settings = existingSettings || await getPaymentSettings(env);
   const months = { "1m": 1, "6m": 6, "12m": 12 };
   if (!Object.prototype.hasOwnProperty.call(months, planCode)) {
     return { error: "INVALID_PLAN", message: "Choose a 1-, 6- or 12-month subscription." };
@@ -316,6 +316,47 @@ async function handleGet(request, env, user) {
     });
   }
   if (action === "admin-status") return json({ isAdmin: await isAdmin(env, user) });
+  if (action === "bootstrap") {
+    const planCode = String(url.searchParams.get("plan") || "1m");
+    const program = String(url.searchParams.get("program") || "");
+    const year = Number(url.searchParams.get("year"));
+    const couponCode = String(url.searchParams.get("coupon") || "").trim().toUpperCase();
+    const [settings, rows, subscription] = await Promise.all([
+      getPaymentSettings(env),
+      queryDocuments(env, {
+        from: [{ collectionId: "paymentRequests" }],
+        where: { fieldFilter: { field: { fieldPath: "userUid" }, op: "EQUAL", value: { stringValue: user.uid } } },
+        orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }],
+        limit: 10
+      }),
+      getMySubscription(env, user.uid)
+    ]);
+    const paymentMethods = getPaymentMethods(env);
+    const quote = program && Number.isInteger(year)
+      ? await buildQuote(env, couponCode, planCode, settings)
+      : null;
+    if (quote?.error) return json({ error: quote.error, message: quote.message }, 400);
+    const requests = rows.map(decodeDocument);
+    return json({
+      ...settings,
+      paymentMethods,
+      paymentMethodsConfigured: Object.values(paymentMethods).every(method => method.configured),
+      paymentQrConfigured: true,
+      adminContactConfigured: Boolean(env.DRMCQ_ADMIN_EMAILS),
+      isAdmin: user.isAdmin === true,
+      requests,
+      ...subscription,
+      quote: quote ? {
+        planCode: quote.planCode,
+        durationMonths: quote.durationMonths,
+        baseAmountNPR: quote.baseAmountNPR,
+        discountNPR: quote.discountNPR,
+        payableAmountNPR: quote.payableAmountNPR,
+        planName: quote.settings.planName,
+        coupon: quote.coupon
+      } : null
+    });
+  }
   if (action === "mine") {
     const [rows, subscription] = await Promise.all([
       queryDocuments(env, {

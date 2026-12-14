@@ -160,8 +160,9 @@ function finishExam(reason="submitted"){
  ctx.cancelAutoNext?.();
  ctx.screenLifecycle.clear("exam-countdown");ctx.examTimerInterval=null;
  ctx.examEndReason=reason;
- ctx.score=ctx.activeQuestions.reduce((n,q,i)=>n+(ctx.examAnswers[i]===q.correct_option?1:0),0);
- ctx.activeExamResultId=null;ctx.examSavePromise=persistExamResult(reason,ctx.score);
+  const localScore=ctx.activeQuestions.reduce((n,q,i)=>n+(ctx.examAnswers[i]===q.correct_option?1:0),0);
+  ctx.examScoreStatus="pending";ctx.score=localScore;
+  ctx.activeExamResultId=null;ctx.examSavePromise=persistExamResult(reason,localScore);
  ctx.examMode=false;ctx.isExamResult=true;ctx.examReviewMode=false;ctx.questionIndex=ctx.activeQuestions.length;ctx.chosenIndex=null;ctx.answered=false;ctx.$(".persistent-search").classList.remove("hidden");
  ctx.$("#quizSection").classList.remove("exam-running");
  ctx.$(".auto-next-label").classList.remove("hidden");
@@ -176,20 +177,21 @@ async function persistExamResult(reason, correctCount){
   const compactAnswers=ctx.activeQuestions.map((q,i)=>({bankId:q.bankId||"",questionId:q.questionId||"",selectedOption:Object.prototype.hasOwnProperty.call(ctx.examAnswers,i)?ctx.examAnswers[i]:null,correct:Object.prototype.hasOwnProperty.call(ctx.examAnswers,i)?ctx.examAnswers[i]===q.correct_option:null}));
   const reviewAvailable=compactAnswers.length===total&&compactAnswers.every(a=>a.bankId&&a.questionId);
   const saved=await window.drmcqProgress?.saveExamResult?.({program:ctx.path.program,year:ctx.path.year,subject:ctx.path.subject,totalQuestions:total,answeredCount,correctCount,incorrectCount:Math.max(0,answeredCount-correctCount),unansweredCount,percent:Math.round(correctCount/Math.max(1,total)*100),endReason:reason,durationSeconds:ctx.examStartedAt?Math.round((Date.now()-ctx.examStartedAt)/1000):0,reviewAvailable,answers:reviewAvailable?compactAnswers:[]});
-  if(saved){ctx.activeExamResultId=saved.id;if(saved.retentionApplied===false)ctx.showToast(saved.retentionWarning||"Exam saved, but older history could not be cleaned up yet.");else ctx.showToast("Exam saved. Your 10 most recent attempts are kept.");return saved;}
+  if(saved){ctx.activeExamResultId=saved.id;ctx.examScoreStatus=saved.scoreVerified===false?"unavailable":"verified";ctx.score=saved.scoreVerified===false?null:(Number(saved.correctCount)||0);if(ctx.isExamResult)ctx.renderQuestion();if(saved.retentionApplied===false)ctx.showToast(saved.retentionWarning||"Exam saved, but older history could not be cleaned up yet.");else ctx.showToast(saved.scoreVerified===false?"Exam saved; its score could not be verified against published questions.":"Exam saved and its score verified.");return saved;}
   return null;
- }catch(error){console.warn("DrMCQ could not save exam history:",error);const permissionsDenied=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"");ctx.showToast(permissionsDenied?"Firestore blocked saving exam history. Publish the users/{UID}/examResults rule from GitHub main/firestore.rules in Firebase Console → Firestore Database → Rules, then try another exam.":"Exam finished, but progress could not be saved: "+(error.message||"check your connection and Firestore rules."));return null;}
+ }catch(error){console.warn("DrMCQ could not save exam history:",error);ctx.examScoreStatus="unavailable";ctx.score=null;if(ctx.isExamResult)ctx.renderQuestion();const permissionsDenied=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"");ctx.showToast(permissionsDenied?"Firestore blocked saving exam history. Publish the users/{UID}/examResults rule from GitHub main/firestore.rules in Firebase Console → Firestore Database → Rules, then try another exam.":"Exam finished, but progress could not be saved: "+(error.message||"check your connection and Firestore rules."));return null;}
 }
 function renderStudyProgressSummary(results){
  const host=ctx.$("#studyProgressSummary");
  if(!host)return;
  const total=results.length;
- const answered=results.reduce((sum,item)=>sum+(Number(item.answeredCount)||0),0);
- const correct=results.reduce((sum,item)=>sum+(Number(item.correctCount)||0),0);
+ const scored=results.filter(item=>item.scoreVerified===true);
+ const answered=scored.reduce((sum,item)=>sum+(Number(item.answeredCount)||0),0);
+ const correct=scored.reduce((sum,item)=>sum+(Number(item.correctCount)||0),0);
  const accuracy=answered?Math.round(correct/answered*100):0;
  const metrics=[
   ["Exams saved",`${total}/10`],
-  ["Accuracy (last 10)",total?`${accuracy}%`:"—"],
+  ["Verified accuracy",scored.length?`${accuracy}%`:"—"],
   ["Questions answered",String(answered)]
  ];
  host.replaceChildren();
@@ -213,7 +215,7 @@ async function loadExamHistory(){
    const summary=document.createElement("div");summary.className="exam-history-summary";
    const title=document.createElement("strong");title.textContent=`${result.subject||"Exam"} · ${result.program||""} Year ${result.year||""}`;
    const date=result.createdAt?.toDate?result.createdAt.toDate().toLocaleString():(result.createdAt?new Date(result.createdAt).toLocaleString():"Saved exam");
-   const details=document.createElement("small");details.textContent=`${result.correctCount||0}/${result.totalQuestions||0} correct · ${Number(result.percent)||0}% · ${date}`;
+   const details=document.createElement("small");details.textContent=result.scoreVerified===true?`${result.correctCount||0}/${result.totalQuestions||0} correct · ${Number(result.percent)||0}% · ${date}`:`Score unverified · ${date}`;
    summary.append(title,details);
    const actions=document.createElement("div");actions.className="exam-history-actions";
    if(result.reviewAvailable){const review=document.createElement("button");review.className="button button-outline";review.type="button";review.textContent="Review";review.onclick=()=>openSavedExam(result.id);actions.append(review)}
