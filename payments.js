@@ -1185,5 +1185,19 @@ window.drmcqPayments = {
   getSubscriptions: () => [...mySubscriptions],
   refresh: refreshPaymentData
 };
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initializePayments);
-else initializePayments();
+const initializePaymentsSafely = async () => {
+  try {
+    await initializePayments();
+  } catch (error) {
+    console.error("DrMCQ payment interface could not initialize:", error);
+  }
+};
+if (document.readyState === "loading") {
+  window.drmcqPaymentsReady = new Promise(resolve => {
+    document.addEventListener("DOMContentLoaded", () => {
+      initializePaymentsSafely().finally(resolve);
+    }, { once: true });
+  });
+} else {
+  window.drmcqPaymentsReady = initializePaymentsSafely();
+}
