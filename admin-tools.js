@@ -175,7 +175,7 @@ async function renderAiLibrary({append=false}={}){
   const oldMore=host.querySelector("[data-ai-load-more]");
   oldMore?.remove();
   if(aiLibraryState.hasMore){
-   const more=aiLibraryNode("button","button button-outline ai-library-load-more","Load more explanations");
+   const more=aiLibraryNode("button","button button-outline ai-library-load-more","Load more Dr Saab explanations");
    more.type="button";more.dataset.aiLoadMore="true";
    host.append(more);
   }
@@ -183,11 +183,11 @@ async function renderAiLibrary({append=false}={}){
   if(renderRun!==aiLibraryRenderRun)return;
   if(!append){
    host.replaceChildren();
-   host.append(aiLibraryNode("div","empty-state",error.message||"Could not load the AI explanation library."));
+   host.append(aiLibraryNode("div","empty-state",error.message||"Could not load the Dr Saab explanation library."));
   }else{
    const more=host.querySelector("[data-ai-load-more]");
    if(more){more.disabled=false;more.textContent="Retry loading more";}
-   host.append(aiLibraryNode("div","empty-state",error.message||"Could not load more explanations."));
+   host.append(aiLibraryNode("div","empty-state",error.message||"Could not load more Dr Saab explanations."));
   }
  }
 }

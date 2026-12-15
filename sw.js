@@ -1,4 +1,4 @@
-const CACHE_NAME = "drmcq-static-v15";
+const CACHE_NAME = "drmcq-static-v16";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -7,9 +7,6 @@ const APP_SHELL = [
   "/terms.html",
   "/manifest.webmanifest",
   "/styles.css",
-  "/app.css",
-  "/payments.css",
-  "/app-enhancements.css",
   "/curriculum.json",
   "/app.js",
   "/runtime.js",
@@ -73,17 +70,12 @@ self.addEventListener("fetch", event => {
     /\.(?:js|css|svg|png|jpe?g|webp|avif|woff2?)$/i.test(url.pathname);
   if (!isStatic) return;
 
-  const cachedResponse = caches.match(request);
-  const networkResponse = fetch(request).then(response => {
-    if (response.ok) {
-      return caches.open(CACHE_NAME).then(cache => cache.put(request, response.clone())).then(() => response);
-    }
-    return response;
-  });
   event.respondWith((async () => {
-    const cached = await cachedResponse;
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(request);
     if (cached) return cached;
-    return networkResponse;
+    const response = await fetch(request);
+    if (response.ok) await cache.put(request, response.clone());
+    return response;
   })());
-  event.waitUntil(networkResponse.then(() => undefined).catch(() => undefined));
 });

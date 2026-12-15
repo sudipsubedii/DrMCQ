@@ -8,6 +8,7 @@ let currentQuote = null;
 let lastRequest = null;
 let pendingPaymentRequestId = null;
 let mySubscriptions = [];
+let mySubscriptionHistory = [];
 let selectedProgram = "";
 let selectedYear = "";
 let selectedPlanCode = "1m";
@@ -16,7 +17,7 @@ let paymentIdentityResolved = false;
 let paymentsInitialized = false;
 let subscriptionExpiryTimer = null;
 let pendingPaymentSyncTimer = null;
-let pendingPaymentSyncDelay = 15000;
+let pendingPaymentSyncDelay = 5000;
 let lastPaymentDataRefreshAt = 0;
 let lastPaymentRefreshKey = "";
 let paymentRefreshPromise = null;
@@ -114,6 +115,49 @@ function hasScopeAccess(program, year) {
 function entitlementStateKey() {
   return JSON.stringify([isAdminUser, mySubscriptions.map(item => [item.program, item.year, item.status, item.expiresAt, item.paymentRequestId]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
 }
+function renderAccountSubscriptionSummary() {
+  const host = $("#accountSubscriptionSummary");
+  if (!host) return;
+  host.replaceChildren();
+  if (isAdminUser) {
+    host.textContent = "Administrator account · full course access";
+    return;
+  }
+  const now = Date.now();
+  const records = [...mySubscriptionHistory].sort((a, b) =>
+    (Date.parse(b.expiresAt || "") || 0) - (Date.parse(a.expiresAt || "") || 0)
+  );
+  if (!records.length) {
+    const pending = myPaymentRequests.some(request => request.status === "pending");
+    host.textContent = pending
+      ? "Payment awaiting admin approval. Premium access activates automatically after approval."
+      : "No Premium subscription linked to this account.";
+    return;
+  }
+  records.slice(0, 5).forEach(item => {
+    const row = document.createElement("div");
+    row.className = "account-subscription-item";
+    const scope = document.createElement("strong");
+    scope.textContent = String(item.program || "Course") + (item.year ? " · Year " + item.year : "");
+    const detail = document.createElement("small");
+    const expiry = Date.parse(item.expiresAt || "");
+    const active = item.status === "active" && Number.isFinite(expiry) && expiry > now;
+    const state = document.createElement("span");
+    state.className = "account-subscription-state " + (active ? "is-active" : "is-expired");
+    state.textContent = active ? "Active" : Number.isFinite(expiry) ? "Expired" : "Not active";
+    detail.textContent = Number.isFinite(expiry)
+      ? (active ? "Expires " : "Expired ") + new Date(expiry).toLocaleDateString()
+      : "Expiry date unavailable";
+    row.append(scope, state, detail);
+    host.append(row);
+  });
+  if (myPaymentRequests.some(request => request.status === "pending")) {
+    const pending = document.createElement("small");
+    pending.className = "account-subscription-pending";
+    pending.textContent = "A new payment request is awaiting admin approval.";
+    host.append(pending);
+  }
+}
 function renderPremiumBadge() {
   const active = isAdminUser || mySubscriptions.some(item =>
     item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
@@ -139,6 +183,7 @@ function renderPremiumBadge() {
   const adminButton = $("#paymentAdminBtn");
   adminButton?.classList.toggle("hidden", !isAdminUser);
   adminButton?.setAttribute("aria-hidden", isAdminUser ? "false" : "true");
+  renderAccountSubscriptionSummary();
 }
 function renderSubscription(result) {
   const node = $("#paymentSubscriptionStatus");
@@ -147,6 +192,9 @@ function renderSubscription(result) {
   mySubscriptions = Array.isArray(result?.subscriptions)
     ? result.subscriptions
     : (result?.isActive && sub ? [sub] : []);
+  mySubscriptionHistory = Array.isArray(result?.subscriptionHistory)
+    ? result.subscriptionHistory
+    : [...mySubscriptions, ...(sub ? [sub] : [])];
   renderPremiumBadge();
   if (result?.isActive && sub) {
     node.className = "payment-subscription-status is-active";
@@ -389,18 +437,18 @@ function schedulePendingPaymentSync(requests = []) {
   pendingPaymentSyncTimer = null;
   const pending = requests.some(request => request.status === "pending");
   if (!pending || !window.drmcqAuth?.isDeviceAuthorized?.()) {
-    pendingPaymentSyncDelay = 15000;
+    pendingPaymentSyncDelay = 5000;
     return;
   }
   pendingPaymentSyncTimer = window.setTimeout(async () => {
     pendingPaymentSyncTimer = null;
     if (!window.drmcqAuth?.isDeviceAuthorized?.()) return;
     if (document.hidden) {
-      pendingPaymentSyncDelay = Math.min(120000, pendingPaymentSyncDelay * 2);
+      pendingPaymentSyncDelay = Math.min(60000, pendingPaymentSyncDelay * 2);
       schedulePendingPaymentSync(requests);
       return;
     }
-    pendingPaymentSyncDelay = Math.min(120000, pendingPaymentSyncDelay * 2);
+    pendingPaymentSyncDelay = Math.min(60000, pendingPaymentSyncDelay * 2);
     try { await refreshPaymentData({ force: true }); }
     catch (error) {
       console.warn("DrMCQ pending payment status refresh failed:", error.message);
@@ -1009,6 +1057,7 @@ async function initializePayments() {
   });
   window.addEventListener("drmcq-auth-session-changed", event => {
     mySubscriptions = [];
+    mySubscriptionHistory = [];
     myPaymentRequests = [];
     pendingPaymentRequestId = null;
     adminPaymentRequests = [];
@@ -1026,7 +1075,7 @@ async function initializePayments() {
     if (pendingPaymentSyncTimer !== null) window.clearTimeout(pendingPaymentSyncTimer);
     subscriptionExpiryTimer = null;
     pendingPaymentSyncTimer = null;
-    pendingPaymentSyncDelay = 15000;
+    pendingPaymentSyncDelay = 5000;
     document.documentElement.dataset.drmcqPaymentsAdmin = "false";
     renderPremiumBadge();
   });
@@ -1045,6 +1094,13 @@ async function initializePayments() {
     } catch {}
   }
 }
+$("#authOpenBtn")?.addEventListener("click", () => {
+  if (window.drmcqAuth?.isDeviceAuthorized?.()) {
+    refreshPaymentData({ force: true }).catch(error =>
+      console.warn("DrMCQ account subscription refresh failed:", error.message)
+    );
+  }
+});
 window.drmcqPayments = {
   hasAccess: (program, year) => hasScopeAccess(program, year),
   isAdmin: () => isAdminUser,

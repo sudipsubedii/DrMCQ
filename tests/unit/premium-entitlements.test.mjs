@@ -49,17 +49,32 @@ test("admin payments use separate searchable sections while backend audit writes
   assert.match(api, /appendAdminAuditEvent/);
 });
 
-test("BDS year navigation is synchronous and preview limit stays server-enforced", async () => {
+test("one fixed ten-question sample replaces per-course preview quotas", async () => {
   const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
   const banks = await readFile(new URL("../../functions/api/question-banks.js", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
   assert.match(app, /const openYear=\(\)=>renderSubjects\(program,String\(y\)\)/);
-  assert.match(app, /topicQuestionCountCache/);
-  assert.match(banks, /const DEMO_PREVIEW_LIMIT = 10/);
-  assert.match(banks, /currentRefs\.concat\(newRefs\)\.slice\(0, DEMO_PREVIEW_LIMIT\)/);
-  assert.match(banks, /Math\.min\(4, banks\.length\)/);
-  assert.match(auth, /previewStatusInFlight/);
-  assert.match(auth, /expiresAt: Date\.now\(\) \+ 15000/);
+  assert.match(app, /function createFreeSamplePanel\(\)/);
+  assert.match(app, /async function startFreeSamplePreview\(\)/);
+  assert.match(app, /loadFreeSampleQuestions\(\)/);
+  assert.match(banks, /const FREE_SAMPLE_QUESTION_LIMIT = 10/);
+  assert.match(banks, /action === "free-sample"/);
+  assert.match(banks, /slice\(0, FREE_SAMPLE_QUESTION_LIMIT\)/);
+  assert.doesNotMatch(banks, /DEMO_PREVIEW_LIMIT|preview-year|demoAccess/);
+  assert.match(auth, /freeSampleCacheExpiresAt = Date\.now\(\) \+ 60000/);
+});
+
+test("approved subscription status and expiry are surfaced in the student profile", async () => {
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const payments = await readFile(new URL("../../payments.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../../functions/api/payments.js", import.meta.url), "utf8");
+  assert.match(html, /id="accountSubscriptionSummary"/);
+  assert.match(payments, /function renderAccountSubscriptionSummary\(\)/);
+  assert.match(payments, /mySubscriptionHistory/);
+  assert.match(payments, /Expires /);
+  assert.match(payments, /Expired /);
+  assert.match(payments, /pendingPaymentSyncDelay = 5000/);
+  assert.match(api, /subscriptionHistory/);
 });
 
 test("admin queue queries payment states so old reviewed records cannot hide pending requests", async () => {
@@ -76,4 +91,17 @@ test("topic question counts are indexed once instead of rescanning every bank pe
   assert.match(app, /function rebuildTopicQuestionCountIndex\(\)/);
   assert.match(app, /if\(!topicQuestionCountIndexReady\)rebuildTopicQuestionCountIndex\(\)/);
   assert.match(app, /function invalidateTopicQuestionCounts\(\)/);
+});
+
+
+test("cached static assets are served without redundant background network requests", async () => {
+  const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
+  const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v16"/);
+  assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
+  assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
+  assert.doesNotMatch(styles, /@import/);
+  assert.match(auth, /setInterval\(periodicDeviceVerification, 60000\)/);
+  assert.match(auth, /if \(document\.hidden \|\| !auth\?\.currentUser/);
 });

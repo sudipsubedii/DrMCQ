@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="./assets/logos/app-icon-512.png">
   <link id="themeFavicon" rel="icon" type="image/svg+xml" href="./assets/logos/app-icon.svg?v=3">
   <link id="themeFaviconShortcut" rel="shortcut icon" href="./assets/logos/app-icon.svg?v=3">
-  <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise AI explanations on DrMCQ.">
+  <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise Dr Saab explanations on DrMCQ.">
   <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MCQ practice for MBBS, BDS, Nursing, Laboratory Medicine, and Physiotherapy."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
   <title>DrMCQ — Learn. Practice. Excel.</title>
   <link rel="stylesheet" href="./styles.css">
@@ -86,7 +86,7 @@
             <div class="question-meta"><span class="quiz-type">✣ MULTIPLE CHOICE</span><span id="questionCount">QUESTION 1 / 10</span><span id="examTimerPill" class="exam-timer hidden" aria-live="polite">30:00</span><label class="auto-next-label"><input type="checkbox" id="autoNextToggle"> Auto next question</label><button class="bookmark-btn" id="bookmarkQuestionBtn" type="button" title="Save this question">☆ Bookmark</button><span class="difficulty" id="difficulty">Standard</span></div>
             <h3 id="questionText">Upload a question set to begin.</h3>
             <div class="options" id="options"></div>
-            <section class="exam-review-tools hidden" id="examReviewTools" aria-label="Post-exam answer review"><p class="review-answer-status" id="reviewAnswerStatus" aria-live="polite"></p><div class="ai-explain-actions"><div><strong>Need a quick explanation?</strong><small id="aiAllowanceText">5 new AI generations/day · saved answers free</small><small class="ai-privacy-note">DrMCQ checks its shared answer library first. A missing explanation may be generated once and reused by every student.</small></div><button class="button button-primary" id="askChatGPT" type="button" aria-label="Generate or retrieve AI explanation"><span aria-hidden="true">✦</span> AI Explanations</button></div><div class="ai-explanation hidden" id="aiExplanation" aria-live="polite"></div></section>
+            <section class="exam-review-tools hidden" id="examReviewTools" aria-label="Post-exam answer review"><p class="review-answer-status" id="reviewAnswerStatus" aria-live="polite"></p><div class="ai-explain-actions"><div><strong>Need a quick explanation?</strong><small id="aiAllowanceText">5 new AI generations/day · saved answers free</small><small class="ai-privacy-note">DrMCQ checks its shared answer library first. A missing explanation may be generated once and reused by every student.</small></div><button class="button button-primary" id="askChatGPT" type="button" aria-label="Ask Dr Saab for an explanation"><span aria-hidden="true">✦</span> Ask Dr Saab</button></div><div class="ai-explanation hidden" id="aiExplanation" aria-live="polite"></div></section>
             <div class="answer-feedback hidden" id="feedback"></div>
             <div class="question-actions"><button class="button button-outline hidden" id="prevQuestion" type="button">← Previous</button><button class="button button-soft" id="showAnswer">Show answer</button><button class="button button-primary" id="nextQuestion">Next question →</button></div>
           </article>
@@ -132,7 +132,7 @@
     <div class="modal-body about-dr-mcq-content" id="aboutDialogDescription">
       <p>DrMCQ is an educational study platform for health-science students. It helps learners practise curriculum-based multiple-choice questions, understand answers and prepare for examinations.</p>
       <div><strong>Programmes</strong><div class="about-programme-list" aria-label="Supported programmes"><span>MBBS</span><span>BDS</span><span>B.Sc. Nursing</span><span>BMLT</span><span>BPT</span></div></div>
-      <p>Study features include topic practice, bookmarks, progress tracking and AI-generated explanations. Exam Mode provides timed tests, saved answers, scores and answer review.</p>
+      <p>Study features include topic practice, bookmarks, progress tracking and Dr Saab explanations (AI-generated unless reviewed). Exam Mode provides timed tests, saved answers, scores and answer review.</p>
       <p>Explanations are educational and AI-generated unless explicitly marked as reviewed. They are not a substitute for professional medical advice.</p>
       <p>For support, contact DrMCQ on <a href="https://wa.me/9779740261041" target="_blank" rel="noopener noreferrer">WhatsApp</a>.</p>
     </div>
@@ -144,7 +144,7 @@
       <div id="adminTabButtons" class="admin-tabs" role="tablist" aria-label="Admin sections">
         <button type="button" class="admin-tab active" data-admin-tab="upload" role="tab" aria-selected="true">▧ Upload gallery</button>
         <button type="button" class="admin-tab" data-admin-tab="manager" role="tab" aria-selected="false">▤ Question bank manager</button>
-        <button type="button" class="admin-tab" data-admin-tab="ai-library" role="tab" aria-selected="false" id="adminAiLibraryTab">✧ AI Explanation Library</button>
+        <button type="button" class="admin-tab" data-admin-tab="ai-library" role="tab" aria-selected="false" id="adminAiLibraryTab">✧ Dr Saab Explanation Library</button>
       </div>
       <section id="adminUploadPanel" class="admin-panel" role="tabpanel">
         <div class="notice"><strong>Multi-file JSON publishing</strong><p>Choose several files together. Each file gets its own course, year, subject and topic destination. JSON metadata is used where available; review every route before publishing. A file becomes available to students only after its complete upload is verified.</p></div>
@@ -164,7 +164,7 @@
       <section id="adminAiLibraryPanel" class="admin-panel hidden" role="tabpanel" aria-labelledby="adminAiLibraryTab">
         <div class="ai-library-intro">
           <span class="eyebrow">SHARED MEDICAL KNOWLEDGE</span>
-          <h3>AI Explanation Library</h3>
+          <h3>Dr Saab Explanation Library</h3>
           <p>Question-bank JSON files remain the source MCQs. New, complete explanations are published to students automatically after generation checks, saved in D1 and reused for the same question. Publication does not mean faculty verification.</p>
         </div>
         <section class="ai-library-status-card" aria-labelledby="aiLibraryHeading">
@@ -184,7 +184,7 @@
         </div>
         <div class="ai-library-toolbar">
           <label class="manager-search"><span>⌕</span><input id="aiLibrarySearch" type="search" placeholder="Search questions, subjects or topics…"></label>
-          <select id="aiLibraryStatusFilter" aria-label="Filter AI explanations">
+          <select id="aiLibraryStatusFilter" aria-label="Filter Dr Saab explanations">
             <option value="all" selected>All explanations</option>
             <option value="unreviewed">Published, not reviewed</option>
             <option value="approved">Approved</option>
@@ -255,8 +255,8 @@
     </form>
     <div class="modal-body">
       <p id="paymentSubscriptionStatus" class="payment-subscription-status is-inactive">Checking your subscriptions…</p>
-      <aside class="premium-ai-benefit" aria-label="Premium AI explanation allowance">
-        <strong>Up to 100 new AI explanations per day</strong>
+      <aside class="premium-ai-benefit" aria-label="Dr Saab explanation allowance">
+        <strong>Up to 100 new Dr Saab explanations per day</strong>
         <span>For your active course and year. Previously saved shared explanations remain available without using this allowance. New generations are subject to DrMCQ’s shared free AI capacity.</span>
       </aside>
       <section class="payment-scope-section">
@@ -440,7 +440,7 @@
     <div id="signedInActions" class="account-panel hidden">
       <div class="account-profile">
         <span class="account-avatar" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="8" r="4"/></svg></span>
-        <div class="account-profile-copy"><strong class="account-display-name"><span id="accountDisplayName">Student</span><span id="accountPremiumCrown" class="account-premium-crown hidden" aria-label="Premium verified"></span></strong><span id="accountContact">Signed in</span><small id="accountProvider">Firebase account</small></div>
+        <div class="account-profile-copy"><strong class="account-display-name"><span id="accountDisplayName">Student</span><span id="accountPremiumCrown" class="account-premium-crown hidden" aria-label="Premium verified"></span></strong><span id="accountContact">Signed in</span><small id="accountProvider">Firebase account</small><div id="accountSubscriptionSummary" class="account-subscription-summary" aria-live="polite">Subscription status will appear here.</div></div>
       </div>
       <div id="emailVerificationNotice" class="email-verification-notice hidden">
         <p>Your email address is not verified yet. Verify it before using protected DrMCQ features.</p>
