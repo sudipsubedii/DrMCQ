@@ -92,23 +92,26 @@ const indexSource = fs.readFileSync("index.html", "utf8");
 const curriculumSource = fs.readFileSync("curriculum.json", "utf8");
 const curriculumData = JSON.parse(curriculumSource);
 const appCssSource = fs.readFileSync("app.css", "utf8");
-if (!appSource.includes("const hasFullAccess=window.drmcqPayments?.hasAccess?.(program,String(year))===true") ||
-    !appSource.includes("activeQuestions=hasFullAccess?[...pool]:randomSample(pool,10)")) {
-  throw new Error("Topic practice must load the full bank only for the matching Premium entitlement/admin bypass and limit other users to ten.");
+if (!appSource.includes("const hasPremiumAccess=window.drmcqPayments?.hasAccess?.(program,String(year))===true") ||
+    !appSource.includes("if(!hasPremiumAccess)") ||
+    !appSource.includes("openSubscription(program,String(year))") ||
+    appSource.includes("activeQuestions=hasFullAccess?[...pool]:randomSample(pool,10)")) {
+  throw new Error("Full topic banks must require the matching Premium entitlement; free users must use the single sample set.");
 }
-if (!appSource.includes("async function startDemoPreview") ||
-    !appSource.includes("window.drmcqFirestore.previewYearQuestions(program,year,topics)")) {
-  throw new Error("Locked-year previews must use the student-selected topic preview flow.");
+if (!appSource.includes("async function startFreeSamplePreview") ||
+    !appSource.includes("window.drmcqFirestore.loadFreeSampleQuestions()")) {
+  throw new Error("The free experience must use the shared, repeatable ten-question sample.");
 }
 const questionBankApi = fs.readFileSync("functions/api/question-banks.js", "utf8");
-if (!questionBankApi.includes("DEMO_PREVIEW_LIMIT = 10") ||
-    !questionBankApi.includes("demoAccess/") ||
-    !questionBankApi.includes("questionRefs") ||
-    !questionBankApi.includes("currentDocument: existingDocument")) {
-  throw new Error("The 10-question demo limit must be persisted and enforced server-side per account and course-year.");
+if (!questionBankApi.includes("FREE_SAMPLE_QUESTION_LIMIT = 10") ||
+    !questionBankApi.includes('action === "free-sample"') ||
+    !questionBankApi.includes("questions.length !== FREE_SAMPLE_QUESTION_LIMIT") ||
+    questionBankApi.includes("DEMO_PREVIEW_LIMIT") ||
+    questionBankApi.includes("demoAccess/")) {
+  throw new Error("The single free sample must be limited to exactly ten questions on the server.");
 }
-if (!appSource.includes("Review saved preview questions")) {
-  throw new Error("Students must be able to reopen their saved preview questions.");
+if (!appSource.includes("Repeat anytime")) {
+  throw new Error("Students must be able to repeat the same free sample.");
 }
 if (!["MBBS", "BDS", "BSC_NURSING", "BMLT", "BPT"].every(program => curriculumData[program])) {
   throw new Error("The external curriculum asset is missing one or more supported programmes.");
