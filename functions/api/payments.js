@@ -231,11 +231,20 @@ async function buildQuote(env, couponCode = "", planCode = "1m", existingSetting
 async function getMySubscription(env, uid) {
   const userDoc = await getDocument(env, "users/" + encodeURIComponent(uid));
   const fields = decodeFields(userDoc?.fields || {});
+  const subscriptionHistory = subscriptionRecords(fields).sort((a, b) =>
+    (Date.parse(b.expiresAt || "") || 0) - (Date.parse(a.expiresAt || "") || 0)
+  );
   const subscriptions = activeEntitlements(fields);
   const subscription = subscriptions.length
-    ? subscriptions.sort((a, b) => String(b.expiresAt).localeCompare(String(a.expiresAt)))[0]
-    : fields.subscription || null;
-  return { subscription, subscriptions, isActive: subscriptions.length > 0 };
+    ? [...subscriptions].sort((a, b) => String(b.expiresAt).localeCompare(String(a.expiresAt)))[0]
+    : subscriptionHistory[0] || null;
+  return {
+    subscription,
+    subscriptions,
+    subscriptionHistory,
+    isActive: subscriptions.length > 0,
+    serverTime: new Date().toISOString()
+  };
 }
 async function makeSubscriptionWrite(env, uid, requestRecord, requestId, now) {
   const userPath = "users/" + encodeURIComponent(uid);

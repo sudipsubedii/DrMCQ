@@ -1030,3 +1030,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .bulk-question-heading-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
 @media(max-width:650px){.bulk-show-answers{width:100%}.bulk-review-actions .bulk-show-answers{grid-column:1/-1}}
 @media print{.bulk-question-card{content-visibility:visible;contain-intrinsic-size:none}}
+
+/* Account subscription status and locked free-preview styling. */
+.account-subscription-summary{display:grid;gap:6px;margin-top:5px;min-width:0}
+.account-subscription-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);min-width:0}
+.account-subscription-item>strong{font-size:10px;overflow-wrap:anywhere}
+.account-subscription-item>small{grid-column:1/-1;font-size:10px;color:var(--muted);font-weight:600}
+.account-subscription-state{font-size:9px;font-weight:800;align-self:center}
+.account-subscription-state.is-active{color:var(--green-dark)}
+.account-subscription-state.is-expired{color:var(--muted)}
+.account-subscription-pending{font-size:10px;color:var(--muted);font-weight:650}
+.demo-topic-row.is-locked{width:100%;font:inherit;color:var(--text);text-align:left;justify-content:space-between}

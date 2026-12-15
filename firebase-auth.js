@@ -445,7 +445,7 @@ async function retryDeviceAccess() {
 }
 
 async function periodicDeviceVerification() {
-  if (!auth?.currentUser || !deviceAccessAuthorized || !currentDeviceCredential) return;
+  if (document.hidden || !auth?.currentUser || !deviceAccessAuthorized || !currentDeviceCredential) return;
   const user = auth.currentUser;
   const run = deviceAccessRun;
   try {
@@ -473,7 +473,7 @@ $("#deviceGateSignOutBtn")?.addEventListener("click", async () => {
 $("#refreshDevicesBtn")?.addEventListener("click", () => refreshRegisteredDevices());
 document.addEventListener("visibilitychange", () => { if (!document.hidden) periodicDeviceVerification(); });
 window.addEventListener("focus", periodicDeviceVerification);
-setInterval(periodicDeviceVerification, 15000);
+setInterval(periodicDeviceVerification, 60000);
 
 function msg(text, error = false) {
   message.textContent = text || "";

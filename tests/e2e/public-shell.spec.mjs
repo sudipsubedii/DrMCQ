@@ -30,7 +30,7 @@ test("BDS year preview navigates through subjects and topics without a blocking 
   await expect(firstYear.locator(".year-cta-button")).toContainText("Preview");
   await firstYear.locator(".year-cta-button").click();
   await expect(page.locator("#browseTitle")).toHaveText("Explore subjects");
-  await expect(page.locator(".demo-preview-allowance")).toHaveText("10 free questions");
+  await expect(page.locator(".demo-preview-allowance")).toHaveText("10 questions · Repeat anytime");
   await page.locator(".subject-card").first().click();
   await expect(page.locator(".demo-topic-row").first()).toBeVisible();
   await expect(page.locator("#backBtn")).toHaveText("← Subjects");
