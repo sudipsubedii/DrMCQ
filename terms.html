@@ -3,44 +3,66 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="description" content="Terms of use for DrMCQ medical and dental MCQ practice.">
+  <meta name="theme-color" content="#f7faf8">
   <title>Terms of Use · DrMCQ</title>
   <style>
-    :root{color-scheme:light dark;--bg:#f7faf8;--surface:#fff;--text:#17211b;--muted:#64736a;--line:#dce7df;--green:#1db75a}
-    @media(prefers-color-scheme:dark){:root{--bg:#101511;--surface:#171d19;--text:#edf5ef;--muted:#a0afa4;--line:#2b382f}}
-    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 system-ui,-apple-system,Segoe UI,sans-serif}
-    main{width:min(860px,calc(100% - 32px));margin:36px auto 60px;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:clamp(22px,5vw,52px)}
-    a{color:var(--green)}.brand{font-weight:850;letter-spacing:-.05em;font-size:24px}.brand span{color:var(--green)}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--green);font-weight:800;margin-top:28px}
-    h1{font-size:clamp(32px,6vw,46px);line-height:1.1;letter-spacing:-.055em;margin:8px 0 12px}h2{font-size:20px;letter-spacing:-.025em;margin-top:30px}p,li{color:var(--muted)}ul{padding-left:22px}footer{border-top:1px solid var(--line);margin-top:34px;padding-top:18px;font-size:12px;color:var(--muted)}
+    :root{color-scheme:light dark;--bg:#f5f8f6;--surface:#fff;--text:#17221b;--muted:#64736a;--line:#dce7df;--green:#15964a;--green-dark:#08783a;--shadow:0 18px 55px rgba(21,62,36,.07)}
+    @media(prefers-color-scheme:dark){:root{--bg:#101511;--surface:#171d19;--text:#edf5ef;--muted:#a0afa4;--line:#2b382f;--green:#52d77e;--green-dark:#74e198;--shadow:0 18px 55px rgba(0,0,0,.2)}}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 system-ui,-apple-system,Segoe UI,sans-serif}
+    .page-header{width:min(900px,calc(100% - 36px));margin:26px auto 0;display:flex;align-items:center;justify-content:space-between;gap:18px}
+    .brand img{display:block;width:154px;height:auto;max-height:58px;object-fit:contain;object-position:left center}
+    .back-link{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 15px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap}
+    main{width:min(900px,calc(100% - 36px));margin:24px auto 54px;background:var(--surface);border:1px solid var(--line);border-radius:26px;padding:clamp(24px,5vw,56px);box-shadow:var(--shadow)}
+    .eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--green-dark);font-weight:850}
+    h1{font-size:clamp(34px,6vw,52px);line-height:1.1;letter-spacing:-.055em;margin:8px 0 12px}h2{font-size:20px;letter-spacing:-.025em;margin-top:32px;margin-bottom:8px}p,li{color:var(--muted)}p{margin:10px 0}ul{padding-left:22px}
+    .last-updated{font-size:13px;color:var(--muted)}a{color:var(--green-dark)}
+    .page-footer{width:min(900px,calc(100% - 36px));margin:0 auto 34px;padding:18px 0;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+    .footer-links{display:flex;gap:16px;flex-wrap:wrap}.footer-links a{color:var(--green-dark);text-decoration:none;font-weight:700}
+    @media(max-width:680px){.page-header{margin-top:16px}.brand img{width:122px}.back-link{min-height:39px;padding:0 11px;font-size:12px}main{margin-top:16px;border-radius:20px}.page-footer{align-items:flex-start;flex-direction:column}}
   </style>
 </head>
-<body><main>
-  <a class="brand" href="./">Dr<span>MCQ</span></a>
-  <div class="eyebrow">Using the platform</div>
-  <h1>Terms of Use</h1>
-  <p>Last updated: 15 October 2026</p>
+<body>
+  <header class="page-header">
+    <a class="brand" href="./" aria-label="DrMCQ homepage"><picture><source srcset="./assets/logos/drmcq-dark.svg" media="(prefers-color-scheme: dark)"><img src="./assets/logos/drmcq-light.svg" alt="DrMCQ official logo" width="154" height="58"></picture></a>
+    <a class="back-link" href="./" aria-label="Back to DrMCQ homepage">← Back to DrMCQ</a>
+  </header>
+  <main>
+    <div class="eyebrow">Using the platform</div>
+    <h1>Terms of Use</h1>
+    <p class="last-updated">Last updated: 15 December 2026</p>
 
-  <h2>1. Educational purpose</h2>
-  <p>DrMCQ provides medical and dental multiple-choice question practice for study and exam preparation. It is not a clinical decision-support system and does not replace medical textbooks, official curriculum documents, qualified instruction, or professional medical advice.</p>
+    <h2>1. Educational purpose</h2>
+    <p>DrMCQ provides medical and dental multiple-choice question practice for study and exam preparation. It is not a clinical decision-support system and does not replace medical textbooks, official curriculum documents, qualified instruction or professional medical advice.</p>
 
-  <h2>2. Accounts</h2>
-  <p>You are responsible for keeping your account credentials private and for activity performed through your account. Provide accurate account information and do not attempt to access another student's records or administrative functions.</p>
+    <h2>2. Accounts</h2>
+    <p>You are responsible for keeping your account credentials private and for activity performed through your account. Provide accurate account information and do not attempt to access another student's records or administrative functions. DrMCQ may require email verification and registered-device verification for protected account features.</p>
 
-  <h2>3. Question banks and content</h2>
-  <p>Question banks may contain original, licensed, user-submitted or otherwise permitted educational content. Users who upload content must have the right to publish it and must not knowingly upload content that infringes another party's rights. DrMCQ may unpublish or remove content when necessary.</p>
+    <h2>3. Question banks and content</h2>
+    <p>Question banks may contain original, licensed, user-submitted or otherwise permitted educational content. Users who upload content must have the right to publish it and must not knowingly upload content that infringes another party's rights. DrMCQ may unpublish or remove content when necessary.</p>
 
-  <h2>4. Exams and saved progress</h2>
-  <p>Exam scores are calculated from the answer key stored with each question. Errors or ambiguities in an uploaded question or answer key may affect the score. Saved results are linked to the account that submitted the exam, and question review can become unavailable if a referenced question bank is deleted or changed.</p>
+    <h2>4. Exams, progress and bookmarks</h2>
+    <p>Exam scores are calculated from the answer key stored with each question. Errors or ambiguities in an uploaded question or answer key may affect the score. Saved results are linked to the account that submitted the exam, and question review can become unavailable if a referenced question bank is deleted or changed. DrMCQ retains the ten most recent completed exam records. Bookmarks are personal copies organised into playlists; clearing a playlist removes those saved bookmarks but does not remove the source MCQs from the question bank.</p>
 
-  <h2>5. Dr Saab (AI-generated) explanations</h2>
-  <p>The “Dr Saab” feature provides brief, automatically generated learning support after an exam has been submitted. AI output may be inaccurate, incomplete or misleading. Always verify important medical facts against reliable textbooks, official guidance and qualified instructors. Do not use AI explanations to diagnose, treat or make decisions about patients.</p>
+    <h2>5. Dr Saab explanations</h2>
+    <p>The “Dr Saab” feature provides AI-generated learning support after a student selects an answer in practice or opens a submitted exam review. AI output may be inaccurate, incomplete or misleading. Explanations are available to students after generation checks and do not wait for routine administrator approval. Students may report an explanation they believe is incorrect, unclear or potentially unsafe. An administrator may edit, approve or withdraw a reported explanation.</p>
+    <p>Always verify important medical facts against reliable textbooks, official guidance and qualified instructors. Do not use AI explanations to diagnose, treat or make decisions about patients.</p>
 
-  <h2>6. Acceptable use</h2>
-  <p>Do not abuse the service, attempt to bypass account or usage limits, interfere with the site, or use the platform to upload unlawful or harmful content. Availability, question content and features may change as the platform develops.</p>
+    <h2>6. Premium subscriptions and payments</h2>
+    <p>Some course/year question banks and study features require Premium access. A student submits a payment request for a selected programme, academic year and plan. Wallet payments require administrator verification before access is activated. An activated subscription has a defined expiry date, which is displayed in the student's account profile. Access ends when the subscription expires unless it is renewed.</p>
+    <p>Students must submit accurate payment details and should not submit another person's transaction reference. DrMCQ may reject duplicate, invalid or unverifiable payment requests.</p>
 
-  <h2>7. Service limitations</h2>
-  <p>DrMCQ is provided for educational use. To the extent permitted by applicable law, the site is provided without a guarantee that all content is error-free or continuously available. These terms do not remove any rights that cannot lawfully be excluded.</p>
+    <h2>7. Acceptable use</h2>
+    <p>Do not abuse the service, attempt to bypass account or usage limits, interfere with the site, access protected data without permission, or upload unlawful or harmful content. Availability, question content and features may change as the platform develops.</p>
 
-  <h2>8. Changes to these terms</h2>
-  <p>These terms may be updated as features change. Continued use after an updated version is published means you are using the service under the current terms, subject to applicable law.</p>
-  <footer><a href="./">← Return to DrMCQ</a> · Educational use only; not medical advice.</footer>
-</main></body></html>
+    <h2>8. Service limitations</h2>
+    <p>DrMCQ is provided for educational use. To the extent permitted by applicable law, the site is provided without a guarantee that all content is error-free or continuously available. These terms do not remove any rights that cannot lawfully be excluded.</p>
+
+    <h2>9. Changes to these terms</h2>
+    <p>These terms may be updated as features change. The latest version will be available on this page.</p>
+  </main>
+  <footer class="page-footer">
+    <span>DrMCQ · Educational use only; not medical advice.</span>
+    <nav class="footer-links" aria-label="Information pages"><a href="./about.html">About DrMCQ</a><a href="./privacy.html">Privacy</a><a href="./">Home</a></nav>
+  </footer>
+</body>
+</html>

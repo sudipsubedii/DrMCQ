@@ -2,44 +2,64 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="DrMCQ privacy information for student accounts, exam progress and AI explanations.">
+  <meta name="description" content="DrMCQ privacy information for student accounts, exam progress, bookmarks and Dr Saab explanations.">
+  <meta name="theme-color" content="#f7faf8">
   <title>Privacy Policy · DrMCQ</title>
   <style>
-    :root{color-scheme:light dark;--bg:#f7faf8;--surface:#fff;--text:#17211b;--muted:#64736a;--line:#dce7df;--green:#1db75a}
-    @media(prefers-color-scheme:dark){:root{--bg:#101511;--surface:#171d19;--text:#edf5ef;--muted:#a0afa4;--line:#2b382f}}
-    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.7 system-ui,-apple-system,Segoe UI,sans-serif}
-    main{width:min(860px,calc(100% - 32px));margin:36px auto 60px;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:clamp(22px,5vw,52px)}
-    a{color:var(--green)}.brand{font-weight:850;letter-spacing:-.05em;font-size:24px}.brand span{color:var(--green)}.eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--green);font-weight:800;margin-top:28px}
-    h1{font-size:clamp(32px,6vw,46px);line-height:1.1;letter-spacing:-.055em;margin:8px 0 12px}h2{font-size:20px;letter-spacing:-.025em;margin-top:30px}p,li{color:var(--muted)}ul{padding-left:22px}footer{border-top:1px solid var(--line);margin-top:34px;padding-top:18px;font-size:12px;color:var(--muted)}
+    :root{color-scheme:light dark;--bg:#f5f8f6;--surface:#fff;--text:#17221b;--muted:#64736a;--line:#dce7df;--green:#15964a;--green-dark:#08783a;--shadow:0 18px 55px rgba(21,62,36,.07)}
+    @media(prefers-color-scheme:dark){:root{--bg:#101511;--surface:#171d19;--text:#edf5ef;--muted:#a0afa4;--line:#2b382f;--green:#52d77e;--green-dark:#74e198;--shadow:0 18px 55px rgba(0,0,0,.2)}}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 system-ui,-apple-system,Segoe UI,sans-serif}
+    .page-header{width:min(900px,calc(100% - 36px));margin:26px auto 0;display:flex;align-items:center;justify-content:space-between;gap:18px}
+    .brand img{display:block;width:154px;height:auto;max-height:58px;object-fit:contain;object-position:left center}
+    .back-link{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 15px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);text-decoration:none;font-size:13px;font-weight:750;white-space:nowrap}
+    main{width:min(900px,calc(100% - 36px));margin:24px auto 54px;background:var(--surface);border:1px solid var(--line);border-radius:26px;padding:clamp(24px,5vw,56px);box-shadow:var(--shadow)}
+    .eyebrow{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--green-dark);font-weight:850}
+    h1{font-size:clamp(34px,6vw,52px);line-height:1.1;letter-spacing:-.055em;margin:8px 0 12px}h2{font-size:20px;letter-spacing:-.025em;margin-top:32px;margin-bottom:8px}p,li{color:var(--muted)}p{margin:10px 0}ul{padding-left:22px}
+    .last-updated{font-size:13px;color:var(--muted)}a{color:var(--green-dark)}
+    .page-footer{width:min(900px,calc(100% - 36px));margin:0 auto 34px;padding:18px 0;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+    .footer-links{display:flex;gap:16px;flex-wrap:wrap}.footer-links a{color:var(--green-dark);text-decoration:none;font-weight:700}
+    @media(max-width:680px){.page-header{margin-top:16px}.brand img{width:122px}.back-link{min-height:39px;padding:0 11px;font-size:12px}main{margin-top:16px;border-radius:20px}.page-footer{align-items:flex-start;flex-direction:column}}
   </style>
 </head>
-<body><main>
-  <a class="brand" href="./">Dr<span>MCQ</span></a>
-  <div class="eyebrow">Your information</div>
-  <h1>Privacy Policy</h1>
-  <p>Last updated: 15 October 2026</p>
-  <p>This policy explains what DrMCQ processes when you sign in, practise questions, save an exam result, or request a Dr Saab explanation. DrMCQ is intended for educational revision of medical and dental multiple-choice questions.</p>
+<body>
+  <header class="page-header">
+    <a class="brand" href="./" aria-label="DrMCQ homepage"><picture><source srcset="./assets/logos/drmcq-dark.svg" media="(prefers-color-scheme: dark)"><img src="./assets/logos/drmcq-light.svg" alt="DrMCQ official logo" width="154" height="58"></picture></a>
+    <a class="back-link" href="./" aria-label="Back to DrMCQ homepage">← Back to DrMCQ</a>
+  </header>
+  <main>
+    <div class="eyebrow">Your information</div>
+    <h1>Privacy Policy</h1>
+    <p class="last-updated">Last updated: 15 December 2026</p>
+    <p>This policy explains what DrMCQ processes when you sign in, practise questions, save an exam result, bookmark an MCQ or request a Dr Saab explanation. DrMCQ is intended for educational revision of medical and dental multiple-choice questions.</p>
 
-  <h2>1. Account information</h2>
-  <p>DrMCQ uses Firebase Authentication for Google sign-in and email/password accounts. Firebase may process account identifiers, email address, display name, provider details and authentication events to provide sign-in and security features. Do not share your password or verification credentials.</p>
+    <h2>1. Account information</h2>
+    <p>DrMCQ uses Firebase Authentication for Google sign-in and email/password accounts. Firebase may process account identifiers, email address, display name, provider details and authentication events to provide sign-in and security features. Do not share your password or verification credentials.</p>
 
-  <h2>2. Exam progress</h2>
-  <p>When an exam is submitted while you are signed in, DrMCQ may save the programme, year, subject, score, answer counts, duration, submission time, and references to the question-bank items you answered. It stores question references instead of duplicating full question text in every result where those references are available. You can review or delete saved results from the Study progress section of your account. If a question bank is removed, a saved review may no longer be able to reload its questions.</p>
+    <h2>2. Exam progress</h2>
+    <p>When an exam is submitted while you are signed in, DrMCQ may save the programme, year, subject, score, answer counts, duration, submission time and references to the question-bank items you answered. It stores question references instead of duplicating full question text in every result where those references are available. You can review or delete saved results from the Study progress section of your account. Only the ten most recent completed exam records are retained.</p>
 
-  <h2>3. Dr Saab explanations</h2>
-  <p>If you select “Ask Dr Saab”, DrMCQ sends the question, answer choices, subject context and verified correct answer to its server. The server verifies the question against a published DrMCQ question bank, then may send the question and answer information to Cloudflare Workers AI to create a shared educational explanation. AI-generated explanations can be incomplete or incorrect and are for education, not clinical decision-making.</p>
-  <p>New explanation generations are limited to five per day for Free accounts and up to 100 per day for Premium accounts, subject to DrMCQ's global daily AI budget. Existing shared explanations may be reused without consuming a new-generation allowance. Cloudflare processes AI requests under its own terms and privacy policy. Read the <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">Cloudflare Privacy Policy</a>.</p>
+    <h2>3. Bookmarks</h2>
+    <p>When you bookmark a published question, DrMCQ saves a copy of its question text, options, answer and course/topic details to your account's bookmark collection. Bookmarks are organised into playlists by programme, academic year and subject. You can remove an individual bookmark or clear an entire playlist. Clearing a playlist removes the saved bookmark records; it does not delete the original question from its published question bank.</p>
 
-  <h2>4. Browser storage</h2>
-  <p>DrMCQ may use browser storage for preferences such as theme and for local-only data left by earlier versions. Avoid using a public or shared device for sensitive account activity, and sign out when finished.</p>
+    <h2>4. Dr Saab explanations</h2>
+    <p>If you select “Ask Dr Saab”, DrMCQ sends the question, answer choices, subject context and verified correct answer to its server. The server verifies the question against a published DrMCQ question bank, then may send the question and answer information to Cloudflare Workers AI to create a shared educational explanation. AI-generated explanations can be incomplete or incorrect and are for education, not clinical decision-making.</p>
+    <p>New explanation generations are limited to five per day for Free accounts and up to 100 per day for Premium accounts, subject to DrMCQ's global daily AI budget. Existing shared explanations may be reused without consuming a new-generation allowance. Students can report an explanation; reports may include the selected reason and optional details. Cloudflare processes AI requests under its own terms and privacy policy. Read the <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener noreferrer">Cloudflare Privacy Policy</a>.</p>
 
-  <h2>5. Sharing and security</h2>
-  <p>DrMCQ uses Firebase security rules to restrict account-specific exam history and administrative actions. Secrets used by the AI service are configured on the server rather than in page JavaScript. No online service can guarantee absolute security, so keep your account credentials private.</p>
+    <h2>5. Browser storage</h2>
+    <p>DrMCQ may use browser storage for preferences such as theme and for local-only data left by earlier versions. Avoid using a public or shared device for sensitive account activity, and sign out when finished.</p>
 
-  <h2>6. Deleting information</h2>
-  <p>You can delete individual saved exam results from the Study progress section. To request deletion of an account or ask a question about this policy, use the official DrMCQ social/contact channel made available by the site owner.</p>
+    <h2>6. Sharing and security</h2>
+    <p>DrMCQ uses Firebase security rules and protected server endpoints to restrict account-specific exam history, bookmarks and administrative actions. Secrets used by the AI service are configured on the server rather than in page JavaScript. No online service can guarantee absolute security, so keep your account credentials private.</p>
 
-  <h2>7. Changes</h2>
-  <p>This policy may be updated as DrMCQ features change. The latest version will be available on this page.</p>
-  <footer><a href="./">← Return to DrMCQ</a> · Educational use only; not medical advice.</footer>
-</main></body></html>
+    <h2>7. Deleting information</h2>
+    <p>You can delete individual saved exam results and bookmarks from the study library. You can also clear a bookmark playlist. To request deletion of an account or ask a question about this policy, use the official DrMCQ social/contact channel made available by the site owner.</p>
+
+    <h2>8. Changes</h2>
+    <p>This policy may be updated as DrMCQ features change. The latest version will be available on this page.</p>
+  </main>
+  <footer class="page-footer">
+    <span>DrMCQ · Educational use only; not medical advice.</span>
+    <nav class="footer-links" aria-label="Information pages"><a href="./about.html">About DrMCQ</a><a href="./terms.html">Terms</a><a href="./">Home</a></nav>
+  </footer>
+</body>
+</html>

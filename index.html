@@ -101,6 +101,33 @@
         </section>
       </section>
 
+      <section class="home-study-dashboard" id="homeStudyDashboard" aria-label="Your study dashboard">
+        <article class="home-dashboard-card home-study-card">
+          <div class="home-dashboard-card-head">
+            <div><span class="eyebrow">YOUR LEARNING</span><h2>Study progress</h2><p>Track your recent exam practice and verified accuracy.</p></div>
+            <button class="auth-text-btn" type="button" id="homeRefreshStudyProgress">Refresh</button>
+          </div>
+          <div id="homeStudyProgressMessage" class="home-dashboard-message" role="status" aria-live="polite">Sign in and verify this device to see your study progress.</div>
+          <div id="homeStudyProgressSummary" class="study-progress-summary home-study-progress-summary" aria-live="polite">
+            <div class="study-progress-metric"><strong>—</strong><span>Exams saved</span></div>
+            <div class="study-progress-metric"><strong>—</strong><span>Verified accuracy</span></div>
+            <div class="study-progress-metric"><strong>—</strong><span>Questions answered</span></div>
+          </div>
+          <div class="home-dashboard-subhead">Recent exams</div>
+          <div id="homeExamHistoryList" class="home-exam-history-list"><p class="history-empty">Your recent completed exams will appear here.</p></div>
+          <button class="button button-outline home-dashboard-signin" id="homeStudySignIn" type="button">Sign in to view study progress</button>
+        </article>
+        <article class="home-dashboard-card home-bookmark-card">
+          <div class="home-dashboard-card-head">
+            <div><span class="eyebrow">YOUR STUDY LIBRARY</span><h2>My bookmark playlists</h2><p>Keep important MCQs together by course, year and subject.</p></div>
+            <button class="auth-text-btn" type="button" id="homeOpenBookmarksBtn">Open library</button>
+          </div>
+          <div id="homeBookmarkMessage" class="home-dashboard-message" role="status" aria-live="polite">Sign in and verify this device to see your bookmarked MCQs.</div>
+          <div id="homeBookmarkPlaylistList" class="home-bookmark-playlist-list"><p class="history-empty">Your bookmark playlists will appear here.</p></div>
+          <button class="button button-outline home-dashboard-signin" id="homeBookmarkSignIn" type="button">Sign in to view bookmarks</button>
+        </article>
+      </section>
+
       <section class="stats-row" id="statsRow">
         <div><strong id="subjectCount">—</strong><span>Curriculum subjects</span></div><div><strong id="topicCount">—</strong><span>Study topics</span></div><div><strong id="bankCount">0</strong><span>Question banks</span></div><div><strong id="questionTotal">0</strong><span>Questions in banks</span></div>
       </section>
@@ -108,7 +135,7 @@
     <footer class="site-footer">
       <div class="footer-brand"><img id="footerBrandLogo" class="footer-brand-logo" src="./assets/logos/drmcq-light.svg" data-dark-src="./assets/logos/drmcq-dark.svg" alt="DrMCQ" width="76" height="82" loading="lazy" decoding="async"><small>Learn. Practice. Excel.</small><p>Focused MCQ practice for health-science students.</p></div>
       <div class="footer-links"><strong>Explore</strong><a href="#hero" id="footerHomeLink">Home</a><button type="button" id="curriculumNoteBtn">Curriculum notes</button></div>
-      <div class="footer-links"><strong>Information</strong><a href="#aboutDialog" id="footerAboutLink">About DrMCQ</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a></div>
+      <div class="footer-links"><strong>Information</strong><a href="./about.html" id="footerAboutLink">About DrMCQ</a><a href="./privacy.html">Privacy</a><a href="./terms.html">Terms</a></div>
       <div class="footer-social"><strong>Connect</strong><div class="social-links">
         <a href="https://www.facebook.com/profile.php?id=61596077401330" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8h3V4h-3c-3 0-5 2-5 5v2H6v4h3v5h4v-5h3l1-4h-4V9c0-.7.3-1 1-1Z"/></svg></a>
         <a href="https://www.instagram.com/drmcq.nepal?exln=cDU5NWU5enVmZDBr" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor" stroke="none"/></svg></a>
@@ -165,7 +192,7 @@
         <div class="ai-library-intro">
           <span class="eyebrow">SHARED MEDICAL KNOWLEDGE</span>
           <h3>Dr Saab Explanation Library</h3>
-          <p>Question-bank JSON files remain the source MCQs. New, complete explanations are published to students automatically after generation checks, saved in D1 and reused for the same question. Publication does not mean faculty verification.</p>
+          <p>Question-bank JSON files remain the source MCQs. New, complete explanations are published to students automatically after generation checks. This queue shows only explanations reported by students; admins can edit, approve or withdraw a reported explanation.</p>
         </div>
         <section class="ai-library-status-card" aria-labelledby="aiLibraryHeading">
           <div class="ai-library-status-copy">
@@ -175,28 +202,20 @@
           </div>
           <button class="button button-outline" id="checkAiLibraryBtn" type="button">Test D1 connection</button>
         </section>
-        <div class="ai-library-summary" id="aiLibrarySummary">
-          <div><strong id="aiCountTotal">—</strong><span>Total explanations</span></div>
-          <div><strong id="aiCountPending">—</strong><span>Published, not reviewed</span></div>
-          <div><strong id="aiCountApproved">—</strong><span>Approved</span></div>
-          <div><strong id="aiCountRejected">—</strong><span>Rejected</span></div>
-          <div><strong id="aiCountReported">—</strong><span>With student reports</span></div>
+        <div class="ai-library-summary ai-library-report-summary" id="aiLibrarySummary">
+          <div><strong id="aiCountReported">—</strong><span>Student-reported explanations</span></div>
         </div>
         <div class="ai-library-toolbar">
           <label class="manager-search"><span>⌕</span><input id="aiLibrarySearch" type="search" placeholder="Search questions, subjects or topics…"></label>
-          <select id="aiLibraryStatusFilter" aria-label="Filter Dr Saab explanations">
-            <option value="all" selected>All explanations</option>
-            <option value="unreviewed">Published, not reviewed</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="reported">Reported by students</option>
+          <select id="aiLibraryStatusFilter" aria-label="Dr Saab student reports">
+            <option value="reported" selected>Student reports only</option>
           </select>
           <button class="button button-outline" id="refreshAiLibrary" type="button">Refresh</button>
         </div>
         <nav id="aiLibraryBreadcrumbs" class="ai-library-breadcrumbs" aria-label="AI library folders"></nav>
         <p id="aiLibraryFolderHint" class="ai-library-folder-hint">Open a programme to browse its years, subjects and topics.</p>
         <div id="aiLibraryList" class="ai-library-list" aria-live="polite"><div class="empty-state">Connect D1, then refresh to view shared explanations.</div></div>
-        <p class="ai-library-footnote">New explanations are shared automatically after basic checks and are labelled AI-generated. Admins can review student reports and withdraw explanations from student access at any time.</p>
+        <p class="ai-library-footnote">AI explanations do not wait for routine admin approval. Review this queue only when students report a problem; edit the explanation, mark it reviewed, or withdraw it from student access.</p>
       </section>
       <section id="adminManagerPanel" class="admin-panel hidden" role="tabpanel">
         <div class="uploaded-manager-head"><div><strong>Question bank manager</strong><small>Browse by course → year → subject → topic → files. Manage each published or unpublished JSON bank inside its topic.</small></div><button class="button button-outline" id="refreshUploads" type="button">Refresh</button></div>

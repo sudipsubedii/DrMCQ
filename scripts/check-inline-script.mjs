@@ -3,7 +3,7 @@ import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 
 const html = fs.readFileSync("index.html", "utf8");
-for (const file of ["app.js", "exam-mode.js", "admin-tools.js", "payments-loader.js", "firebase-auth.js", "runtime.js", "json-import-worker.js", "functions/api/question-banks.js", "functions/api/ai-library.js", "functions/api/ask-explanation.js"]) {
+for (const file of ["app.js", "exam-mode.js", "admin-tools.js", "payments-loader.js", "firebase-auth.js", "runtime.js", "json-import-worker.js", "functions/api/bookmarks.js", "functions/api/question-banks.js", "functions/api/ai-library.js", "functions/api/ask-explanation.js"]) {
   const result = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
   if (result.status !== 0) throw new Error("Syntax check failed for " + file + ": " + (result.stderr || result.stdout));
 }
@@ -53,8 +53,42 @@ const aiLibraryFilterEnd = aiLibraryMarkup.indexOf("</select>", aiLibraryFilterS
 const aiLibraryFilterMarkup = aiLibraryFilterStart >= 0 && aiLibraryFilterEnd > aiLibraryFilterStart
   ? aiLibraryMarkup.slice(aiLibraryFilterStart, aiLibraryFilterEnd)
   : "";
-if (!aiLibraryFilterMarkup.includes('<option value="all" selected>All explanations</option>')) {
-  throw new Error("AI explanation library must default to All explanations so approved folders are visible.");
+if (!aiLibraryFilterMarkup.includes('<option value="reported" selected>Student reports only</option>') ||
+    aiLibraryFilterMarkup.includes('value="all"') ||
+    !aiLibraryHtmlSource.includes("Student-reported explanations")) {
+  throw new Error("The Dr Saab admin library must show only student-reported explanations.");
+}
+const aiLibraryApi = fs.readFileSync("functions/api/ai-library.js", "utf8");
+const aiLibraryAdmin = fs.readFileSync("admin-tools.js", "utf8");
+if (!aiLibraryApi.includes('const allowedStatuses = ["reported"]') ||
+    !aiLibraryApi.includes("reports: reportMap.get") ||
+    !aiLibraryApi.includes('body?.action === "edit"') ||
+    !aiLibraryAdmin.includes("ctx.editAiExplanation") ||
+    !aiLibraryAdmin.includes("Approve & keep visible") ||
+    !aiLibraryAdmin.includes("Withdraw")) {
+  throw new Error("Reported Dr Saab explanations must support admin editing, approval, and withdrawal.");
+}
+const homepageAppSource = fs.readFileSync("app.js", "utf8");
+const bookmarkApi = fs.readFileSync("functions/api/bookmarks.js", "utf8");
+if (!bookmarkApi.includes('url.searchParams.get("clearPlaylist")==="true"') ||
+    !bookmarkApi.includes("batch.map(document=>({delete:document.name}))") ||
+    !homepageAppSource.includes("async function clearBookmarkPlaylist") ||
+    !homepageAppSource.includes("This action cannot be undone")) {
+  throw new Error("Bookmark playlist clearing must be confirmed by the student and deleted securely on the server.");
+}
+if (!aiLibraryMarkup.includes('id="homeStudyDashboard"') ||
+    !aiLibraryMarkup.includes('id="homeStudyProgressSummary"') ||
+    !aiLibraryMarkup.includes('id="homeBookmarkPlaylistList"') ||
+    !homepageAppSource.includes("async function loadHomeDashboard") ||
+    !homepageAppSource.includes("drmcq-study-progress-updated")) {
+  throw new Error("Homepage study progress and bookmark playlists must reuse the signed-in student's saved data.");
+}
+if (!aiLibraryMarkup.includes('href="./about.html"') ||
+    !fs.existsSync("about.html") ||
+    !fs.readFileSync("about.html", "utf8").includes('alt="DrMCQ official logo"') ||
+    !fs.readFileSync("privacy.html", "utf8").includes('alt="DrMCQ official logo"') ||
+    !fs.readFileSync("terms.html", "utf8").includes('alt="DrMCQ official logo"')) {
+  throw new Error("About, Privacy and Terms must be full pages with the official DrMCQ logo.");
 }
 const productionAiMigration = fs.readFileSync("migrations/0001_production_ai_library.sql", "utf8");
 const previewAiMigration = fs.readFileSync("migrations/0001_preview_ai_library.sql", "utf8");

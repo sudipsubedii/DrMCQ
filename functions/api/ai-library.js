@@ -50,17 +50,15 @@ export async function onRequestGet({ request, env }) {
   const action = url.searchParams.get("action") || "health";
 
   if (action === "folders" || action === "list") {
-    const status = url.searchParams.get("status") || "all";
-    const allowedStatuses = ["all", "unreviewed", "approved", "rejected", "reported"];
+    const status = url.searchParams.get("status") || "reported";
+    const allowedStatuses = ["reported"];
     if (!allowedStatuses.includes(status)) return json({ error: "INVALID_STATUS" }, 400);
     const search = String(url.searchParams.get("q") || "").trim().slice(0, 120);
     const where = [];
     const binds = [];
-    if (status !== "all" && status !== "reported") {
-      where.push("e.verification_status = ?");
-      binds.push(status);
-    }
-    if (status === "reported") where.push("EXISTS (SELECT 1 FROM ai_explanation_reports r WHERE r.explanation_id = e.explanation_id)");
+    // The administrator queue is report-driven. Routine AI publications do not
+    // require approval and are not listed here unless a student reports them.
+    where.push("EXISTS (SELECT 1 FROM ai_explanation_reports r WHERE r.explanation_id = e.explanation_id)");
     if (search) {
       where.push("(LOWER(q.question_text) LIKE ? OR LOWER(q.subject) LIKE ? OR LOWER(q.topic) LIKE ? OR LOWER(q.program) LIKE ?)");
       const term = "%" + search.toLocaleLowerCase("en").replace(/[%_\\]/g, value => "\\" + value) + "%";
@@ -87,7 +85,7 @@ export async function onRequestGet({ request, env }) {
         // Status filtering is applied only after the admin opens a topic.
         const folderWhere = [];
         const folderBinds = [];
-        if (status === "reported") folderWhere.push("EXISTS (SELECT 1 FROM ai_explanation_reports r WHERE r.explanation_id = e.explanation_id)");
+        folderWhere.push("EXISTS (SELECT 1 FROM ai_explanation_reports r WHERE r.explanation_id = e.explanation_id)");
         if (search) {
           folderWhere.push("(LOWER(q.question_text) LIKE ? OR LOWER(q.subject) LIKE ? OR LOWER(q.topic) LIKE ? OR LOWER(q.program) LIKE ?)");
           const term = "%" + search.toLocaleLowerCase("en").replace(/[%_\\]/g, value => "\\" + value) + "%";
@@ -157,7 +155,28 @@ export async function onRequestGet({ request, env }) {
           ${clause}
         `).bind(...binds).first()
       ]);
-      const explanations = (rows?.results || []).map(row => {
+      const resultRows = rows?.results || [];
+      const explanationIds = resultRows.map(row => String(row.explanation_id || "")).filter(Boolean);
+      const reportMap = new Map();
+      if (explanationIds.length) {
+        const placeholders = explanationIds.map(() => "?").join(", ");
+        const reportRows = await env.DB.prepare(`
+          SELECT explanation_id, reason, details, created_at
+          FROM ai_explanation_reports
+          WHERE explanation_id IN (${placeholders})
+          ORDER BY created_at DESC
+        `).bind(...explanationIds).all();
+        for (const report of reportRows?.results || []) {
+          const key = String(report.explanation_id || "");
+          if (!reportMap.has(key)) reportMap.set(key, []);
+          reportMap.get(key).push({
+            reason: String(report.reason || "incorrect"),
+            details: String(report.details || ""),
+            createdAt: String(report.created_at || "")
+          });
+        }
+      }
+      const explanations = resultRows.map(row => {
         let explanation = {};
         try { explanation = JSON.parse(row.explanation_json || "{}"); } catch {}
         let options = [];
@@ -178,6 +197,7 @@ export async function onRequestGet({ request, env }) {
           correctOption: Number(row.correct_option_index),
           verificationStatus: row.verification_status,
           reportCount: Math.max(0, Number(row.report_count) || 0),
+          reports: reportMap.get(String(row.explanation_id || "")) || [],
           reviewedAt: row.reviewed_at,
           createdAt: row.created_at
         };
@@ -229,7 +249,7 @@ export async function onRequestGet({ request, env }) {
   }
 }
 
-async function appendAiReviewAuditEvent(env, user, explanationId, status) {
+async function appendAiReviewAuditEvent(env, user, explanationId, action, metadata = {}) {
   if (!env.DB || typeof env.DB.prepare !== "function") throw new Error("ADMIN_AUDIT_UNAVAILABLE");
   await env.DB.prepare(`
     CREATE TABLE IF NOT EXISTS admin_audit_events (
@@ -251,10 +271,10 @@ async function appendAiReviewAuditEvent(env, user, explanationId, status) {
     crypto.randomUUID(),
     user.uid,
     String(user.email || "").slice(0, 254),
-    "ai-explanation.review",
+    "ai-explanation." + String(action || "review").slice(0, 40),
     "ai-explanation",
     explanationId,
-    JSON.stringify({ status }).slice(0, 500),
+    JSON.stringify(metadata).slice(0, 500),
     new Date().toISOString()
   ).run();
 }
@@ -295,13 +315,49 @@ export async function onRequestPost({ request, env }) {
   }
   if (!admin) return json({ error: "ADMIN_REQUIRED" }, 403);
   const explanationId = String(body?.explanationId || "");
+  if (!/^[A-Za-z0-9-]{20,64}$/.test(explanationId)) {
+    return json({ error: "INVALID_EXPLANATION_ID", message: "Choose a valid shared explanation." }, 400);
+  }
+  if (body?.action === "edit") {
+    const text = typeof body.text === "string" ? body.text.trim() : "";
+    if (text.length < 30 || text.length > 5000) {
+      return json({ error: "INVALID_EXPLANATION_TEXT", message: "The edited explanation must contain between 30 and 5,000 characters." }, 400);
+    }
+    const editedAt = new Date().toISOString();
+    try {
+      const existing = await env.DB.prepare(
+        "SELECT explanation_json FROM ai_explanations WHERE explanation_id = ? LIMIT 1"
+      ).bind(explanationId).first();
+      if (!existing) return json({ error: "EXPLANATION_NOT_FOUND" }, 404);
+      let explanationData = {};
+      try { explanationData = JSON.parse(existing.explanation_json || "{}"); } catch {}
+      const updatedExplanation = {
+        ...explanationData,
+        text,
+        adminEditedAt: editedAt,
+        adminEditedBy: auth.user.uid
+      };
+      await appendAiReviewAuditEvent(env, auth.user, explanationId, "edit", { textLength: text.length });
+      const updated = await env.DB.prepare(`
+        UPDATE ai_explanations
+        SET explanation_json = ?, updated_at = ?
+        WHERE explanation_id = ?
+        RETURNING explanation_id, verification_status
+      `).bind(JSON.stringify(updatedExplanation), editedAt, explanationId).first();
+      if (!updated) return json({ error: "EXPLANATION_NOT_FOUND" }, 404);
+      return json({ ok: true, explanationId: updated.explanation_id, status: updated.verification_status, editedAt });
+    } catch (error) {
+      console.error("DrMCQ AI explanation edit failed:", error);
+      return json({ error: "Could not save the edited explanation." }, 502);
+    }
+  }
   const status = String(body?.status || "");
   if (!/^[A-Za-z0-9-]{20,64}$/.test(explanationId) || !["approved", "rejected"].includes(status)) {
     return json({ error: "INVALID_REVIEW", message: "Choose an explanation and approve or reject it." }, 400);
   }
   const reviewedAt = new Date().toISOString();
   try {
-    await appendAiReviewAuditEvent(env, auth.user, explanationId, status);
+    await appendAiReviewAuditEvent(env, auth.user, explanationId, "review", { status });
   } catch (error) {
     console.error("DrMCQ AI library audit log unavailable:", error);
     return json({ error: "ADMIN_AUDIT_UNAVAILABLE", message: "The audit log is unavailable. No review change was made." }, 503);

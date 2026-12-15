@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
 const generated = path.join(dist, "assets", "build");
 const publicFiles = [
-  "index.html", "privacy.html", "terms.html", "offline.html", "manifest.webmanifest", "json-import-worker.js",
+  "index.html", "about.html", "privacy.html", "terms.html", "offline.html", "manifest.webmanifest", "json-import-worker.js",
   "_headers", "sw.js", "curriculum.json", "service-worker-register.js", "functions", "assets", "payment-qr"
 ];
 
@@ -83,7 +83,7 @@ for (const [file, meta] of Object.entries(outputs)) {
   if (meta.entryPoint) addStaticDependencies(file);
 }
 const appShell = [
-  "/", "/index.html", "/offline.html", "/manifest.webmanifest", "/curriculum.json",
+  "/", "/index.html", "/about.html", "/privacy.html", "/terms.html", "/offline.html", "/manifest.webmanifest", "/curriculum.json",
   ...[...precache].map(file => "/" + path.relative(dist, path.join(root, file)).split(path.sep).join("/"))
 ];
 const swPath = path.join(dist, "sw.js");
