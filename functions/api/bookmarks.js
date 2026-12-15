@@ -67,7 +67,45 @@ export async function onRequestPost({request,env}) {
 }
 export async function onRequestDelete({request,env}) {
   const auth=await authorize(request,env);if(auth.response)return auth.response;
-  const id=new URL(request.url).searchParams.get("bookmarkId")||"";
+  const url=new URL(request.url);
+  if(url.searchParams.get("clearPlaylist")==="true"){
+    const program=String(url.searchParams.get("program")||"");
+    const year=String(url.searchParams.get("year")||"");
+    const subject=String(url.searchParams.get("subject")||"");
+    if(!["MBBS","BDS","BSC_NURSING","BMLT","BPT"].includes(program)||
+       !/^\\d{1,2}$/.test(year)||!subject||subject.length>120){
+      return json({error:"INVALID_BOOKMARK_PLAYLIST",message:"Choose a valid bookmark playlist to clear."},400);
+    }
+    try{
+      const collectionPath=`users/${encodeURIComponent(auth.user.uid)}/bookmarks`;
+      const documents=[];
+      let pageToken=null;
+      do{
+        const params=new URLSearchParams({pageSize:"1000"});
+        if(pageToken)params.set("pageToken",pageToken);
+        const page=await firestoreFetch(env,collectionPath+"?"+params.toString());
+        documents.push(...(page?.documents||[]));
+        pageToken=page?.nextPageToken||null;
+      }while(pageToken);
+      const matching=documents.filter(document=>{
+        const fields=decodeFields(document?.fields||{});
+        return String(fields.program||"")===program&&
+          String(fields.year||"")===year&&String(fields.subject||"")===subject;
+      });
+      for(let offset=0;offset<matching.length;offset+=450){
+        const batch=matching.slice(offset,offset+450);
+        await firestoreFetch(env,":commit",{
+          method:"POST",
+          body:{writes:batch.map(document=>({delete:document.name}))}
+        });
+      }
+      return json({ok:true,deletedCount:matching.length,playlist:{program,year,subject}});
+    }catch(error){
+      console.error("DrMCQ bookmark playlist clear failed:",error);
+      return json({error:"BOOKMARK_PLAYLIST_CLEAR_FAILED",message:"Could not clear this playlist completely. Refresh your bookmarks and check which questions remain."},502);
+    }
+  }
+  const id=url.searchParams.get("bookmarkId")||"";
   if(!/^[A-Za-z0-9_-]{1,100}$/.test(id))return json({error:"INVALID_BOOKMARK_ID"},400);
   try {
     await firestoreFetch(env,`users/${encodeURIComponent(auth.user.uid)}/bookmarks/${encodeURIComponent(id)}`,{method:"DELETE"});

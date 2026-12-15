@@ -660,7 +660,7 @@ async function checkAiLibrary() {
   return protectedApiRequest("/api/ai-library?action=health");
 }
 async function listAiExplanations({
-  status="all",query="",limit=30,offset=0,program="",year="",subject="",topic=""
+  status="reported",query="",limit=30,offset=0,program="",year="",subject="",topic=""
 }={}) {
   requireTrustedDevice();
   const isTopic = Boolean(program && year && subject && topic);
@@ -684,6 +684,13 @@ async function reviewAiExplanation(explanationId, status) {
   return protectedApiRequest("/api/ai-library", {
     method: "POST",
     body: { explanationId: String(explanationId), status: String(status) }
+  });
+}
+async function editAiExplanation(explanationId, text) {
+  requireTrustedDevice();
+  return protectedApiRequest("/api/ai-library", {
+    method: "POST",
+    body: { action: "edit", explanationId: String(explanationId), text: String(text) }
   });
 }
 async function loadBankQuestionById(bankId, questionId) {
@@ -977,11 +984,20 @@ async function initializeDrMCQAuth() {
     auth = getAuth(app);
     // Persist the Firebase session across page loads before resolving any OAuth redirect.
     await setPersistence(auth, browserLocalPersistence);
-    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, loadFreeSampleQuestions, checkAiLibrary, listAiExplanations, reviewAiExplanation, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
+    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, loadFreeSampleQuestions, checkAiLibrary, listAiExplanations, reviewAiExplanation, editAiExplanation, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
     async function saveBookmark(bookmark) { return protectedApiRequest("/api/bookmarks", { method: "POST", body: { action: "save", bookmark } }); }
 async function listMyBookmarks() { const data = await protectedApiRequest("/api/bookmarks"); return Array.isArray(data.bookmarks) ? data.bookmarks : []; }
 async function deleteMyBookmark(bookmarkId) { await protectedApiRequest("/api/bookmarks?bookmarkId=" + encodeURIComponent(bookmarkId), { method: "DELETE" }); return true; }
-window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, saveBookmark, listMyBookmarks, deleteMyBookmark };
+async function clearMyBookmarkPlaylist(program, year, subject) {
+  const params = new URLSearchParams({
+    clearPlaylist: "true",
+    program: String(program || ""),
+    year: String(year || ""),
+    subject: String(subject || "")
+  });
+  return protectedApiRequest("/api/bookmarks?" + params.toString(), { method: "DELETE" });
+}
+window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, saveBookmark, listMyBookmarks, deleteMyBookmark, clearMyBookmarkPlaylist };
     window.drmcqAuth = {
       getCurrentUser: () => auth?.currentUser || null,
       isDeviceAuthorized: () => deviceAccessAuthorized,

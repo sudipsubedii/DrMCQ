@@ -112,29 +112,43 @@ function renderAiExplanationCard(item){
  });
  const answer=aiLibraryNode("p","ai-explanation-correct","Stored answer: "+(item.correctAnswer||"Option "+String.fromCharCode(65+(Number(item.correctOption)||0))));
  const explanation=aiLibraryNode("div","ai-explanation-content",item.text||"No explanation text was saved.");
+ const reportPanel=aiLibraryNode("section","ai-student-reports");
+ const reportHeading=aiLibraryNode("strong","","Student reports ("+(Number(item.reportCount)||0)+")");
+ reportPanel.append(reportHeading);
+ (Array.isArray(item.reports)?item.reports:[]).forEach(report=>{
+  const reportRow=aiLibraryNode("div","ai-student-report");
+  const reasonLabel=({incorrect:"Incorrect or misleading",unclear:"Unclear explanation",unsafe:"Potentially unsafe"})[report.reason]||String(report.reason||"Student report");
+  const reason=aiLibraryNode("strong","",reasonLabel);
+  reportRow.append(reason);
+  if(report.details)reportRow.append(aiLibraryNode("p","",report.details));
+  const date=String(report.createdAt||"").replace("T"," ").slice(0,16);
+  if(date)reportRow.append(aiLibraryNode("small","",date));
+  reportPanel.append(reportRow);
+ });
+ if(!item.reports?.length)reportPanel.append(aiLibraryNode("small","","No report details were returned."));
+ const editPanel=aiLibraryNode("div","ai-explanation-edit hidden");
+ const editLabel=aiLibraryNode("label","ai-explanation-edit-label","Edit the explanation text");
+ const editor=document.createElement("textarea");editor.className="ai-explanation-edit-input";editor.dataset.aiEditText="true";editor.rows=8;editor.maxLength=5000;editor.value=String(item.text||"");editor.setAttribute("aria-label","Edit Dr Saab explanation text");
+ editLabel.append(editor);
+ const editActions=aiLibraryNode("div","ai-explanation-review-actions");
+ const saveEdit=aiLibraryNode("button","button button-primary","Save edit");saveEdit.type="button";saveEdit.dataset.aiSaveEdit="true";
+ const cancelEdit=aiLibraryNode("button","button button-outline","Cancel");cancelEdit.type="button";cancelEdit.dataset.aiCancelEdit="true";
+ editActions.append(saveEdit,cancelEdit);editPanel.append(editLabel,editActions);
  const footer=aiLibraryNode("div","ai-explanation-card-footer");
- const reports=aiLibraryNode("small","",(Number(item.reportCount)||0)+" student report"+((Number(item.reportCount)||0)===1?"":"s"));
- footer.append(reports);
- const fingerprint=aiLibraryNode("small","","Question fingerprint: "+String(item.questionHash||"").slice(0,16)+"…");
- footer.append(fingerprint);
- if(item.verificationStatus!=="rejected"){
-  const actions=aiLibraryNode("div","ai-explanation-review-actions");
-  if(item.verificationStatus!=="approved"){
-   const approve=aiLibraryNode("button","button button-primary","Mark reviewed");
-   approve.type="button";approve.dataset.aiReview="approved";actions.append(approve);
-  }
-  const reject=aiLibraryNode("button","button button-outline","Withdraw from students");
-  reject.type="button";reject.dataset.aiReview="rejected";actions.append(reject);
-  footer.append(actions);
- }
- card.append(header,question,options,answer,explanation,footer);
+ footer.append(aiLibraryNode("small","", "Question fingerprint: "+String(item.questionHash||"").slice(0,16)+"…"));
+ const actions=aiLibraryNode("div","ai-explanation-review-actions");
+ const edit=aiLibraryNode("button","button button-outline","Edit explanation");edit.type="button";edit.dataset.aiEdit="true";actions.append(edit);
+ const approve=aiLibraryNode("button","button button-primary","Approve & keep visible");approve.type="button";approve.dataset.aiReview="approved";actions.append(approve);
+ const withdraw=aiLibraryNode("button","button button-outline","Withdraw");withdraw.type="button";withdraw.dataset.aiReview="rejected";actions.append(withdraw);
+ footer.append(actions);
+ card.append(header,question,options,answer,explanation,reportPanel,editPanel,footer);
  return card;
 }
 async function renderAiLibrary({append=false}={}){
  const host=ctx.$("#aiLibraryList");
  if(!host)return;
  const renderRun=++aiLibraryRenderRun;
- const status=ctx.$("#aiLibraryStatusFilter")?.value||"all";
+ const status=ctx.$("#aiLibraryStatusFilter")?.value||"reported";
  const query=ctx.$("#aiLibrarySearch")?.value||"";
  renderAiLibraryBreadcrumbs();
  const hint=ctx.$("#aiLibraryFolderHint");
@@ -270,19 +284,42 @@ function bindAdminEvents(){
   }
   const more=event.target.closest("[data-ai-load-more]");
   if(more){more.disabled=true;more.textContent="Loading…";await renderAiLibrary({append:true});return;}
+  const card=event.target.closest("[data-explanation-id]");
+  if(!card)return;
+  const explanationId=card.dataset.explanationId;
+  const editButton=event.target.closest("[data-ai-edit]");
+  if(editButton){
+   const panel=card.querySelector(".ai-explanation-edit");
+   panel?.classList.toggle("hidden");
+   panel?.querySelector("[data-ai-edit-text]")?.focus();
+   return;
+  }
+  const cancelEdit=event.target.closest("[data-ai-cancel-edit]");
+  if(cancelEdit){card.querySelector(".ai-explanation-edit")?.classList.add("hidden");return;}
+  const saveEdit=event.target.closest("[data-ai-save-edit]");
+  if(saveEdit){
+   const editor=card.querySelector("[data-ai-edit-text]");
+   const text=editor?.value?.trim()||"";
+   if(text.length<30||text.length>5000){ctx.showToast("The edited explanation must contain between 30 and 5,000 characters.");editor?.focus();return;}
+   saveEdit.disabled=true;saveEdit.textContent="Saving…";
+   try{
+    await ctx.editAiExplanation(explanationId,text);
+    ctx.showToast("Dr Saab explanation updated. It remains visible to students unless you withdraw it.");
+    await renderAiLibrary();
+   }catch(error){ctx.showToast(error.message||"Could not save this explanation.");saveEdit.disabled=false;saveEdit.textContent="Save edit";}
+   return;
+  }
   const button=event.target.closest("[data-ai-review]");
   if(!button)return;
-  const card=button.closest("[data-explanation-id]");
-  const explanationId=card?.dataset.explanationId;
   const status=button.dataset.aiReview;
-  if(!explanationId||!["approved","rejected"].includes(status))return;
-  if(status==="rejected"&&!confirm("Reject this shared explanation? It will no longer be shown to students."))return;
-  button.disabled=true;button.textContent=status==="approved"?"Approving…":"Rejecting…";
+  if(!["approved","rejected"].includes(status))return;
+  if(status==="rejected"&&!confirm("Withdraw this explanation from student access? Students will no longer see it. Continue?"))return;
+  button.disabled=true;button.textContent=status==="approved"?"Approving…":"Withdrawing…";
   try{
    await ctx.reviewAiExplanation(explanationId,status);
-   ctx.showToast(status==="approved"?"Explanation approved and marked as reviewed.":"Explanation rejected and hidden from students.");
+   ctx.showToast(status==="approved"?"Reported explanation approved.":"Reported explanation withdrawn from students.");
    await renderAiLibrary();
-  }catch(error){ctx.showToast(error.message||"Could not update this explanation.");button.disabled=false;button.textContent=status==="approved"?"Approve":"Reject";}
+  }catch(error){ctx.showToast(error.message||"Could not update this explanation.");button.disabled=false;button.textContent=status==="approved"?"Approve & keep visible":"Withdraw";}
  });
  const aiCheckButton=ctx.$("#checkAiLibraryBtn");
  const aiStatus=ctx.$("#aiLibraryStatus");
