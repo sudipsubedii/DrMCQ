@@ -98,10 +98,69 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v16"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v17"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
   assert.match(auth, /setInterval\(periodicDeviceVerification, 60000\)/);
   assert.match(auth, /if \(document\.hidden \|\| !auth\?\.currentUser/);
+});
+
+
+test("homepage dashboard reuses private progress and bookmarks in two responsive panels", async () => {
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
+  assert.match(html, /id="homeStudyDashboard"/);
+  assert.match(html, /id="homeStudyProgressSummary"/);
+  assert.match(html, /id="homeBookmarkPlaylistList"/);
+  assert.match(html, /id="statsRow"/);
+  assert.ok(html.indexOf('id="homeStudyDashboard"') < html.indexOf('id="statsRow"'));
+  assert.match(app, /async function loadHomeDashboard/);
+  assert.match(app, /listMyExamResults()/);
+  assert.match(app, /listMyBookmarks()/);
+  assert.match(styles, /\.home-study-dashboard\{[\s\S]*?grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(styles, /@media\(max-width:760px\)\{[\s\S]*?\.home-study-dashboard\{grid-template-columns:1fr/);
+});
+
+test("bookmark playlist clearing requires confirmation and deletes only matching saved MCQs", async () => {
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../../functions/api/bookmarks.js", import.meta.url), "utf8");
+  assert.match(app, /async function clearBookmarkPlaylist/);
+  assert.match(app, /if\(!window\.confirm\(message\)\)return/);
+  assert.match(app, /This action cannot be undone/);
+  assert.match(auth, /async function clearMyBookmarkPlaylist/);
+  assert.match(api, /clearPlaylist/);
+  assert.match(api, /batch\.map\(document=>\(\{delete:document\.name\}\)\)/);
+  assert.match(app, /The playlist has been removed/);
+});
+
+test("Dr Saab admin queue only lists student reports and supports editing, approval and withdrawal", async () => {
+  const api = await readFile(new URL("../../functions/api/ai-library.js", import.meta.url), "utf8");
+  const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
+  const admin = await readFile(new URL("../../admin-tools.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  assert.match(api, /const allowedStatuses = \["reported"\]/);
+  assert.match(api, /EXISTS \(SELECT 1 FROM ai_explanation_reports/);
+  assert.match(api, /reports: reportMap\.get/);
+  assert.match(api, /body\?\.action === "edit"/);
+  assert.match(auth, /async function editAiExplanation/);
+  assert.match(admin, /Student reports \(/);
+  assert.match(admin, /data-ai-edit/);
+  assert.match(admin, /Approve & keep visible/);
+  assert.match(admin, /Withdraw/);
+  assert.match(html, /Student reports only/);
+  assert.doesNotMatch(html, /Published, not reviewed/);
+});
+
+test("About, Privacy and Terms are built as official full-page resources", async () => {
+  const build = await readFile(new URL("../../scripts/build.mjs", import.meta.url), "utf8");
+  for (const file of ["about.html", "privacy.html", "terms.html"]) {
+    const html = await readFile(new URL("../../" + file, import.meta.url), "utf8");
+    assert.match(html, /alt="DrMCQ official logo"/);
+    assert.match(html, /Back to DrMCQ/);
+    assert.match(html, /href="\.\/"/);
+    assert.match(build, new RegExp('"'+file.replace(".","\\.")+'"'));
+  }
 });

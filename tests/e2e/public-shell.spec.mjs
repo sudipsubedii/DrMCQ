@@ -76,15 +76,47 @@ test("premium crown loads the transparent reference PNG when shown", async ({ pa
   await expect(page.locator("#studyPremiumBadge .premium-crown-icon")).toBeVisible();
 });
 
-test("About DrMCQ footer link opens a keyboard-accessible dialog", async ({ page }) => {
+test("homepage shows study progress and bookmark playlists side by side above the site statistics", async ({ page }) => {
   await page.goto("/");
-  if (await page.locator("#authDialog").isVisible()) await page.locator("#authCloseBtn").click();
-  await page.locator("#footerAboutLink").click();
-  const dialog = page.locator("#aboutDialog");
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("MBBS");
-  await expect(dialog).toContainText("B.Sc. Nursing");
-  await expect(dialog).toContainText("Exam Mode");
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
+  const dashboard = page.locator("#homeStudyDashboard");
+  await expect(dashboard).toBeVisible();
+  await expect(page.locator("#homeStudyProgressSummary")).toBeVisible();
+  await expect(page.locator("#homeBookmarkPlaylistList")).toBeVisible();
+  const desktop = await page.evaluate(() => {
+    const dashboard = document.querySelector("#homeStudyDashboard");
+    const stats = document.querySelector("#statsRow");
+    const columns = getComputedStyle(dashboard).gridTemplateColumns.split(" ").length;
+    return {
+      columns,
+      dashboardBottom: dashboard.getBoundingClientRect().bottom,
+      statsTop: stats.getBoundingClientRect().top
+    };
+  });
+  expect(desktop.columns).toBe(2);
+  expect(desktop.statsTop).toBeGreaterThan(desktop.dashboardBottom);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileColumns = await dashboard.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length);
+  expect(mobileColumns).toBe(1);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+  expect(overflow).toBe(false);
+});
+
+test("About, Privacy and Terms are full responsive pages with the official logo and a home link", async ({ page }) => {
+  for (const [path, title] of [
+    ["/about.html", "About DrMCQ"],
+    ["/privacy.html", "Privacy Policy"],
+    ["/terms.html", "Terms of Use"]
+  ]) {
+    await page.goto(path);
+    await expect(page.locator("h1")).toContainText(title);
+    await expect(page.locator('img[alt="DrMCQ official logo"]')).toBeVisible();
+    const back = page.locator(".back-link");
+    await expect(back).toHaveAttribute("href", "./");
+    await expect(back).toContainText("Back to DrMCQ");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(overflow).toBe(false);
+  }
+  await page.goto("/about.html");
+  await expect(page.locator("body")).toContainText("Dr Saab explanations");
+  await expect(page.locator("body")).toContainText("Bookmark playlists");
 });

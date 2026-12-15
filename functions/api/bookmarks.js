@@ -70,10 +70,10 @@ export async function onRequestDelete({request,env}) {
   const url=new URL(request.url);
   if(url.searchParams.get("clearPlaylist")==="true"){
     const program=String(url.searchParams.get("program")||"");
-    const year=String(url.searchParams.get("year")||"");
+    const year=Number(url.searchParams.get("year"));
     const subject=String(url.searchParams.get("subject")||"");
     if(!["MBBS","BDS","BSC_NURSING","BMLT","BPT"].includes(program)||
-       !/^\\d{1,2}$/.test(year)||!subject||subject.length>120){
+       !Number.isInteger(year)||year<1||year>8||!subject||subject.length>120){
       return json({error:"INVALID_BOOKMARK_PLAYLIST",message:"Choose a valid bookmark playlist to clear."},400);
     }
     try{
@@ -90,7 +90,7 @@ export async function onRequestDelete({request,env}) {
       const matching=documents.filter(document=>{
         const fields=decodeFields(document?.fields||{});
         return String(fields.program||"")===program&&
-          String(fields.year||"")===year&&String(fields.subject||"")===subject;
+          Number(fields.year)===year&&String(fields.subject||"")===subject;
       });
       for(let offset=0;offset<matching.length;offset+=450){
         const batch=matching.slice(offset,offset+450);

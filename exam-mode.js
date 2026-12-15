@@ -177,7 +177,7 @@ async function persistExamResult(reason, correctCount){
   const compactAnswers=ctx.activeQuestions.map((q,i)=>({bankId:q.bankId||"",questionId:q.questionId||"",selectedOption:Object.prototype.hasOwnProperty.call(ctx.examAnswers,i)?ctx.examAnswers[i]:null,correct:Object.prototype.hasOwnProperty.call(ctx.examAnswers,i)?ctx.examAnswers[i]===q.correct_option:null}));
   const reviewAvailable=compactAnswers.length===total&&compactAnswers.every(a=>a.bankId&&a.questionId);
   const saved=await window.drmcqProgress?.saveExamResult?.({program:ctx.path.program,year:ctx.path.year,subject:ctx.path.subject,totalQuestions:total,answeredCount,correctCount,incorrectCount:Math.max(0,answeredCount-correctCount),unansweredCount,percent:Math.round(correctCount/Math.max(1,total)*100),endReason:reason,durationSeconds:ctx.examStartedAt?Math.round((Date.now()-ctx.examStartedAt)/1000):0,reviewAvailable,answers:reviewAvailable?compactAnswers:[]});
-  if(saved){ctx.activeExamResultId=saved.id;ctx.examScoreStatus=saved.scoreVerified===false?"unavailable":"verified";ctx.score=saved.scoreVerified===false?null:(Number(saved.correctCount)||0);if(ctx.isExamResult)ctx.renderQuestion();if(saved.retentionApplied===false)ctx.showToast(saved.retentionWarning||"Exam saved, but older history could not be cleaned up yet.");else ctx.showToast(saved.scoreVerified===false?"Exam saved; its score could not be verified against published questions.":"Exam saved and its score verified.");return saved;}
+  if(saved){ctx.activeExamResultId=saved.id;ctx.examScoreStatus=saved.scoreVerified===false?"unavailable":"verified";ctx.score=saved.scoreVerified===false?null:(Number(saved.correctCount)||0);if(ctx.isExamResult)ctx.renderQuestion();window.dispatchEvent(new Event("drmcq-study-progress-updated"));if(saved.retentionApplied===false)ctx.showToast(saved.retentionWarning||"Exam saved, but older history could not be cleaned up yet.");else ctx.showToast(saved.scoreVerified===false?"Exam saved; its score could not be verified against published questions.":"Exam saved and its score verified.");return saved;}
   return null;
  }catch(error){console.warn("DrMCQ could not save exam history:",error);ctx.examScoreStatus="unavailable";ctx.score=null;if(ctx.isExamResult)ctx.renderQuestion();const permissionsDenied=error.code==="permission-denied"||/insufficient permissions/i.test(error.message||"");ctx.showToast(permissionsDenied?"Firestore blocked saving exam history. Publish the users/{UID}/examResults rule from GitHub main/firestore.rules in Firebase Console → Firestore Database → Rules, then try another exam.":"Exam finished, but progress could not be saved: "+(error.message||"check your connection and Firestore rules."));return null;}
 }
@@ -240,7 +240,7 @@ async function openSavedExam(resultId){
 }
 async function deleteSavedExam(resultId){
  if(!confirm("Delete this saved exam result from your study history?"))return;
- try{await window.drmcqProgress.deleteMyExamResult(resultId);await loadExamHistory();ctx.showToast("Exam result deleted")}
+ try{await window.drmcqProgress.deleteMyExamResult(resultId);await loadExamHistory();window.dispatchEvent(new Event("drmcq-study-progress-updated"));ctx.showToast("Exam result deleted")}
  catch(error){ctx.showToast(error.message||"Could not delete exam result")}
 }
 function previousQuestion(){ctx.cancelAutoNext?.();if((ctx.examMode||ctx.examReviewMode)&&ctx.questionIndex>0){ctx.questionIndex--;ctx.renderQuestion()}}
