@@ -126,11 +126,12 @@ const indexSource = fs.readFileSync("index.html", "utf8");
 const curriculumSource = fs.readFileSync("curriculum.json", "utf8");
 const curriculumData = JSON.parse(curriculumSource);
 const appCssSource = fs.readFileSync("app.css", "utf8");
-if (!appSource.includes("const hasPremiumAccess=window.drmcqPayments?.hasAccess?.(program,String(year))===true") ||
-    !appSource.includes("if(!hasPremiumAccess)") ||
+if (!appSource.includes("function courseAccessState(program,year)") ||
+    !appSource.includes('if(accessState==="checking")') ||
+    !appSource.includes('if(!["admin","premium","included"].includes(accessState))') ||
     !appSource.includes("openSubscription(program,String(year))") ||
     appSource.includes("activeQuestions=hasFullAccess?[...pool]:randomSample(pool,10)")) {
-  throw new Error("Full topic banks must require the matching Premium entitlement; free users must use the single sample set.");
+  throw new Error("Course access must resolve Admin, Premium, included, checking and Free states without granting a Free fallback while account status is unresolved.");
 }
 if (!appSource.includes("async function startFreeSamplePreview") ||
     !appSource.includes("window.drmcqFirestore.loadFreeSampleQuestions()")) {

@@ -14,6 +14,7 @@ let selectedYear = "";
 let selectedPlanCode = "1m";
 let isAdminUser = false;
 let paymentIdentityResolved = false;
+let paymentIdentityUid = "";
 let paymentsInitialized = false;
 let subscriptionExpiryTimer = null;
 let pendingPaymentSyncTimer = null;
@@ -102,18 +103,32 @@ function premiumRequiredForScope(settings, program, year) {
   const override = settings?.premiumScopes?.[String(program || "") + ":" + String(year || "")];
   return typeof override === "boolean" ? override : true;
 }
-function hasScopeAccess(program, year) {
-  if (isAdminUser || !premiumRequiredForScope(planConfig, program, year)) return true;
+function getScopeAccessState(program, year) {
+  if (isAdminUser) return "admin";
+  const uid = window.drmcqAuth?.getCurrentUser?.()?.uid || "";
+  if (uid && (!paymentIdentityResolved || paymentIdentityUid !== uid)) return "checking";
+  if (!premiumRequiredForScope(planConfig, program, year)) return "included";
   const now = Date.now();
-  return mySubscriptions.some(item =>
-    String(item.program || "") === String(program || "") &&
-    String(item.year || "") === String(year || "") &&
-    item.status === "active" &&
-    Date.parse(item.expiresAt || "") > now
-  );
+  const active = mySubscriptions.some(item => {
+    const expiry = Date.parse(item?.expiresAt || "");
+    return String(item?.program || "") === String(program || "") &&
+      String(item?.year || "") === String(year || "") &&
+      item?.status === "active" &&
+      Number.isFinite(expiry) && expiry > now;
+  });
+  return active ? "premium" : "free";
+}
+function hasScopeAccess(program, year) {
+  return ["admin", "premium", "included"].includes(getScopeAccessState(program, year));
 }
 function entitlementStateKey() {
-  return JSON.stringify([isAdminUser, mySubscriptions.map(item => [item.program, item.year, item.status, item.expiresAt, item.paymentRequestId]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
+  return JSON.stringify([
+    isAdminUser,
+    planConfig?.premiumRequired,
+    planConfig?.premiumScopes || {},
+    mySubscriptions.map(item => [item.program, item.year, item.status, item.expiresAt, item.paymentRequestId])
+      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+  ]);
 }
 function renderAccountSubscriptionSummary() {
   const host = $("#accountSubscriptionSummary");
@@ -159,9 +174,10 @@ function renderAccountSubscriptionSummary() {
   }
 }
 function renderPremiumBadge() {
-  const active = isAdminUser || mySubscriptions.some(item =>
-    item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
-  );
+  const active = paymentIdentityResolved && (isAdminUser || mySubscriptions.some(item => {
+    const expiry = Date.parse(item?.expiresAt || "");
+    return item?.status === "active" && Number.isFinite(expiry) && expiry > Date.now();
+  }));
   const badge = $("#studyPremiumBadge");
   if (badge && !badge.firstElementChild) badge.innerHTML = PREMIUM_CROWN_ICON;
   badge?.classList.toggle("hidden", !active);
@@ -366,11 +382,14 @@ async function refreshPaymentData({ force = false } = {}) {
     const data = await paymentApi("bootstrap", { params });
     if (window.drmcqAuth?.getCurrentUser?.()?.uid !== currentUser?.uid) return null;
     const previousEntitlementState = entitlementStateKey();
+    const wasResolved = paymentIdentityResolved && paymentIdentityUid === (currentUser?.uid || "");
     planConfig = data;
     paymentMethods = data.paymentMethods || {};
     currentQuote = data.quote || null;
     isAdminUser = data.isAdmin === true;
-    mySubscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : (data.isActive && data.subscription ? [data.subscription] : []);
+    mySubscriptions = isAdminUser ? [] : (Array.isArray(data.subscriptions) ? data.subscriptions : (data.isActive && data.subscription ? [data.subscription] : []));
+    paymentIdentityUid = currentUser?.uid || "";
+    paymentIdentityResolved = Boolean(paymentIdentityUid);
     myPaymentRequests = Array.isArray(data.requests) ? data.requests : [];
     if (pendingPaymentRequestId) {
       const reviewedRequest = myPaymentRequests.find(request => request.id === pendingPaymentRequestId && request.status !== "pending");
@@ -386,7 +405,11 @@ async function refreshPaymentData({ force = false } = {}) {
     scheduleSubscriptionExpiryRefresh();
     schedulePendingPaymentSync(data.requests || []);
     window.dispatchEvent(new CustomEvent("drmcq-subscription-status-updated", {
-      detail: { entitlementsChanged: previousEntitlementState !== entitlementStateKey() }
+      detail: {
+        entitlementsChanged: !wasResolved || previousEntitlementState !== entitlementStateKey(),
+        accessResolved: paymentIdentityResolved,
+        accessUid: paymentIdentityUid
+      }
     }));
     return data;
   })();
@@ -1044,15 +1067,35 @@ async function initializePayments() {
     }
   });
   window.addEventListener("drmcq-device-access-ready", async () => {
-    paymentIdentityResolved = true;
+    const uid = window.drmcqAuth?.getCurrentUser?.()?.uid || "";
+    if (!uid) {
+      // A public/guest browser has no subscription or administrator record to
+      // bootstrap. Keep it explicitly signed out and never retain a prior UID.
+      isAdminUser = false;
+      mySubscriptions = [];
+      paymentIdentityUid = "";
+      paymentIdentityResolved = true;
+      document.documentElement.dataset.drmcqPaymentsAdmin = "false";
+      $("#paymentAdminBtn").classList.add("hidden");
+      $("#paymentAdminBtn").setAttribute("aria-hidden", "true");
+      renderPremiumBadge();
+      return;
+    }
+    if (paymentIdentityUid !== uid) {
+      paymentIdentityResolved = false;
+      paymentIdentityUid = "";
+    }
     renderPremiumBadge();
     try {
-      await refreshPaymentData();
+      await refreshPaymentData({ force: true });
       $("#paymentAdminBtn").classList.toggle("hidden", !isAdminUser);
       $("#paymentAdminBtn").setAttribute("aria-hidden", isAdminUser ? "false" : "true");
-      if (isAdminUser) document.documentElement.dataset.drmcqPaymentsAdmin = "true";
+      document.documentElement.dataset.drmcqPaymentsAdmin = isAdminUser ? "true" : "false";
     } catch (error) {
-      console.warn("DrMCQ payments are not ready:", error.message);
+      paymentIdentityResolved = false;
+      paymentIdentityUid = "";
+      renderPremiumBadge();
+      console.warn("DrMCQ payments are not ready; course access remains in checking state:", error.message);
     }
   });
   window.addEventListener("drmcq-auth-session-changed", event => {
@@ -1069,6 +1112,7 @@ async function initializePayments() {
     adminCouponsLoadPromise = null;
     isAdminUser = false;
     paymentIdentityResolved = event.detail?.signedIn !== true;
+    paymentIdentityUid = "";
     lastPaymentRefreshKey = "";
     lastPaymentDataRefreshAt = 0;
     if (subscriptionExpiryTimer !== null) window.clearTimeout(subscriptionExpiryTimer);
@@ -1080,9 +1124,28 @@ async function initializePayments() {
     renderPremiumBadge();
   });
   window.addEventListener("drmcq-admin-status-changed", event => {
-    paymentIdentityResolved = typeof event.detail?.resolved === "boolean" ? event.detail.resolved : true;
-    isAdminUser = event.detail?.isAdmin === true;
-    if (isAdminUser) mySubscriptions = [];
+    const uid = window.drmcqAuth?.getCurrentUser?.()?.uid || "";
+    const wasAdmin = isAdminUser;
+    if (event.detail?.isAdmin === true) {
+      isAdminUser = true;
+      mySubscriptions = [];
+      paymentIdentityUid = uid;
+      paymentIdentityResolved = Boolean(uid);
+    } else if (event.detail?.resolved === true) {
+      // A negative admin probe does not prove the account is Free; it may be
+      // Premium. Wait for the payment bootstrap before resolving learner access.
+      isAdminUser = false;
+      if (paymentIdentityUid !== uid) paymentIdentityResolved = false;
+      if (wasAdmin && uid) {
+        paymentIdentityResolved = false;
+        paymentIdentityUid = "";
+        refreshPaymentData({ force: true }).catch(error =>
+          console.warn("DrMCQ role refresh failed after admin status changed:", error.message)
+        );
+      }
+    } else if (!paymentIdentityResolved) {
+      isAdminUser = false;
+    }
     document.documentElement.dataset.drmcqPaymentsAdmin = isAdminUser ? "true" : "false";
     renderPremiumBadge();
   });
@@ -1103,10 +1166,26 @@ $("#authOpenBtn")?.addEventListener("click", () => {
 });
 window.drmcqPayments = {
   hasAccess: (program, year) => hasScopeAccess(program, year),
+  getAccessState: (program, year) => getScopeAccessState(program, year),
+  isReady: () => {
+    const uid = window.drmcqAuth?.getCurrentUser?.()?.uid || "";
+    return !uid || (paymentIdentityResolved && paymentIdentityUid === uid);
+  },
+  getAccountType: () => {
+    if (isAdminUser) return "admin";
+    if (!window.drmcqAuth?.getCurrentUser?.()) return "guest";
+    if (!paymentIdentityResolved || paymentIdentityUid !== (window.drmcqAuth?.getCurrentUser?.()?.uid || "")) return "checking";
+    return mySubscriptions.some(item => {
+      const expiry = Date.parse(item?.expiresAt || "");
+      return item?.status === "active" && Number.isFinite(expiry) && expiry > Date.now();
+    }) ? "premium" : "user";
+  },
   isAdmin: () => isAdminUser,
   openSubscription: openSubscriptionFor,
   getSubscriptions: () => [...mySubscriptions],
   refresh: refreshPaymentData
 };
+// payments-loader.js owns window.drmcqPaymentsReady and resolves it only
+// after this module has been imported and its API has been initialized.
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initializePayments);
 else initializePayments();

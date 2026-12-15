@@ -44,9 +44,14 @@ test("premium crown is hidden until subscription status is confirmed", async ({ 
 
 test("premium crown loads the transparent reference PNG when shown", async ({ page }) => {
   await page.goto("/");
+  await page.waitForFunction(() => Boolean(window.drmcqPaymentsReady));
   await page.evaluate(async () => {
+    window.dispatchEvent(new CustomEvent("drmcq-auth-session-changed", { detail: { signedIn: false, uid: "" } }));
+    // The loader listens for the first event and imports payments.js.
     window.dispatchEvent(new Event("drmcq-device-access-ready"));
     await window.drmcqPaymentsReady;
+    // payments.js now has its own listener; fire device-ready again to settle the guest role.
+    window.dispatchEvent(new Event("drmcq-device-access-ready"));
     window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: true } }));
   });
   const crown = page.locator("#paymentOpenBtn .premium-crown-icon");
@@ -76,7 +81,7 @@ test("premium crown loads the transparent reference PNG when shown", async ({ pa
   await expect(page.locator("#studyPremiumBadge .premium-crown-icon")).toBeVisible();
 });
 
-test("homepage shows a boxed study dashboard, right-side percentage trend and rounded bookmark playlists", async ({ page }) => {
+test("homepage stacks boxed Study progress above bookmarks, keeps the green chart right and scrolls all ten recent exams", async ({ page }) => {
   await page.goto("/");
   const dashboard = page.locator("#homeStudyDashboard");
   await expect(dashboard).toBeVisible();
@@ -88,24 +93,32 @@ test("homepage shows a boxed study dashboard, right-side percentage trend and ro
     const dashboard = document.querySelector("#homeStudyDashboard");
     const stats = document.querySelector("#statsRow");
     const study = dashboard.querySelector(".home-study-card");
+    const bookmarks = dashboard.querySelector(".home-bookmark-card");
     const layout = study.querySelector(".home-study-layout");
     const main = layout.querySelector(".home-study-main");
     const trend = layout.querySelector(".home-study-trend");
+    const history = study.querySelector(".home-exam-history-list");
     return {
       dashboardColumns: getComputedStyle(dashboard).gridTemplateColumns.split(" ").length,
       studyColumns: getComputedStyle(layout).gridTemplateColumns.split(" ").length,
       trendRightOfSummary: trend.getBoundingClientRect().left >= main.getBoundingClientRect().right - 1,
       studyRounded: parseFloat(getComputedStyle(study).borderTopLeftRadius) >= 16,
-      bookmarkRounded: parseFloat(getComputedStyle(dashboard.querySelector(".home-bookmark-card")).borderTopLeftRadius) >= 16,
+      bookmarkRounded: parseFloat(getComputedStyle(bookmarks).borderTopLeftRadius) >= 16,
+      bookmarksBelowStudy: bookmarks.getBoundingClientRect().top >= study.getBoundingClientRect().bottom - 1,
+      historyMaxHeight: parseFloat(getComputedStyle(history).maxHeight),
+      historyOverflowY: getComputedStyle(history).overflowY,
       dashboardBottom: dashboard.getBoundingClientRect().bottom,
       statsTop: stats.getBoundingClientRect().top
     };
   });
-  expect(desktop.dashboardColumns).toBe(2);
+  expect(desktop.dashboardColumns).toBe(1);
   expect(desktop.studyColumns).toBe(2);
   expect(desktop.trendRightOfSummary).toBe(true);
   expect(desktop.studyRounded).toBe(true);
   expect(desktop.bookmarkRounded).toBe(true);
+  expect(desktop.bookmarksBelowStudy).toBe(true);
+  expect(desktop.historyMaxHeight).toBe(248);
+  expect(desktop.historyOverflowY).toBe("auto");
   expect(desktop.statsTop).toBeGreaterThan(desktop.dashboardBottom);
   await page.setViewportSize({ width: 390, height: 844 });
   const mobile = await page.evaluate(() => ({

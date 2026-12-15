@@ -95,8 +95,10 @@ assert.match(auth, /getAppCheckToken: getRequiredAppCheckToken/);
 assert.match(app, /headers\["X-Firebase-AppCheck"\]=appCheckToken/);
 assert.match(devicesApi, /requestedAction === "list"[\s\S]*?credentialRequired: true/,
   "The credential-less admin probe must return a successful regular-user bootstrap response.");
-assert.match(app, /hasPremiumAccess=window\.drmcqPayments\?\.hasAccess\?\.\(program,String\(year\)\)===true/, "Only the matching active Premium entitlement or admin bypass may load a full topic bank.");
-assert.match(app, /if\(!hasPremiumAccess\)[\s\S]*?openSubscription/, "Locked topic banks must route non-Premium students to subscription plans.");
+assert.match(app, /function courseAccessState\(program,year\)/, "Course access must resolve the current account role and matching course/year entitlement.");
+assert.match(app, /if\(accessState==="checking"\)/, "An unresolved account must not be rendered as a Free user.");
+assert.match(app, /if\(!\["admin","premium","included"\]\.includes\(accessState\)\)[\s\S]*?openSubscription/, "Only resolved Admin, Premium or included scopes may open full topic banks.");
+assert.match(aiApi, /activeEntitlements\(fields\)\.some/, "Dr Saab must use the shared legacy/current Premium entitlement resolver.");
 assert.match(app, /loadFreeSampleQuestions\(\)/, "Students must access the shared free sample rather than randomized per-topic questions.");
 assert.match(questionApi, /const FREE_SAMPLE_QUESTION_LIMIT = 10/);
 assert.match(questionApi, /action === "free-sample"/);

@@ -1437,7 +1437,7 @@ body.dark .demo-premium-pitch{background:linear-gradient(120deg,#342d1e,#1d2921)
 /* Homepage dashboard cards and verified exam-percentage trend. */
 .home-study-dashboard{
   display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-columns:minmax(0,1fr);
   gap:20px;
   width:100%;
   margin:32px auto 28px;
@@ -1539,6 +1539,28 @@ body.dark .demo-premium-pitch{background:linear-gradient(120deg,#342d1e,#1d2921)
   gap:8px;
   min-width:0;
 }
+.home-exam-history-list{
+  max-height:248px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding-right:7px;
+  scrollbar-width:thin;
+  scrollbar-color:var(--line) transparent;
+}
+.home-exam-history-list::-webkit-scrollbar{width:7px}
+.home-exam-history-list::-webkit-scrollbar-track{background:transparent}
+.home-exam-history-list::-webkit-scrollbar-thumb{background:var(--line);border-radius:99px}
+.home-study-card{min-height:0}
+.access-checking-panel{
+  padding:20px;
+  border:1px solid var(--line);
+  border-radius:16px;
+  background:var(--surface);
+  color:var(--text);
+}
+.access-checking-panel strong{display:block;font-weight:800}
+.access-checking-panel p{margin:7px 0 0;color:var(--muted);font-size:12px;line-height:1.6}
+
 .home-exam-row,.home-bookmark-playlist-row{
   display:flex;
   align-items:center;
