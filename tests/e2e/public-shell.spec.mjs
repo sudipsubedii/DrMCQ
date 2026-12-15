@@ -45,6 +45,7 @@ test("premium crown is hidden until subscription status is confirmed", async ({ 
 test("premium crown loads the transparent reference PNG when shown", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(async () => {
+    window.dispatchEvent(new CustomEvent("drmcq-auth-session-changed", { detail: { signedIn: false, uid: "" } }));
     window.dispatchEvent(new Event("drmcq-device-access-ready"));
     await window.drmcqPaymentsReady;
     window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: true } }));
