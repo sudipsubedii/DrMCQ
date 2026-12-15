@@ -46,8 +46,11 @@ test("premium crown loads the transparent reference PNG when shown", async ({ pa
   await page.goto("/");
   await page.waitForFunction(() => Boolean(window.drmcqPaymentsReady));
   await page.evaluate(async () => {
-    await window.drmcqPaymentsReady;
     window.dispatchEvent(new CustomEvent("drmcq-auth-session-changed", { detail: { signedIn: false, uid: "" } }));
+    // The loader listens for the first event and imports payments.js.
+    window.dispatchEvent(new Event("drmcq-device-access-ready"));
+    await window.drmcqPaymentsReady;
+    // payments.js now has its own listener; fire device-ready again to settle the guest role.
     window.dispatchEvent(new Event("drmcq-device-access-ready"));
     window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: true } }));
   });

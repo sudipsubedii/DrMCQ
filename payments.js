@@ -1185,19 +1185,7 @@ window.drmcqPayments = {
   getSubscriptions: () => [...mySubscriptions],
   refresh: refreshPaymentData
 };
-const initializePaymentsSafely = async () => {
-  try {
-    await initializePayments();
-  } catch (error) {
-    console.error("DrMCQ payment interface could not initialize:", error);
-  }
-};
-if (document.readyState === "loading") {
-  window.drmcqPaymentsReady = new Promise(resolve => {
-    document.addEventListener("DOMContentLoaded", () => {
-      initializePaymentsSafely().finally(resolve);
-    }, { once: true });
-  });
-} else {
-  window.drmcqPaymentsReady = initializePaymentsSafely();
-}
+// payments-loader.js owns window.drmcqPaymentsReady and resolves it only
+// after this module has been imported and its API has been initialized.
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initializePayments);
+else initializePayments();
