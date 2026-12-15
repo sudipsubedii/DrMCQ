@@ -18,7 +18,129 @@
   <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise Dr Saab explanations on DrMCQ.">
   <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MCQ practice for MBBS, BDS, Nursing, Laboratory Medicine, and Physiotherapy."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
   <title>DrMCQ — Learn. Practice. Excel.</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=20261215-dashboard-cards-3">
+  <style id="home-dashboard-critical-styles">
+/* Critical dashboard layout: independent of the cached main stylesheet. */
+#homeStudyDashboard{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  gap:22px!important;
+  width:100%!important;
+  margin:30px auto 28px!important;
+  align-items:stretch!important;
+}
+#homeStudyDashboard.hidden{display:none!important}
+#homeStudyDashboard>.home-dashboard-card{
+  box-sizing:border-box!important;
+  display:flex!important;
+  flex-direction:column!important;
+  gap:15px!important;
+  min-width:0!important;
+  min-height:350px!important;
+  padding:clamp(18px,2vw,25px)!important;
+  border:1px solid var(--line,#dfe8e1)!important;
+  border-radius:24px!important;
+  background:var(--surface,#fff)!important;
+  box-shadow:0 12px 34px rgba(20,55,32,.07)!important;
+  color:var(--text,#17221b)!important;
+}
+#homeStudyDashboard .home-dashboard-card-head{
+  display:flex!important;
+  align-items:flex-start!important;
+  justify-content:space-between!important;
+  gap:12px!important;
+}
+#homeStudyDashboard .home-dashboard-card-head>div{min-width:0}
+#homeStudyDashboard .home-dashboard-card-head h2{
+  margin:0!important;font-size:clamp(19px,2vw,23px)!important;line-height:1.2!important;letter-spacing:-.035em!important;
+}
+#homeStudyDashboard .home-dashboard-card-head p{
+  margin:7px 0 0!important;color:var(--muted,#65736a)!important;font-size:11px!important;line-height:1.5!important;
+}
+#homeStudyDashboard .home-dashboard-card-head .auth-text-btn{flex:0 0 auto;min-height:34px;padding:0 8px}
+#homeStudyDashboard .home-dashboard-message{min-height:14px;color:var(--muted,#65736a);font-size:10px;line-height:1.5}
+#homeStudyDashboard .home-study-layout{
+  display:grid!important;
+  grid-template-columns:minmax(0,1.2fr) minmax(225px,.8fr)!important;
+  align-items:stretch!important;
+  gap:16px!important;
+  min-width:0!important;
+  flex:1 1 auto!important;
+}
+#homeStudyDashboard .home-study-main{display:flex;flex-direction:column;gap:11px;min-width:0}
+#homeStudyDashboard #homeStudyProgressSummary{
+  display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;margin:0!important;
+}
+#homeStudyDashboard #homeStudyProgressSummary .study-progress-metric{
+  display:grid!important;gap:5px!important;min-width:0!important;padding:11px 9px!important;
+  border:1px solid var(--line,#dfe8e1)!important;border-radius:13px!important;background:var(--surface-2,#f3f7f4)!important;
+}
+#homeStudyDashboard #homeStudyProgressSummary .study-progress-metric strong{font-size:clamp(17px,2vw,22px);line-height:1.15}
+#homeStudyDashboard #homeStudyProgressSummary .study-progress-metric span{font-size:9px;line-height:1.35;color:var(--muted,#65736a)}
+#homeStudyDashboard .home-dashboard-subhead{font-size:11px;font-weight:800;margin-top:1px}
+#homeStudyDashboard .home-exam-history-list,
+#homeStudyDashboard .home-bookmark-playlist-list{display:grid!important;gap:9px!important;min-width:0!important}
+#homeStudyDashboard .home-exam-row,
+#homeStudyDashboard .home-bookmark-playlist-row{
+  box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:space-between!important;
+  gap:10px!important;min-width:0!important;padding:10px 12px!important;
+  border:1px solid var(--line,#dfe8e1)!important;border-radius:13px!important;
+  background:var(--surface,#fff)!important;
+}
+#homeStudyDashboard .home-exam-copy,
+#homeStudyDashboard .home-bookmark-copy{display:grid;gap:4px;min-width:0;flex:1 1 auto}
+#homeStudyDashboard .home-exam-copy strong,
+#homeStudyDashboard .home-bookmark-copy strong{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:800;
+}
+#homeStudyDashboard .home-exam-copy small,
+#homeStudyDashboard .home-bookmark-copy small{color:var(--muted,#65736a);font-size:9px;line-height:1.4}
+#homeStudyDashboard .home-bookmark-open{
+  display:flex!important;flex:1 1 auto!important;align-items:center!important;justify-content:space-between!important;
+  gap:10px!important;min-width:0!important;padding:0!important;border:0!important;
+  background:transparent!important;color:var(--text,#17221b)!important;font:inherit!important;text-align:left!important;cursor:pointer!important;
+}
+#homeStudyDashboard .home-bookmark-copy span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted,#65736a);font-size:10px}
+#homeStudyDashboard .home-bookmark-playlist-row>.button{
+  flex:0 0 auto!important;min-height:34px!important;padding:0 13px!important;border:1px solid var(--line,#dfe8e1)!important;
+  border-radius:10px!important;background:var(--surface,#fff)!important;font-size:10px!important;
+}
+#homeStudyDashboard .home-study-trend{
+  display:flex!important;flex-direction:column!important;gap:9px!important;min-width:0!important;
+  padding:13px!important;border:1px solid var(--line,#dfe8e1)!important;border-radius:17px!important;
+  background:var(--surface-2,#f3f7f4)!important;
+}
+#homeStudyDashboard .home-study-trend-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+#homeStudyDashboard .home-study-trend-head strong{font-size:11px;font-weight:850}
+#homeStudyDashboard .home-study-trend-head span{font-size:9px;color:var(--muted,#65736a)}
+#homeStudyDashboard .home-study-trend-chart{display:flex;align-items:center;justify-content:center;min-width:0;min-height:165px;flex:1 1 auto}
+#homeStudyDashboard .home-study-trend-svg{display:block;width:100%;height:auto;overflow:visible}
+#homeStudyDashboard .home-study-trend-guide{stroke:var(--line,#dfe8e1);stroke-width:1;opacity:.9}
+#homeStudyDashboard .home-study-trend-y-label{fill:var(--muted,#65736a);font-family:inherit;font-size:9px}
+#homeStudyDashboard .home-study-trend-line{fill:none;stroke:#20b65a;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+#homeStudyDashboard .home-study-trend-point{fill:#20b65a;stroke:#20b65a}
+#homeStudyDashboard .home-study-trend-empty{max-width:230px;margin:auto;padding:14px 8px;color:var(--muted,#65736a);font-size:10px;line-height:1.6;text-align:center}
+#homeStudyDashboard .home-study-trend-axis{display:flex;justify-content:space-between;color:var(--muted,#65736a);font-size:9px}
+#homeStudyDashboard .home-dashboard-signin{width:100%;margin-top:auto}
+@media(max-width:1040px){
+  #homeStudyDashboard{grid-template-columns:1fr!important}
+  #homeStudyDashboard>.home-dashboard-card{min-height:320px!important}
+}
+@media(max-width:720px){
+  #homeStudyDashboard{gap:14px!important;margin:22px auto!important}
+  #homeStudyDashboard>.home-dashboard-card{min-height:0!important;padding:16px!important;border-radius:19px!important}
+  #homeStudyDashboard .home-study-layout{grid-template-columns:1fr!important;gap:13px!important}
+  #homeStudyDashboard .home-study-trend-chart{min-height:155px}
+}
+@media(max-width:420px){
+  #homeStudyDashboard #homeStudyProgressSummary{gap:6px!important}
+  #homeStudyDashboard #homeStudyProgressSummary .study-progress-metric{padding:9px 6px!important}
+  #homeStudyDashboard #homeStudyProgressSummary .study-progress-metric span{font-size:8px}
+  #homeStudyDashboard .home-dashboard-card-head{gap:8px}
+  #homeStudyDashboard .home-bookmark-playlist-row{padding:8px!important}
+  #homeStudyDashboard .home-bookmark-playlist-row>.button{padding:0 10px!important}
+}
+</style>
 
 </head>
 <body>
@@ -494,7 +616,7 @@
   <div class="toast hidden" id="toast" role="status"></div>
 
 
-<script type="module" src="./app.js"></script>
+<script type="module" src="./app.js?v=20261215-dashboard-chart-3"></script>
 <script type="module" src="./firebase-auth.js?v=single-active-session-20261113-2"></script>
 <script src="./payments-loader.js"></script>
 <script type="module" src="./service-worker-register.js"></script>

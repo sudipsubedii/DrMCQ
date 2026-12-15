@@ -845,8 +845,13 @@ function renderHomeStudyTrend(results){
  host.replaceChildren();
  const ordered=results.slice(0,10).slice().reverse();
  const values=ordered.map(item=>{
-  const value=Number(item.percent);
-  return item.scoreVerified===true&&Number.isFinite(value)?Math.min(100,Math.max(0,value)):null;
+  if(item.scoreVerified!==true)return null;
+  let value=(item.percent===null||item.percent===undefined||item.percent==="")?NaN:Number(item.percent);
+  if(!Number.isFinite(value)){
+   const correct=Number(item.correctCount),total=Number(item.totalQuestions);
+   if(Number.isFinite(correct)&&Number.isFinite(total)&&total>0)value=(correct/total)*100;
+  }
+  return Number.isFinite(value)?Math.min(100,Math.max(0,value)):null;
  });
  if(!values.some(value=>value!==null)){
   const empty=aiHomeMessage(ordered.length
@@ -889,7 +894,14 @@ function renderHomeStudyTrend(results){
    ?"M "+(segment[0].x-7)+" "+segment[0].y+" L "+(segment[0].x+7)+" "+segment[0].y
    :segment.map((point,index)=>(index?"L":"M")+" "+point.x.toFixed(2)+" "+point.y.toFixed(2)).join(" ");
   path.setAttribute("d",d);path.setAttribute("class","home-study-trend-line");
-  svg.append(path);segment=[];
+  svg.append(path);
+  segment.forEach(point=>{
+   const marker=document.createElementNS(ns,"circle");
+   marker.setAttribute("cx",String(point.x));marker.setAttribute("cy",String(point.y));
+   marker.setAttribute("r","3.5");marker.setAttribute("class","home-study-trend-point");
+   svg.append(marker);
+  });
+  segment=[];
  };
  points.forEach(point=>{
   if(point.y===null){drawSegment();return}

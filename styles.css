@@ -1698,4 +1698,4 @@ body.dark .demo-premium-pitch{background:linear-gradient(120deg,#342d1e,#1d2921)
   .home-exam-row,.home-bookmark-playlist-row{padding:8px}
   .home-bookmark-playlist-row .button{padding:0 9px}
 }
-
+.home-study-trend-point{fill:var(--green);stroke:var(--green)}

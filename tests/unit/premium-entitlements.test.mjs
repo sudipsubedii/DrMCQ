@@ -98,7 +98,7 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v18"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v19"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
@@ -219,4 +219,28 @@ test("homepage bookmark clear asks for confirmation and refreshes its saved-coun
   assert.match(auth, /async function clearMyBookmarkPlaylist/);
   assert.match(api, /url\.searchParams\.get\("clearPlaylist"\)==="true"/);
   assert.match(api, /batch\.map\(document=>\(\{delete:document\.name\}\)\)/);
+});
+
+
+test("dashboard critical CSS and asset versioning prevent a stale service worker from hiding the cards and chart", async () => {
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const build = await readFile(new URL("../../scripts/build.mjs", import.meta.url), "utf8");
+  const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
+  assert.match(html, /styles\.css\?v=20261215-dashboard-cards-3/);
+  assert.match(html, /app\.js\?v=20261215-dashboard-chart-3/);
+  assert.match(html, /id="home-dashboard-critical-styles"/);
+  assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))!important"));
+  assert.ok(html.includes("border-radius:24px!important"));
+  assert.ok(html.includes("minmax(225px,.8fr)"));
+  assert.ok(build.includes("const stylesLinkPattern = /"));
+  assert.ok(build.includes("const appScriptPattern = /"));
+  assert.match(serviceWorker, /drmcq-static-v19/);
+});
+
+test("verified percentage trend falls back to the verified score ratio and draws a marker for one exam", async () => {
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  assert.match(app, /if\(item\.scoreVerified!==true\)return null/);
+  assert.match(app, /value=\(correct\/total\)\*100/);
+  assert.match(app, /home-study-trend-point/);
+  assert.match(app, /segment\.forEach\(point=>/);
 });
