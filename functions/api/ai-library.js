@@ -12,17 +12,16 @@ const REQUIRED_TABLES = [
 
 let reportTableReady;
 async function ensureReportTable(db) {
-  if (!reportTableReady) reportTableReady = db.prepare(`
-    CREATE TABLE IF NOT EXISTS ai_explanation_reports (
-      report_id TEXT PRIMARY KEY,
-      explanation_id TEXT NOT NULL,
-      reporter_uid TEXT NOT NULL,
-      reason TEXT NOT NULL,
-      details TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL,
-      UNIQUE (explanation_id, reporter_uid)
-    )
-  `).run().catch(error => { reportTableReady = null; throw error; });
+  if (!reportTableReady) {
+    reportTableReady = (async () => {
+      await db.prepare("CREATE TABLE IF NOT EXISTS ai_explanation_reports (report_id TEXT PRIMARY KEY, explanation_id TEXT NOT NULL, reporter_uid TEXT NOT NULL, reason TEXT NOT NULL, details TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, review_state TEXT NOT NULL DEFAULT 'open', reviewed_by_uid TEXT, reviewed_at TEXT, UNIQUE (explanation_id, reporter_uid))").run();
+      const columns = await db.prepare("PRAGMA table_info(ai_explanation_reports)").all();
+      const names = new Set((columns?.results || []).map(column => String(column.name || "")));
+      if (!names.has("review_state")) await db.prepare("ALTER TABLE ai_explanation_reports ADD COLUMN review_state TEXT NOT NULL DEFAULT 'open'").run();
+      if (!names.has("reviewed_by_uid")) await db.prepare("ALTER TABLE ai_explanation_reports ADD COLUMN reviewed_by_uid TEXT").run();
+      if (!names.has("reviewed_at")) await db.prepare("ALTER TABLE ai_explanation_reports ADD COLUMN reviewed_at TEXT").run();
+    })().catch(error => { reportTableReady = null; throw error; });
+  }
   await reportTableReady;
 }
 
@@ -58,7 +57,7 @@ export async function onRequestGet({ request, env }) {
     const binds = [];
     // The administrator queue is report-driven. Routine AI publications do not
     // require approval and are not listed here unless a student reports them.
-    where.push("EXISTS (SELECT 1 FROM ai_explanation_reports r WHERE r.explanation_id = e.explanation_id)");
+    where.push("EXISTS (SELECT 1 FROM ai_explanation_reports r WHERE r.explanation_id = e.explanation_id AND r.review_state = 'open')");
     if (search) {
       where.push("(LOWER(q.question_text) LIKE ? OR LOWER(q.subject) LIKE ? OR LOWER(q.topic) LIKE ? OR LOWER(q.program) LIKE ?)");
       const term = "%" + search.toLocaleLowerCase("en").replace(/[%_\\]/g, value => "\\" + value) + "%";
@@ -67,7 +66,7 @@ export async function onRequestGet({ request, env }) {
 
     const summaryRows = (await env.DB.prepare(`
       SELECT verification_status, COUNT(*) AS total,
-        (SELECT COUNT(DISTINCT explanation_id) FROM ai_explanation_reports) AS reported
+        (SELECT COUNT(DISTINCT explanation_id) FROM ai_explanation_reports WHERE review_state = 'open') AS reported
       FROM ai_explanations GROUP BY verification_status
     `).all())?.results || [];
     const summary = { unreviewed: 0, approved: 0, rejected: 0, total: 0 };
@@ -85,7 +84,7 @@ export async function onRequestGet({ request, env }) {
         // Status filtering is applied only after the admin opens a topic.
         const folderWhere = [];
         const folderBinds = [];
-        folderWhere.push("EXISTS (SELECT 1 FROM ai_explanation_reports r WHERE r.explanation_id = e.explanation_id)");
+        folderWhere.push("EXISTS (SELECT 1 FROM ai_explanation_reports r WHERE r.explanation_id = e.explanation_id AND r.review_state = 'open')");
         if (search) {
           folderWhere.push("(LOWER(q.question_text) LIKE ? OR LOWER(q.subject) LIKE ? OR LOWER(q.topic) LIKE ? OR LOWER(q.program) LIKE ?)");
           const term = "%" + search.toLocaleLowerCase("en").replace(/[%_\\]/g, value => "\\" + value) + "%";
@@ -139,7 +138,7 @@ export async function onRequestGet({ request, env }) {
           SELECT e.explanation_id, e.question_hash, e.model_id, e.prompt_version,
             e.explanation_json, e.verification_status, e.reviewed_by_uid,
             e.reviewed_at, e.created_at,
-            (SELECT COUNT(*) FROM ai_explanation_reports r WHERE r.explanation_id = e.explanation_id) AS report_count,
+            (SELECT COUNT(*) FROM ai_explanation_reports r WHERE r.explanation_id = e.explanation_id AND r.review_state = 'open') AS report_count,
             q.program, q.academic_year, q.subject, q.topic, q.question_text,
             q.options_json, q.correct_option_index
           FROM ai_explanations e
@@ -163,7 +162,7 @@ export async function onRequestGet({ request, env }) {
         const reportRows = await env.DB.prepare(`
           SELECT explanation_id, reason, details, created_at
           FROM ai_explanation_reports
-          WHERE explanation_id IN (${placeholders})
+          WHERE explanation_id IN (${placeholders}) AND review_state = 'open'
           ORDER BY created_at DESC
         `).bind(...explanationIds).all();
         for (const report of reportRows?.results || []) {
@@ -303,17 +302,29 @@ export async function onRequestPost({ request, env }) {
       const explanation = await env.DB.prepare("SELECT explanation_id FROM ai_explanations WHERE explanation_id = ? AND verification_status != 'rejected'").bind(explanationId).first();
       if (!explanation) return json({ error: "EXPLANATION_NOT_FOUND", message: "This explanation is no longer available." }, 404);
       const result = await env.DB.prepare(`
-        INSERT OR IGNORE INTO ai_explanation_reports
-          (report_id, explanation_id, reporter_uid, reason, details, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO ai_explanation_reports
+          (report_id, explanation_id, reporter_uid, reason, details, created_at, review_state, reviewed_by_uid, reviewed_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'open', NULL, NULL)
+        ON CONFLICT (explanation_id, reporter_uid) DO UPDATE SET
+          reason = excluded.reason,
+          details = excluded.details,
+          created_at = excluded.created_at,
+          review_state = 'open',
+          reviewed_by_uid = NULL,
+          reviewed_at = NULL
       `).bind(crypto.randomUUID(), explanationId, auth.user.uid, reason, details, new Date().toISOString()).run();
-      return json({ ok: true, alreadyReported: Number(result?.meta?.changes) === 0 });
+      return json({ ok: true, alreadyReported: false });
     } catch (error) {
       console.error("DrMCQ explanation report could not be saved:", error);
       return json({ error: "REPORT_UNAVAILABLE", message: "Your report could not be saved. Please try again." }, 503);
     }
   }
   if (!admin) return json({ error: "ADMIN_REQUIRED" }, 403);
+  try { await ensureReportTable(env.DB); }
+  catch (error) {
+    console.error("DrMCQ explanation review table is unavailable:", error);
+    return json({ error: "AI_LIBRARY_UNAVAILABLE", message: "The explanation review queue is unavailable." }, 503);
+  }
   const explanationId = String(body?.explanationId || "");
   if (!/^[A-Za-z0-9-]{20,64}$/.test(explanationId)) {
     return json({ error: "INVALID_EXPLANATION_ID", message: "Choose a valid shared explanation." }, 400);
@@ -363,14 +374,28 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "ADMIN_AUDIT_UNAVAILABLE", message: "The audit log is unavailable. No review change was made." }, 503);
   }
   try {
-    const result = await env.DB.prepare(`
-      UPDATE ai_explanations
-      SET verification_status = ?, reviewed_by_uid = ?, reviewed_at = ?, updated_at = ?
-      WHERE explanation_id = ?
-      RETURNING explanation_id, verification_status, reviewed_at
-    `).bind(status, auth.user.uid, reviewedAt, reviewedAt, explanationId).first();
+    const writes = await env.DB.batch([
+      env.DB.prepare(`
+        UPDATE ai_explanations
+        SET verification_status = ?, reviewed_by_uid = ?, reviewed_at = ?, updated_at = ?
+        WHERE explanation_id = ?
+        RETURNING explanation_id, verification_status, reviewed_at
+      `).bind(status, auth.user.uid, reviewedAt, reviewedAt, explanationId),
+      env.DB.prepare(`
+        UPDATE ai_explanation_reports
+        SET review_state = 'resolved', reviewed_by_uid = ?, reviewed_at = ?
+        WHERE explanation_id = ? AND review_state = 'open'
+      `).bind(auth.user.uid, reviewedAt, explanationId)
+    ]);
+    const result = writes?.[0]?.results?.[0] || null;
     if (!result) return json({ error: "EXPLANATION_NOT_FOUND" }, 404);
-    return json({ ok: true, explanationId: result.explanation_id, status: result.verification_status, reviewedAt: result.reviewed_at });
+    return json({
+      ok: true,
+      explanationId: result.explanation_id,
+      status: result.verification_status,
+      reviewedAt: result.reviewed_at,
+      reportsResolved: Number(writes?.[1]?.meta?.changes) || 0
+    });
   } catch (error) {
     console.error("DrMCQ AI explanation review failed:", error);
     return json({ error: "Could not save the explanation review." }, 502);

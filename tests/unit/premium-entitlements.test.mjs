@@ -98,7 +98,7 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v19"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v20"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
@@ -119,7 +119,7 @@ test("homepage dashboard reuses private progress and bookmarks in two responsive
   assert.match(app, /async function loadHomeDashboard/);
   assert.match(app, /listMyExamResults()/);
   assert.match(app, /listMyBookmarks()/);
-  assert.match(styles, /\.home-study-dashboard\{[\s\S]*?grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+  assert.match(styles, /\.home-study-dashboard\{[\s\S]*?grid-template-columns:minmax\(0,1fr\)/);
   assert.match(styles, /@media\(max-width:760px\)\{[\s\S]*?\.home-study-dashboard\{grid-template-columns:1fr/);
 });
 
@@ -234,7 +234,7 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   assert.ok(html.includes("minmax(225px,.8fr)"));
   assert.ok(build.includes("const stylesLinkPattern = /"));
   assert.ok(build.includes("const appScriptPattern = /"));
-  assert.match(serviceWorker, /drmcq-static-v19/);
+  assert.match(serviceWorker, /drmcq-static-v20/);
 });
 
 test("verified percentage trend falls back to the verified score ratio and draws a marker for one exam", async () => {
@@ -243,4 +243,74 @@ test("verified percentage trend falls back to the verified score ratio and draws
   assert.match(app, /value=\(correct\/total\)\*100/);
   assert.match(app, /home-study-trend-point/);
   assert.match(app, /segment\.forEach\(point=>/);
+});
+
+
+test("AI entitlement checks include legacy records even when modern subscriptions exist for another scope", () => {
+  const now = "2026-12-15T00:00:00.000Z";
+  const fields = {
+    subscriptions: [{ status: "active", program: "MBBS", year: 2, expiresAt: "2027-06-01T00:00:00.000Z" }],
+    subscription: { status: "active", program: "BDS", year: 1, expiresAt: "2027-04-01T00:00:00.000Z" }
+  };
+  const active = activeEntitlements(fields, Date.parse(now));
+  assert.equal(active.some(item => item.program === "MBBS" && item.year === 2), true);
+  assert.equal(active.some(item => item.program === "BDS" && item.year === 1), true);
+});
+
+test("legacy and modern Premium entitlements use the same resolver in Dr Saab and course access", async () => {
+  const ask = await readFile(new URL("../../functions/api/ask-explanation.js", import.meta.url), "utf8");
+  const banks = await readFile(new URL("../../functions/api/question-banks.js", import.meta.url), "utf8");
+  assert.match(ask, /import \{ activeEntitlements \} from "\.\.\/\_shared\/premium-entitlements\.js"/);
+  assert.match(ask, /activeEntitlements\(fields\)\.some/);
+  assert.doesNotMatch(ask, /const records = modern\.length/);
+  assert.match(banks, /return activeEntitlements\(fields\)/);
+});
+
+test("account role stays in a checking state until bootstrap resolves Admin, Premium or Free", async () => {
+  const payments = await readFile(new URL("../../payments.js", import.meta.url), "utf8");
+  const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  assert.match(payments, /function getScopeAccessState\(program, year\)/);
+  assert.match(payments, /if \(uid && \(!paymentIdentityResolved \|\| paymentIdentityUid !== uid\)\) return "checking"/);
+  assert.match(payments, /paymentIdentityResolved = Boolean\(paymentIdentityUid\)/);
+  assert.match(payments, /paymentIdentityUid = currentUser\?\.uid \|\| ""/);
+  assert.doesNotMatch(payments, /paymentIdentityResolved = true;\s*renderPremiumBadge\(\)/);
+  assert.match(payments, /getAccessState: \(program, year\) => getScopeAccessState/);
+  assert.match(auth, /document\.documentElement\.dataset\.drmcqPaymentsAdmin = "false"/);
+  assert.match(auth, /const knownAdmin = Boolean/);
+  assert.match(app, /function courseAccessState\(program,year\)/);
+  assert.match(app, /accessState==="checking"/);
+  assert.match(app, /const visibleBanks=isAdmin\?adminBanks:cloudBanks/);
+});
+
+test("admin approval resolves reports but leaves approved explanations reusable by students", async () => {
+  const library = await readFile(new URL("../../functions/api/ai-library.js", import.meta.url), "utf8");
+  const ask = await readFile(new URL("../../functions/api/ask-explanation.js", import.meta.url), "utf8");
+  assert.match(library, /review_state TEXT NOT NULL DEFAULT 'open'/);
+  assert.match(library, /ALTER TABLE ai_explanation_reports ADD COLUMN review_state/);
+  assert.match(library, /review_state = 'open'/);
+  assert.match(library, /review_state = 'resolved'/);
+  assert.match(library, /env\.DB\.batch\(\[/);
+  assert.match(library, /ON CONFLICT \(explanation_id, reporter_uid\) DO UPDATE SET/);
+  assert.match(library, /reportsResolved/);
+  const lookup = ask.slice(ask.indexOf("async function findSharedExplanation"), ask.indexOf("async function readUserDailyUsage"));
+  assert.match(lookup, /verification_status === "rejected"/);
+  assert.match(lookup, /approved.*active, reusable library entry/);
+  assert.match(lookup, /return parseExplanationRow\(row\)/);
+});
+
+test("dashboard keeps recent exams scrollable and places bookmarks below Study progress", async () => {
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
+  const worker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
+  assert.match(app, /results\.slice\(0,10\)\.forEach\(result=>\{/);
+  assert.match(html, /styles\.css\?v=20261215-role-review-scroll-4/);
+  assert.match(html, /app\.js\?v=20261215-role-review-access-4/);
+  assert.match(html, /grid-template-columns:minmax\(0,1fr\)!important/);
+  assert.match(html, /max-height:248px!important/);
+  assert.ok(html.indexOf('class="home-study-card"') < html.indexOf('class="home-bookmark-card"'));
+  assert.match(styles, /\.home-study-dashboard\{[\s\S]*?grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(styles, /\.home-exam-history-list\{[\s\S]*?max-height:248px/);
+  assert.match(worker, /drmcq-static-v20/);
 });

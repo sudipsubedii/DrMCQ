@@ -1,5 +1,6 @@
 import { firestoreFetch, verifyAppCheckToken, enforceUserRateLimit, isEmailVerificationRequired, isDrMCQAdmin } from "../_shared/security.js";
 import { premiumRequiredForScope } from "../_shared/premium-access.js";
+import { activeEntitlements } from "../_shared/premium-entitlements.js";
 
 const MAX_BODY_CHARS = 14000;
 
@@ -78,15 +79,12 @@ async function hasActiveCourseYearAccess({ env, uid, isAdmin, program, year }) {
     throw error;
   }
   const fields = decodeFirestoreValue({ mapValue: { fields: userDoc?.fields || {} } }) || {};
-  const modern = Array.isArray(fields.subscriptions) ? fields.subscriptions : [];
-  const records = modern.length ? modern : (fields.subscription ? [fields.subscription] : []);
-  const now = Date.now();
-  return records.some(item =>
-    item && item.status === "active" &&
+  // Use the same legacy + current entitlement resolver as payments and
+  // question-bank access. A non-empty modern array must not hide a valid
+  // legacy subscription for another programme/year.
+  return activeEntitlements(fields).some(item =>
     String(item.program || "") === String(program || "") &&
-    String(item.year || "") === String(year || "") &&
-    Number.isFinite(Date.parse(item.expiresAt || "")) &&
-    Date.parse(item.expiresAt) > now
+    String(item.year || "") === String(year || "")
   );
 }
 
@@ -280,6 +278,8 @@ async function findSharedExplanation(db, fingerprint) {
   if (row?.verification_status === "rejected") {
     return { rejected: true, verificationStatus: "rejected" };
   }
+  // "approved" is an active, reusable library entry, not a cache miss.
+  // Only an explicit admin withdrawal ("rejected") prevents reuse.
   return parseExplanationRow(row);
 }
 

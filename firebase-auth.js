@@ -550,7 +550,14 @@ function showAccountDetails(user) {
 
 }
 function showUser(user) {
-  window.dispatchEvent(new CustomEvent("drmcq-auth-session-changed", { detail: { signedIn: Boolean(user) } }));
+  // Never carry an Admin role from the previous Firebase identity into a new session.
+  document.documentElement.dataset.drmcqAdmin = "false";
+  document.documentElement.dataset.drmcqPaymentsAdmin = "false";
+  $("#adminBtn")?.classList.add("hidden");
+  $("#adminBtn")?.setAttribute("aria-hidden", "true");
+  $("#adminDialog")?.close();
+  $("#paymentAdminDialog")?.close();
+  window.dispatchEvent(new CustomEvent("drmcq-auth-session-changed", { detail: { signedIn: Boolean(user), uid: user?.uid || "" } }));
   // Never carry a previous account's Premium marker into a new auth session.
   const premiumBadge = $("#studyPremiumBadge");
   premiumBadge?.classList.add("hidden");
@@ -779,35 +786,54 @@ async function publishQuestionBank({ program, year, subject, topic, filename, qu
 
 async function updateAdminVisibility(user) {
   const button = $("#adminBtn");
-  button.classList.add("hidden");
-  button.setAttribute("aria-hidden", "true");
-  document.documentElement.dataset.drmcqAdmin = "false";
+  const knownAdmin = Boolean(user && auth?.currentUser?.uid === user.uid && currentUserIsAdmin);
+  // Retain an already verified administrator while rechecking the same UID.
+  // A new user's role was cleared in showUser() before this request starts.
+  if (!knownAdmin) {
+    button.classList.add("hidden");
+    button.setAttribute("aria-hidden", "true");
+    document.documentElement.dataset.drmcqAdmin = "false";
+  }
   if (!user || !deviceAccessAuthorized) {
     setAdminStatus("Verify a registered device to check administrator access.", "checking");
-    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: false } }));
+    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: knownAdmin, resolved: false } }));
     return;
   }
   setAdminStatus("Checking administrator access for this account…", "checking");
   try {
     const status = await protectedApiRequest("/api/question-banks?action=admin-status");
+    // Ignore stale responses after an account switch.
+    if (auth?.currentUser?.uid !== user.uid) return;
     const allowed = status.isAdmin === true;
+    currentUserIsAdmin = allowed;
     document.documentElement.dataset.drmcqAdmin = allowed ? "true" : "false";
     button.classList.toggle("hidden", !allowed);
     button.setAttribute("aria-hidden", allowed ? "false" : "true");
     button.title = allowed ? "Upload question bank (admin)" : "Admin access is not enabled for this account";
     if (allowed) {
       setAdminStatus("Administrator access is active for this account.", "active");
-      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: true, resolved: true } }));
+      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: true, resolved: true, uid: user.uid } }));
     } else {
       setAdminStatus("No active admin record matches this signed-in UID. Check role=admin and active=true for admins/" + user.uid + ".", "inactive");
-      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: true } }));
+      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: true, uid: user.uid } }));
     }
   } catch (error) {
+    if (auth?.currentUser?.uid !== user.uid) return;
+    if (knownAdmin) {
+      currentUserIsAdmin = true;
+      document.documentElement.dataset.drmcqAdmin = "true";
+      button.classList.remove("hidden");
+      button.setAttribute("aria-hidden", "false");
+      setAdminStatus("Administrator access remains active; the refresh check is temporarily unavailable.", "active");
+      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: true, resolved: true, uid: user.uid } }));
+      return;
+    }
+    currentUserIsAdmin = false;
     document.documentElement.dataset.drmcqAdmin = "false";
     button.classList.add("hidden");
     button.setAttribute("aria-hidden", "true");
     setAdminStatus(error?.message || "Could not verify administrator access. Check the server configuration.", "inactive");
-    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: false } }));
+    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: false, uid: user.uid } }));
   }
 }
 
