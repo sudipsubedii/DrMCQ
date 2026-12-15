@@ -448,7 +448,7 @@ function schedulePendingPaymentSync(requests = []) {
       schedulePendingPaymentSync(requests);
       return;
     }
-    pendingPaymentSyncDelay = Math.min(120000, pendingPaymentSyncDelay * 2);
+    pendingPaymentSyncDelay = Math.min(60000, pendingPaymentSyncDelay * 2);
     try { await refreshPaymentData({ force: true }); }
     catch (error) {
       console.warn("DrMCQ pending payment status refresh failed:", error.message);
@@ -1075,7 +1075,7 @@ async function initializePayments() {
     if (pendingPaymentSyncTimer !== null) window.clearTimeout(pendingPaymentSyncTimer);
     subscriptionExpiryTimer = null;
     pendingPaymentSyncTimer = null;
-    pendingPaymentSyncDelay = 15000;
+    pendingPaymentSyncDelay = 5000;
     document.documentElement.dataset.drmcqPaymentsAdmin = "false";
     renderPremiumBadge();
   });
