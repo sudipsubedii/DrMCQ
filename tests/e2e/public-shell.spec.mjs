@@ -76,37 +76,38 @@ test("premium crown loads the transparent reference PNG when shown", async ({ pa
   await expect(page.locator("#studyPremiumBadge .premium-crown-icon")).toBeVisible();
 });
 
-test("homepage shows a boxed study dashboard, right-side percentage trend and rounded bookmark playlists", async ({ page }) => {
+test("homepage stacks bookmark playlists below progress and keeps the score trend right of a scrollable ten-exam list", async ({ page }) => {
   await page.goto("/");
   const dashboard = page.locator("#homeStudyDashboard");
   await expect(dashboard).toBeVisible();
   await expect(page.locator("#homeStudyProgressSummary")).toBeVisible();
   await expect(page.locator("#homeStudyTrendChart")).toBeVisible();
   await expect(page.locator("#homeBookmarkPlaylistList")).toBeVisible();
-  await expect(page.locator("#viewProgressBtn")).toHaveCount(0);
   const desktop = await page.evaluate(() => {
     const dashboard = document.querySelector("#homeStudyDashboard");
-    const stats = document.querySelector("#statsRow");
     const study = dashboard.querySelector(".home-study-card");
+    const bookmark = dashboard.querySelector(".home-bookmark-card");
     const layout = study.querySelector(".home-study-layout");
     const main = layout.querySelector(".home-study-main");
     const trend = layout.querySelector(".home-study-trend");
+    const history = study.querySelector("#homeExamHistoryList");
     return {
       dashboardColumns: getComputedStyle(dashboard).gridTemplateColumns.split(" ").length,
       studyColumns: getComputedStyle(layout).gridTemplateColumns.split(" ").length,
-      trendRightOfSummary: trend.getBoundingClientRect().left >= main.getBoundingClientRect().right - 1,
+      trendRightOfHistory: trend.getBoundingClientRect().left >= main.getBoundingClientRect().right - 1,
+      bookmarkBelowStudy: bookmark.getBoundingClientRect().top >= study.getBoundingClientRect().bottom - 1,
+      historyScrollable: getComputedStyle(history).overflowY === "auto" && parseFloat(getComputedStyle(history).maxHeight) >= 200,
       studyRounded: parseFloat(getComputedStyle(study).borderTopLeftRadius) >= 16,
-      bookmarkRounded: parseFloat(getComputedStyle(dashboard.querySelector(".home-bookmark-card")).borderTopLeftRadius) >= 16,
-      dashboardBottom: dashboard.getBoundingClientRect().bottom,
-      statsTop: stats.getBoundingClientRect().top
+      bookmarkRounded: parseFloat(getComputedStyle(bookmark).borderTopLeftRadius) >= 16
     };
   });
-  expect(desktop.dashboardColumns).toBe(2);
+  expect(desktop.dashboardColumns).toBe(1);
   expect(desktop.studyColumns).toBe(2);
-  expect(desktop.trendRightOfSummary).toBe(true);
+  expect(desktop.trendRightOfHistory).toBe(true);
+  expect(desktop.bookmarkBelowStudy).toBe(true);
+  expect(desktop.historyScrollable).toBe(true);
   expect(desktop.studyRounded).toBe(true);
   expect(desktop.bookmarkRounded).toBe(true);
-  expect(desktop.statsTop).toBeGreaterThan(desktop.dashboardBottom);
   await page.setViewportSize({ width: 390, height: 844 });
   const mobile = await page.evaluate(() => ({
     dashboardColumns: getComputedStyle(document.querySelector("#homeStudyDashboard")).gridTemplateColumns.split(" ").length,
@@ -114,8 +115,7 @@ test("homepage shows a boxed study dashboard, right-side percentage trend and ro
   }));
   expect(mobile.dashboardColumns).toBe(1);
   expect(mobile.studyColumns).toBe(1);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-  expect(overflow).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
 });
 
 test("About, Privacy and Terms are full responsive pages with the official logo and a home link", async ({ page }) => {

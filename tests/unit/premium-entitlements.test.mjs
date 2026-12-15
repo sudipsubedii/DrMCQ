@@ -98,7 +98,7 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v19"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v20"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
@@ -229,12 +229,12 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   assert.match(html, /styles\.css\?v=20261215-dashboard-cards-3/);
   assert.match(html, /app\.js\?v=20261215-dashboard-chart-3/);
   assert.match(html, /id="home-dashboard-critical-styles"/);
-  assert.ok(html.includes("grid-template-columns:repeat(2,minmax(0,1fr))!important"));
+  assert.ok(html.includes("grid-template-columns:minmax(0,1fr)!important"));
   assert.ok(html.includes("border-radius:24px!important"));
-  assert.ok(html.includes("minmax(225px,.8fr)"));
+  assert.ok(html.includes("minmax(280px,.9fr)"));
   assert.ok(build.includes("const stylesLinkPattern = /"));
   assert.ok(build.includes("const appScriptPattern = /"));
-  assert.match(serviceWorker, /drmcq-static-v19/);
+  assert.match(serviceWorker, /drmcq-static-v20/);
 });
 
 test("verified percentage trend falls back to the verified score ratio and draws a marker for one exam", async () => {
@@ -243,4 +243,36 @@ test("verified percentage trend falls back to the verified score ratio and draws
   assert.match(app, /value=\(correct\/total\)\*100/);
   assert.match(app, /home-study-trend-point/);
   assert.match(app, /segment\.forEach\(point=>/);
+});
+
+
+test("approved shared explanations survive prompt revisions and are preferred over unreviewed generations", async () => {
+  const api = await readFile(new URL("../../functions/api/ask-explanation.js", import.meta.url), "utf8");
+  const lookup = api.slice(api.indexOf("async function findSharedExplanation"), api.indexOf("async function readUserDailyUsage"));
+  assert.match(lookup, /WHERE question_hash = \?/);
+  assert.doesNotMatch(lookup, /prompt_version = \?/);
+  assert.match(lookup, /WHEN 'approved' THEN 0/);
+  assert.match(lookup, /WHEN 'unreviewed' THEN 1/);
+});
+
+test("AI entitlements merge legacy and modern subscriptions and keep administrator bypass separate", async () => {
+  const api = await readFile(new URL("../../functions/api/ask-explanation.js", import.meta.url), "utf8");
+  const entitlements = await readFile(new URL("../../functions/_shared/premium-entitlements.js", import.meta.url), "utf8");
+  assert.match(api, /import \{ subscriptionRecords \} from "\.\.\/_shared\/premium-entitlements\.js"/);
+  assert.match(api, /if \(isAdmin\) return true/);
+  assert.match(api, /subscriptionRecords\(fields\)\.some/);
+  assert.doesNotMatch(api, /modern\.length \? modern/);
+  assert.match(entitlements, /\.\.\.\(Array\.isArray\(userFields\.subscriptions\) \? userFields\.subscriptions : \[\]\)/);
+  assert.match(entitlements, /userFields\.subscription \? \[userFields\.subscription\] : \[\]/);
+});
+
+test("homepage shows all ten exams in a scrollable list with bookmarks directly below progress", async () => {
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
+  assert.match(app, /results\.slice\(0,10\)\.forEach\(result=>/);
+  assert.match(styles, /\.home-exam-history-list\{[\s\S]*?max-height:252px[\s\S]*?overflow-y:auto/);
+  assert.ok(html.indexOf('class="home-study-card"') < html.indexOf('class="home-bookmark-card"'));
+  assert.match(html, /styles\.css\?v=20261216-dashboard-stack-scroll-4/);
+  assert.match(html, /app\.js\?v=20261216-approved-entitlements-4/);
 });

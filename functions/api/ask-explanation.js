@@ -1,5 +1,6 @@
 import { firestoreFetch, verifyAppCheckToken, enforceUserRateLimit, isEmailVerificationRequired, isDrMCQAdmin } from "../_shared/security.js";
 import { premiumRequiredForScope } from "../_shared/premium-access.js";
+import { subscriptionRecords } from "../_shared/premium-entitlements.js";
 
 const MAX_BODY_CHARS = 14000;
 
@@ -78,11 +79,11 @@ async function hasActiveCourseYearAccess({ env, uid, isAdmin, program, year }) {
     throw error;
   }
   const fields = decodeFirestoreValue({ mapValue: { fields: userDoc?.fields || {} } }) || {};
-  const modern = Array.isArray(fields.subscriptions) ? fields.subscriptions : [];
-  const records = modern.length ? modern : (fields.subscription ? [fields.subscription] : []);
   const now = Date.now();
-  return records.some(item =>
-    item && item.status === "active" &&
+  // Use the shared entitlement parser so modern and legacy subscription
+  // records are both considered, even when subscriptions: [] is present.
+  return subscriptionRecords(fields).some(item =>
+    item.status === "active" &&
     String(item.program || "") === String(program || "") &&
     String(item.year || "") === String(year || "") &&
     Number.isFinite(Date.parse(item.expiresAt || "")) &&
@@ -271,12 +272,19 @@ function parseExplanationRow(row) {
 }
 
 async function findSharedExplanation(db, fingerprint) {
+  // Reuse an admin-approved explanation across prompt revisions. The question
+  // fingerprint already includes its course, topic, options and verified answer.
   const row = await db.prepare(`
     SELECT explanation_id, explanation_json, verification_status, model_id, prompt_version, created_at
     FROM ai_explanations
-    WHERE question_hash = ? AND prompt_version = ?
+    WHERE question_hash = ?
+    ORDER BY CASE verification_status
+      WHEN 'approved' THEN 0
+      WHEN 'unreviewed' THEN 1
+      ELSE 2
+    END, created_at DESC
     LIMIT 1
-  `).bind(fingerprint, PROMPT_VERSION).first();
+  `).bind(fingerprint).first();
   if (row?.verification_status === "rejected") {
     return { rejected: true, verificationStatus: "rejected" };
   }
