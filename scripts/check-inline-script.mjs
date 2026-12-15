@@ -44,7 +44,7 @@ if (!askAiQuotaSource.includes("if (cached)") || askAiQuotaSource.indexOf("if (c
 }
 const aiLibraryMarkup = fs.readFileSync("index.html", "utf8");
 const premiumModalMarkup = aiLibraryMarkup.slice(aiLibraryMarkup.indexOf('id="paymentDialog"'));
-if (!premiumModalMarkup.includes("Up to 100 new AI explanations per day") ||
+if (!premiumModalMarkup.includes("Up to 100 new Dr Saab explanations per day") ||
     !premiumModalMarkup.includes("shared free AI capacity")) {
   throw new Error("Premium checkout must disclose its daily AI explanation allowance and shared free-capacity constraint.");
 }
