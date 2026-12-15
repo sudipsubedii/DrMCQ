@@ -48,6 +48,7 @@ test("premium crown loads the detailed gold SVG when shown", async ({ page }) =>
 
 test("About DrMCQ footer link opens a keyboard-accessible dialog", async ({ page }) => {
   await page.goto("/");
+  if (await page.locator("#authDialog").isVisible()) await page.locator("#authCloseBtn").click();
   await page.locator("#footerAboutLink").click();
   const dialog = page.locator("#aboutDialog");
   await expect(dialog).toBeVisible();

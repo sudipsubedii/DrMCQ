@@ -562,7 +562,7 @@ function showUser(user) {
     $("#authSignInPanel").classList.remove("hidden");
     $("#authDialogTitle").textContent = "Welcome to DrMCQ";
     $("#authDialogSubtitle").textContent = "Sign in to continue your study journey.";
-    closeButton.hidden = true;
+    closeButton.hidden = false;
     if (!dialog.open) dialog.showModal();
     setAuthMode("signin");
     msg("Sign in with your email address and password to begin.");
