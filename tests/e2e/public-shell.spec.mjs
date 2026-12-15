@@ -28,7 +28,7 @@ test("premium crown is hidden until subscription status is confirmed", async ({ 
   expect(display).toBe("none");
 });
 
-test("premium crown uses a visible stroked SVG when shown", async ({ page }) => {
+test("premium crown loads the detailed gold SVG when shown", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(async () => {
     window.dispatchEvent(new Event("drmcq-device-access-ready"));
@@ -37,15 +37,23 @@ test("premium crown uses a visible stroked SVG when shown", async ({ page }) => 
   });
   const crown = page.locator("#paymentOpenBtn .premium-crown-icon");
   await expect(crown).toBeVisible();
-  const style = await crown.evaluate(element => ({
-    stroke: getComputedStyle(element).stroke,
-    fill: getComputedStyle(element).fill,
-    pathCount: element.querySelectorAll("path").length
-  }));
-  expect(style.stroke).not.toBe("none");
-  expect(style.fill).toBe("none");
-  expect(style.pathCount).toBeGreaterThan(0);
+  const loaded = await crown.evaluate(element => element.complete && element.naturalWidth > 0 && element.naturalHeight > 0);
+  expect(loaded).toBe(true);
+  const svg = await (await page.request.get("/assets/icons/premium-crown.svg")).text();
+  expect((svg.match(/<circle /g) || []).length).toBeGreaterThanOrEqual(10);
   await page.locator("#studyGreeting").evaluate(element => element.classList.remove("hidden"));
   await page.locator("#studyPremiumBadge").evaluate(element => element.classList.remove("hidden"));
   await expect(page.locator("#studyPremiumBadge .premium-crown-icon")).toBeVisible();
+});
+
+test("About DrMCQ footer link opens a keyboard-accessible dialog", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#footerAboutLink").click();
+  const dialog = page.locator("#aboutDialog");
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("MBBS");
+  await expect(dialog).toContainText("B.Sc. Nursing");
+  await expect(dialog).toContainText("Exam Mode");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });

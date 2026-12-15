@@ -19,7 +19,7 @@ let lastPaymentDataRefreshAt = 0;
 let lastPaymentRefreshKey = "";
 let paymentRefreshPromise = null;
 let paymentRefreshInFlightKey = "";
-const PREMIUM_CROWN_ICON = '<svg class="premium-crown-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2 20 2-12 5 5 3-9 3 9 5-5 2 12H2Z"/><path d="M2 20h20"/></svg>';
+const PREMIUM_CROWN_ICON = '<img class="premium-crown-icon" src="./assets/icons/premium-crown.svg" alt="" width="20" height="18" decoding="async">';
 
 function setMessage(node, message, error = false) {
   if (!node) return;

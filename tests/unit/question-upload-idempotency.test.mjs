@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { questionDocumentId } from "../../functions/_shared/question-ids.js";
-import { readFile as readSource } from "node:fs/promises";
 import { verifyAppCheckToken } from "../../functions/_shared/security.js";
 import { isDrMCQAdmin } from "../../functions/_shared/security.js";
 import { scoreVerifiedExam } from "../../functions/_shared/exam-scoring.js";
 import { premiumRequiredForScope } from "../../functions/_shared/premium-access.js";
+
+const readSource = readFile;
 
 test("replaying a question batch targets the same question documents", async () => {
   const bankId = "bank-123";
@@ -89,4 +90,39 @@ test("coupon activation enforces its start, expiry, active flag, and redemption 
   assert.match(validator, /record\.expiresAt/);
   assert.match(validator, /maxRedemptions/);
   assert.match(source, /validateCoupon\(found\.record\)/);
+});
+
+test("AI explanations are published after validation and keep the review distinction", async () => {
+  const source = await readSource(new URL("../../functions/api/ask-explanation.js", import.meta.url), "utf8");
+  const app = await readSource(new URL("../../app.js", import.meta.url), "utf8");
+  assert.match(source, /INSERT OR IGNORE INTO ai_explanations/);
+  assert.match(source, /VALUES \(\?, \?, \?, \?, \?, 'unreviewed'/);
+  assert.match(source, /requiredSections\.some\(section => !explanation\.toLowerCase\(\)\.includes/);
+  assert.match(source, /row\?\.verification_status === "rejected"/);
+  assert.match(source, /context\.waitUntil\(generateInBackground\(\)\)/);
+  assert.match(app, /AI-generated — not faculty verified/);
+  assert.match(app, /aiRequestsInFlight\.has\(cacheKey\)/);
+  assert.doesNotMatch(app, /aiRequestPending/);
+});
+
+test("students can report shared explanations and administrators can withdraw them", async () => {
+  const source = await readSource(new URL("../../functions/api/ai-library.js", import.meta.url), "utf8");
+  const adminUi = await readSource(new URL("../../admin-tools.js", import.meta.url), "utf8");
+  assert.match(source, /UNIQUE \(explanation_id, reporter_uid\)/);
+  assert.match(source, /body\?\.action === "report"/);
+  assert.match(source, /INSERT OR IGNORE INTO ai_explanation_reports/);
+  assert.match(source, /\["approved", "rejected"\]/);
+  assert.match(adminUi, /Withdraw from students/);
+  assert.match(adminUi, /aiCountReported/);
+});
+
+test("premium crown asset has five polished rounded tips and About link opens a dialog", async () => {
+  const crown = await readSource(new URL("../../assets/icons/premium-crown.svg", import.meta.url), "utf8");
+  const html = await readSource(new URL("../../index.html", import.meta.url), "utf8");
+  const app = await readSource(new URL("../../app.js", import.meta.url), "utf8");
+  assert.equal((crown.match(/<circle /g) || []).length, 10);
+  assert.match(crown, /linearGradient/);
+  assert.match(html, /id="footerAboutLink"/);
+  assert.match(html, /id="aboutDialog"[^>]*aria-labelledby=/);
+  assert.match(app, /footerAboutLink.*showModal/s);
 });

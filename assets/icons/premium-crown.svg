@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 36" fill="none">
+  <defs>
+    <linearGradient id="gold" x1="4" y1="7" x2="34" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff5b8"/><stop offset=".18" stop-color="#f6c94f"/><stop offset=".4" stop-color="#b77308"/><stop offset=".58" stop-color="#ffe88a"/><stop offset=".77" stop-color="#c98912"/><stop offset="1" stop-color="#754205"/>
+    </linearGradient>
+    <linearGradient id="band" x1="8" y1="27" x2="31" y2="33" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8e5205"/><stop offset=".22" stop-color="#ffe77a"/><stop offset=".5" stop-color="#c18413"/><stop offset=".72" stop-color="#fff0a0"/><stop offset="1" stop-color="#85500a"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="9" y1="10" x2="21" y2="25" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fffbdc" stop-opacity=".95"/><stop offset="1" stop-color="#fffbdc" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="depth" x="0" y="1" width="40" height="35" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.1"/><feOffset dy="1.4"/><feComponentTransfer><feFuncA type="linear" slope=".55"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#depth)">
+    <path d="M3.5 9.5 8.4 16l4.1-10.2 4.2 10 3.3-12.4 3.3 12.4 4.2-10L31.6 16l4.9-6.5-3.3 17.8c-8.5 4.4-17.9 4.4-26.4 0L3.5 9.5Z" fill="url(#gold)" stroke="#8a560b" stroke-width=".85" stroke-linejoin="round"/>
+    <path d="m6 13 3 4 3.6-8.5 3.5 8.4L20 6l3.9 10.9 3.5-8.4L31 17l3-4-2.1 12.1c-7.6 3.6-16.2 3.6-23.8 0L6 13Z" fill="url(#shine)" opacity=".48"/>
+    <path d="M7 26.2c8.4 3.7 17.6 3.7 26 0l-.8 4.4c-8 4.2-16.4 4.2-24.4 0L7 26.2Z" fill="url(#band)" stroke="#8a560b" stroke-width=".7"/>
+    <path d="M10.3 28.1c6.4 2 13 2 19.4 0" stroke="#fff3a3" stroke-width=".7" stroke-linecap="round" opacity=".8"/>
+    <g fill="url(#band)" stroke="#8a560b" stroke-width=".65">
+      <circle cx="3.5" cy="9.1" r="2.15"/><circle cx="12.5" cy="5.4" r="2.15"/><circle cx="20" cy="3.2" r="2.15"/><circle cx="27.5" cy="5.4" r="2.15"/><circle cx="36.5" cy="9.1" r="2.15"/>
+    </g>
+    <g fill="#fff9d5" opacity=".9">
+      <circle cx="2.9" cy="8.4" r=".55"/><circle cx="11.9" cy="4.7" r=".55"/><circle cx="19.4" cy="2.5" r=".55"/><circle cx="26.9" cy="4.7" r=".55"/><circle cx="35.9" cy="8.4" r=".55"/>
+    </g>
+  </g>
+</svg>

@@ -261,6 +261,7 @@ function parseExplanationRow(row) {
   const explanation = String(value.text || value.explanation || "").trim();
   if (!explanation) return null;
   return {
+    explanationId: String(row.explanation_id || ""),
     explanation,
     verificationStatus: String(row.verification_status || "unreviewed"),
     model: String(row.model_id || MODEL),
@@ -271,7 +272,7 @@ function parseExplanationRow(row) {
 
 async function findSharedExplanation(db, fingerprint) {
   const row = await db.prepare(`
-    SELECT explanation_json, verification_status, model_id, prompt_version, created_at
+    SELECT explanation_id, explanation_json, verification_status, model_id, prompt_version, created_at
     FROM ai_explanations
     WHERE question_hash = ? AND prompt_version = ?
     LIMIT 1
@@ -399,7 +400,8 @@ function numericUsage(result, key, fallback) {
   return value === undefined ? fallback : Math.floor(Number(value));
 }
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost(context) {
+  const { request, env } = context;
   const url = new URL(request.url);
   const origin = request.headers.get("Origin");
   if (!origin || new URL(origin).origin !== url.origin) {
@@ -510,20 +512,21 @@ export async function onRequestPost({ request, env }) {
     return json({ error: "The AI usage database is not ready. Please contact the administrator." }, 503);
   }
 
+  const fingerprint = await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program, year, subject, topic });
   let cached;
   try {
-    cached = await findSharedExplanation(env.DB, await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program, year, subject, topic }));
+    cached = await findSharedExplanation(env.DB, fingerprint);
   } catch (error) {
     console.error("DrMCQ shared explanation lookup failed:", error);
     return json({ error: "Could not read the shared explanation library. Please try again." }, 503);
   }
-  const fingerprint = await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program, year, subject, topic });
   const kathmanduDate = nepalDateParts(new Date());
   if (cached?.rejected) {
     return json({ error: "This explanation has been flagged for review. Please contact the DrMCQ administrator." }, 409);
   }
   if (cached) {
     return json({
+      explanationId: cached.explanationId,
       explanation: cached.explanation,
       cached: true,
       verificationStatus: cached.verificationStatus,
@@ -607,7 +610,7 @@ export async function onRequestPost({ request, env }) {
     if (Number(lock?.meta?.changes) < 1) {
       const appeared = await findSharedExplanation(env.DB, fingerprint);
       if (appeared && !appeared.rejected) {
-        return json({ explanation: appeared.explanation, cached: true, verificationStatus: appeared.verificationStatus, model: appeared.model, remaining: daily.remaining, limit: displayedDailyLimit, shared: true });
+        return json({ explanationId: appeared.explanationId, explanation: appeared.explanation, cached: true, verificationStatus: appeared.verificationStatus, model: appeared.model, remaining: daily.remaining, limit: displayedDailyLimit, shared: true });
       }
       return json({ status: "processing", message: "Another student is generating this shared explanation. DrMCQ will reuse the saved result as soon as it is ready.", retryAfterMs: 1200 }, 202);
     }
@@ -645,6 +648,8 @@ export async function onRequestPost({ request, env }) {
       }, 429);
     }
 
+    const generateInBackground = async () => {
+    try {
     const systemPrompt = `You are DrMCQ's medical and dental MCQ explanation tutor. Produce one reusable, accurate explanation for every student requesting this exact question. Use exactly these five section headings, in this order:
 1. Correct Answer
 2. Why It Is Correct
@@ -681,7 +686,8 @@ Keep the explanation about 150-220 words (maximum 260). If the question or answe
     }
 
     const explanation = extractModelText(modelResult).slice(0, 5000);
-    if (!explanation) {
+    const requiredSections = ["Correct Answer", "Why It Is Correct", "Option Review", "Clinical Relevance", "Key Takeaway"];
+    if (explanation.length < 80 || requiredSections.some(section => !explanation.toLowerCase().includes(section.toLowerCase()))) {
       const choice = modelResult?.choices?.[0] || modelResult?.result?.choices?.[0] || {};
       const message = choice.message || choice.delta || {};
       const diagnostic = {
@@ -700,7 +706,7 @@ Keep the explanation about 150-220 words (maximum 260). If the question or answe
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "Workers AI returned no visible text; inspect response-shape diagnostics.");
       if (!isAdmin) await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
       return json({
-        error: "Workers AI did not return visible answer text. No explanation was saved and your daily new-generation allowance was restored. Please retry; if it repeats, contact the administrator.",
+        error: "Workers AI returned an incomplete explanation. It was not published and your daily new-generation allowance was restored. Please retry later.",
         remaining: isAdmin ? null : Math.max(0, dailyLimit - Number(userReservation.request_count || 0) + 1),
         limit: displayedDailyLimit,
         diagnosticId: String(modelResult?.id || modelResult?.result?.id || "").slice(0, 80)
@@ -747,6 +753,7 @@ Keep the explanation about 150-220 words (maximum 260). If the question or answe
     await releaseGenerationLock(env.DB, job.job_id, lockToken, "completed", null);
 
     return json({
+      explanationId: saved.explanationId,
       explanation: saved.explanation,
       cached: false,
       verificationStatus: saved.verificationStatus,
@@ -756,8 +763,19 @@ Keep the explanation about 150-220 words (maximum 260). If the question or answe
       shared: true,
       message: "Saved to the shared DrMCQ AI explanation library."
     });
+    } catch (error) {
+      console.error("DrMCQ shared AI background generation failed:", error);
+      await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "Background explanation generation failed.").catch(() => {});
+      if (!isAdmin) await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(() => {});
+    }
+    };
+    if (typeof context.waitUntil === "function") {
+      context.waitUntil(generateInBackground());
+      return json({ status: "processing", message: "Your explanation is being generated and will be saved for students to reuse.", retryAfterMs: 1200 }, 202);
+    }
+    return await generateInBackground();
   } catch (error) {
-    console.error("DrMCQ shared AI explanation flow failed:", error);
-    return json({ error: "The shared explanation service could not complete this request. Please try again." }, 503);
+    console.error("DrMCQ shared AI explanation job could not be scheduled:", error);
+    return json({ error: "The shared explanation service could not start. Please try again." }, 503);
   }
 }

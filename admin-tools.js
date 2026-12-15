@@ -83,7 +83,7 @@ function renderAiFolderCards(rows){
   const copy=aiLibraryNode("span","ai-library-folder-copy");
   const title=aiLibraryNode("strong","",folder.label);
   const meta=aiLibraryNode("small","",folder.total+" explanation"+(folder.total===1?"":"s"));
-  const pending=aiLibraryNode("small","ai-library-folder-pending",folder.unreviewed+" awaiting review");
+  const pending=aiLibraryNode("small","ai-library-folder-pending",folder.unreviewed+" published, not reviewed");
   copy.append(title,meta,pending);
   const count=aiLibraryNode("span","ai-library-folder-count",String(folder.total));
   const arrow=aiLibraryNode("span","ai-library-folder-arrow","›");
@@ -100,7 +100,7 @@ function renderAiExplanationCard(item){
  const scope=aiLibraryNode("small","",[programLabel(item.program),"Year "+item.year,item.subject,item.topic].filter(Boolean).join(" · "));
  const model=aiLibraryNode("small","",String(item.model||"Workers AI")+" · "+String(item.createdAt||"").replace("T"," ").slice(0,16));
  identity.append(scope,model);
- const badge=aiLibraryNode("span","ai-review-badge",item.verificationStatus==="approved"?"Approved":item.verificationStatus==="rejected"?"Rejected":"Awaiting review");
+ const badge=aiLibraryNode("span","ai-review-badge",item.verificationStatus==="approved"?"Admin reviewed":item.verificationStatus==="rejected"?"Withdrawn":"AI-published");
  badge.dataset.status=item.verificationStatus;
  header.append(identity,badge);
  const question=aiLibraryNode("h4","ai-explanation-question",item.question||"Question text unavailable.");
@@ -113,15 +113,17 @@ function renderAiExplanationCard(item){
  const answer=aiLibraryNode("p","ai-explanation-correct","Stored answer: "+(item.correctAnswer||"Option "+String.fromCharCode(65+(Number(item.correctOption)||0))));
  const explanation=aiLibraryNode("div","ai-explanation-content",item.text||"No explanation text was saved.");
  const footer=aiLibraryNode("div","ai-explanation-card-footer");
+ const reports=aiLibraryNode("small","",(Number(item.reportCount)||0)+" student report"+((Number(item.reportCount)||0)===1?"":"s"));
+ footer.append(reports);
  const fingerprint=aiLibraryNode("small","","Question fingerprint: "+String(item.questionHash||"").slice(0,16)+"…");
  footer.append(fingerprint);
  if(item.verificationStatus!=="rejected"){
   const actions=aiLibraryNode("div","ai-explanation-review-actions");
   if(item.verificationStatus!=="approved"){
-   const approve=aiLibraryNode("button","button button-primary","Approve");
+   const approve=aiLibraryNode("button","button button-primary","Mark reviewed");
    approve.type="button";approve.dataset.aiReview="approved";actions.append(approve);
   }
-  const reject=aiLibraryNode("button","button button-outline","Reject");
+  const reject=aiLibraryNode("button","button button-outline","Withdraw from students");
   reject.type="button";reject.dataset.aiReview="rejected";actions.append(reject);
   footer.append(actions);
  }
@@ -159,7 +161,7 @@ async function renderAiLibrary({append=false}={}){
   });
   if(renderRun!==aiLibraryRenderRun)return;
   const summary=result.summary||{};
-  [["#aiCountTotal","total"],["#aiCountPending","unreviewed"],["#aiCountApproved","approved"],["#aiCountRejected","rejected"]].forEach(([selector,key])=>{const node=ctx.$(selector);if(node)node.textContent=String(Number(summary[key])||0)});
+  [["#aiCountTotal","total"],["#aiCountPending","unreviewed"],["#aiCountApproved","approved"],["#aiCountRejected","rejected"],["#aiCountReported","reported"]].forEach(([selector,key])=>{const node=ctx.$(selector);if(node)node.textContent=String(Number(summary[key])||0)});
   if(!isTopic){
    renderAiFolderCards(Array.isArray(result.folders)?result.folders:[]);
    return;
