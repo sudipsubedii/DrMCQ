@@ -21,6 +21,7 @@ const cloudQuestionsCache = new Map();
 const loadedCloudBankIds = new Set();
 const cloudBankLoading = new Map();
 const topicQuestionCountCache = new Map();
+let topicQuestionCountIndexReady = false;
 let examHistoryCache = [];
 let examStartedAt = null;
 let searchRunId = 0;
@@ -57,7 +58,7 @@ function readBank(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"{}")
 const FILES_KEY = "drmcq.uploaded-json-files.v1";
 function readUploadedFiles(){try{return JSON.parse(localStorage.getItem(FILES_KEY)||"[]")}catch{return []}}
 function saveUploadedFiles(){
- topicQuestionCountCache.clear();
+ invalidateTopicQuestionCounts();
  const compactCloudRecord=file=>{const {questions,...metadata}=file;return {...metadata,questionCount:Number(file.questionCount??(questions||[]).length)||0};};
  try{
   localStorage.setItem(FILES_KEY,JSON.stringify(uploadedFiles.map(file=>(file.cloud||file.bankId)?compactCloudRecord(file):file)));
@@ -99,15 +100,17 @@ function cloudBanksForTopic(p,y,s,t){
 }
 function topicQuestionCount(p,y,s,t){
  const key=topicKey(p,String(y),s,t);
- if(topicQuestionCountCache.has(key))return topicQuestionCountCache.get(key);
- const local=(questionBank[key]||[]).length+uploadedFiles.reduce((count,file)=>
-  count+(!file.cloud&&!file.bankId&&file.program===p&&String(file.year)===String(y)&&file.subject===s&&file.topic===t?(file.questions||[]).length:0),0);
- const loaded=cloudQuestionsCache.get(key)?.length||0;
- const unloaded=cloudBanks.reduce((count,bank)=>count+
-  (!loadedCloudBankIds.has(bank.id)&&String(bank.program||"")===String(p)&&String(bank.year||"")===String(y)&&String(bank.subject||"")===String(s)&&String(bank.topic||"")===String(t)?Number(bank.questionCount)||0:0),0);
- const total=local+loaded+unloaded;
- topicQuestionCountCache.set(key,total);
- return total;
+ if(!topicQuestionCountIndexReady)rebuildTopicQuestionCountIndex();
+ return topicQuestionCountCache.get(key)||0;
+}
+function invalidateTopicQuestionCounts(){topicQuestionCountCache.clear();topicQuestionCountIndexReady=false}
+function rebuildTopicQuestionCountIndex(){
+ topicQuestionCountCache.clear();
+ const add=(key,count)=>{if(count>0)topicQuestionCountCache.set(key,(topicQuestionCountCache.get(key)||0)+count)};
+ for(const [key,questions] of Object.entries(questionBank))add(key,Array.isArray(questions)?questions.length:0);
+ for(const file of uploadedFiles)if(!file.cloud&&!file.bankId)add(topicKey(file.program,String(file.year),file.subject,file.topic),(file.questions||[]).length);
+ for(const bank of cloudBanks)add(topicKey(bank.program,String(bank.year),bank.subject,bank.topic),Number(bank.questionCount)||cloudQuestionsCache.get(topicKey(bank.program,String(bank.year),bank.subject,bank.topic))?.length||0);
+ topicQuestionCountIndexReady=true;
 }
 function addBankTopic(bank){
  const topics=curriculum[bank.program]?.[String(bank.year)]?.[bank.subject];
@@ -125,7 +128,7 @@ async function loadCloudBank(bank){
   const normalized=rows.map(row=>({...normalizeQuestion(row,{topic:bank.topic}),questionId:row.id,bankId:bank.id}));
   cloudQuestionsCache.set(key,(cloudQuestionsCache.get(key)||[]).concat(normalized));
   loadedCloudBankIds.add(bank.id);
-  topicQuestionCountCache.clear();
+  if(!(Number(bank.questionCount)>0))invalidateTopicQuestionCounts();
  })();
  cloudBankLoading.set(bank.id,job);
  try{await job}finally{cloudBankLoading.delete(bank.id)}
@@ -151,7 +154,7 @@ async function refreshCloudBanks({rerender=false}={}){
  const api=window.drmcqFirestore;if(!api)return;
  try{
   cloudBanks=await api.listPublishedBanks();
-  topicQuestionCountCache.clear();
+  invalidateTopicQuestionCounts();
   const publishedIds=new Set(cloudBanks.map(bank=>bank.id));
   for(const id of [...loadedCloudBankIds])if(!publishedIds.has(id))loadedCloudBankIds.delete(id);
   for(const [key,questions] of cloudQuestionsCache)cloudQuestionsCache.set(key,questions.filter(question=>!question.bankId||publishedIds.has(question.bankId)));

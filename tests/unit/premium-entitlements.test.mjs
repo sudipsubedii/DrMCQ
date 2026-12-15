@@ -52,9 +52,28 @@ test("admin payments use separate searchable sections while backend audit writes
 test("BDS year navigation is synchronous and preview limit stays server-enforced", async () => {
   const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
   const banks = await readFile(new URL("../../functions/api/question-banks.js", import.meta.url), "utf8");
+  const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
   assert.match(app, /const openYear=\(\)=>renderSubjects\(program,String\(y\)\)/);
   assert.match(app, /topicQuestionCountCache/);
   assert.match(banks, /const DEMO_PREVIEW_LIMIT = 10/);
   assert.match(banks, /currentRefs\.concat\(newRefs\)\.slice\(0, DEMO_PREVIEW_LIMIT\)/);
   assert.match(banks, /Math\.min\(4, banks\.length\)/);
+  assert.match(auth, /previewStatusInFlight/);
+  assert.match(auth, /expiresAt: Date\.now\(\) \+ 15000/);
+});
+
+test("admin queue queries payment states so old reviewed records cannot hide pending requests", async () => {
+  const api = await readFile(new URL("../../functions/api/payments.js", import.meta.url), "utf8");
+  const payments = await readFile(new URL("../../payments.js", import.meta.url), "utf8");
+  assert.match(api, /byStatus\("pending"\), byStatus\("approved"\), byStatus\("rejected"\)/);
+  assert.match(api, /status === "pending" \? 1000 : 100/);
+  assert.match(payments, /scheduleAdminQueueRefresh\(\)/);
+  assert.match(payments, /replaceChildrenIfPresent/);
+});
+
+test("topic question counts are indexed once instead of rescanning every bank per topic", async () => {
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  assert.match(app, /function rebuildTopicQuestionCountIndex\(\)/);
+  assert.match(app, /if\(!topicQuestionCountIndexReady\)rebuildTopicQuestionCountIndex\(\)/);
+  assert.match(app, /function invalidateTopicQuestionCounts\(\)/);
 });

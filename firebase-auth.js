@@ -21,6 +21,13 @@ let currentDeviceCredential = null;
 let registeredDeviceRecords = [];
 let sessionTakeoverRequested = false;
 let appCheck = null;
+const previewStatusCache = new Map();
+const previewStatusInFlight = new Map();
+
+window.addEventListener("drmcq-auth-session-changed", () => {
+  previewStatusCache.clear();
+  previewStatusInFlight.clear();
+});
 
 async function getRequiredAppCheckToken() {
   if (!appCheck) return "";
@@ -632,18 +639,34 @@ async function previewYearQuestions(program, year, topics = null, includeQuestio
   requireTrustedDevice();
   const scope = { program: String(program), year: Number(year) };
   if (Array.isArray(topics) && topics.length) {
-    return protectedApiRequest("/api/question-banks", {
+    const result = await protectedApiRequest("/api/question-banks", {
       method: "POST",
       body: { action: "preview-year", ...scope, topics }
     });
+    const scopeSuffix = ":" + scope.program + ":" + scope.year;
+    for (const key of previewStatusCache.keys()) if (key.endsWith(scopeSuffix)) previewStatusCache.delete(key);
+    return result;
   }
+  if (includeQuestions) {
+    const params = new URLSearchParams({ action: "preview-year", program: scope.program, year: String(scope.year), includeQuestions: "true" });
+    return protectedApiRequest("/api/question-banks?" + params.toString());
+  }
+  const currentUid = auth?.currentUser?.uid || "";
+  const cacheKey = currentUid + ":" + scope.program + ":" + scope.year;
+  const cached = previewStatusCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.data;
+  if (previewStatusInFlight.has(cacheKey)) return previewStatusInFlight.get(cacheKey);
   const params = new URLSearchParams({
     action: "preview-year",
     program: scope.program,
     year: String(scope.year)
   });
-  if (includeQuestions) params.set("includeQuestions", "true");
-  return protectedApiRequest("/api/question-banks?" + params.toString());
+  const request = protectedApiRequest("/api/question-banks?" + params.toString()).then(data => {
+    previewStatusCache.set(cacheKey, { data, expiresAt: Date.now() + 15000 });
+    return data;
+  }).finally(() => previewStatusInFlight.delete(cacheKey));
+  previewStatusInFlight.set(cacheKey, request);
+  return request;
 }
 async function checkAiLibrary() {
   requireTrustedDevice();

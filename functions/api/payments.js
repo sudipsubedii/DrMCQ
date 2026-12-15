@@ -347,7 +347,15 @@ async function handleGet(request, env, user) {
   if (action === "admin-list") {
     const denied = await requireAdmin(env, user);
     if (denied) return denied;
-    return json({ requests: await listCollection(env, "paymentRequests", 100) });
+    const byStatus = status => queryDocuments(env, {
+      from: [{ collectionId: "paymentRequests" }],
+      where: { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: status } } },
+      limit: status === "pending" ? 1000 : 100
+    });
+    const [pending, approved, rejected] = await Promise.all([
+      byStatus("pending"), byStatus("approved"), byStatus("rejected")
+    ]);
+    return json({ requests: [...pending, ...approved, ...rejected].map(decodeDocument) });
   }
   if (action === "admin-coupons") {
     const denied = await requireAdmin(env, user);

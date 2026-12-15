@@ -27,12 +27,19 @@ let adminSettingsLoaded = false;
 let adminCouponsLoaded = false;
 let adminSettingsLoadPromise = null;
 let adminCouponsLoadPromise = null;
+let adminQueueRefreshTimer = null;
+let adminQueueRefreshPromise = null;
 const PREMIUM_CROWN_ICON = '<img class="premium-crown-icon" src="./assets/icons/premium-crown.png" alt="" width="20" height="13" decoding="async">';
 
 function setMessage(node, message, error = false) {
   if (!node) return;
   node.textContent = message || "";
   node.classList.toggle("is-error", Boolean(error));
+}
+function replaceChildrenIfPresent(node, ...children) {
+  if (!node) return false;
+  node.replaceChildren(...children);
+  return true;
 }
 async function paymentApi(action, { method = "GET", body = null, params = {} } = {}) {
   const auth = window.drmcqAuth;
@@ -157,7 +164,7 @@ function renderSubscription(result) {
 function renderHistory(requests = []) {
   const list = $("#paymentHistoryList");
   if (!list) return;
-  list.replaceChildren();
+  replaceChildrenIfPresent(list);
   if (!requests.length) {
     const empty = document.createElement("p");
     empty.className = "payment-empty";
@@ -205,7 +212,7 @@ function renderPlanCards() {
   });
   const preview = $("#adminPlanPreview");
   if (preview) {
-    preview.replaceChildren();
+    replaceChildrenIfPresent(preview);
     ["1m", "6m", "12m"].forEach((code, index) => {
       const card = document.createElement("div");
       const price = document.createElement("strong");
@@ -277,7 +284,8 @@ function createWhatsAppLinks(request) {
     "Status: Pending admin verification"
   ].join("\n");
   const container = $("#paymentWhatsAppLinks");
-  container.replaceChildren();
+  if (!container) return;
+  replaceChildrenIfPresent(container);
   ADMIN_WHATSAPP.forEach((number, index) => {
     const link = document.createElement("a");
     link.href = "https://wa.me/" + number + "?text=" + encodeURIComponent(message);
@@ -489,7 +497,7 @@ function renderAdminSettings() {
 function renderPremiumScopeMatrix() {
   const host = $("#adminPremiumScopeMatrix");
   if (!host) return;
-  host.replaceChildren();
+  replaceChildrenIfPresent(host);
   const years = { MBBS: 5, BDS: 5, BSC_NURSING: 4, BMLT: 4, BPT: 4 };
   const labels = { MBBS: "MBBS", BDS: "BDS", BSC_NURSING: "Nursing", BMLT: "BMLT", BPT: "BPT" };
   for (const [program, count] of Object.entries(years)) {
@@ -568,8 +576,9 @@ function couponDescription(coupon) {
 async function refreshCouponCards() {
   const data = await paymentApi("admin-coupons");
   const list = $("#paymentCouponCards");
+  if (!list) throw new Error("The payment settings panel is unavailable. Reload DrMCQ and try again.");
   const serverNow = Date.parse(data.serverTime || "") || Date.now();
-  list.replaceChildren();
+  replaceChildrenIfPresent(list);
   if (!data.coupons.length) {
     const empty = document.createElement("p");
     empty.className = "payment-empty";
@@ -750,8 +759,8 @@ function renderAdminQueue() {
   };
   const pendingHost = $("#paymentAdminPendingList");
   const reviewedHost = $("#paymentAdminReviewedList");
-  pendingHost?.replaceChildren();
-  reviewedHost?.replaceChildren();
+  replaceChildrenIfPresent(pendingHost);
+  replaceChildrenIfPresent(reviewedHost);
   if (pendingHost) renderGroup(pendingHost, "Waiting for approval", pending, "No payment requests are waiting for review.");
   if (reviewedHost) {
     renderGroup(reviewedHost, "Approved", reviewed.filter(request => request.status === "approved").slice(0, 50), "No approved requests yet.");
@@ -800,20 +809,49 @@ function renderPaymentRequest(request) {
   return card;
 }
 async function refreshAdminQueue() {
-  const data = await paymentApi("admin-list");
-  adminPaymentRequests = Array.isArray(data.requests) ? data.requests : [];
-  renderAdminQueue();
+  if (adminQueueRefreshPromise) return adminQueueRefreshPromise;
+  const job = (async () => {
+    const data = await paymentApi("admin-list");
+    if (!Array.isArray(data.requests)) throw new Error("The payment service returned an invalid payment list.");
+    adminPaymentRequests = data.requests;
+    renderAdminQueue();
+    return data;
+  })();
+  adminQueueRefreshPromise = job;
+  try { return await job; }
+  finally { if (adminQueueRefreshPromise === job) adminQueueRefreshPromise = null; }
+}
+function scheduleAdminQueueRefresh() {
+  if (adminQueueRefreshTimer !== null) window.clearTimeout(adminQueueRefreshTimer);
+  adminQueueRefreshTimer = null;
+  if (!isAdminUser || !$("#paymentAdminDialog")?.open) return;
+  adminQueueRefreshTimer = window.setTimeout(async () => {
+    adminQueueRefreshTimer = null;
+    if (!isAdminUser || !$("#paymentAdminDialog")?.open) return;
+    try {
+      await refreshAdminQueue();
+      setMessage($("#paymentAdminMessage"), "Payment requests updated.");
+    } catch (error) {
+      setMessage($("#paymentAdminMessage"), error.message + " Existing requests are still shown.", true);
+    } finally {
+      scheduleAdminQueueRefresh();
+    }
+  }, 20000);
 }
 async function reviewRequest(id, decision, button) {
   if (!confirm((decision === "approved" ? "Approve payment and activate Premium for this student?" : "Reject this payment request?"))) return;
   button.disabled = true;
+  let reviewCommitted = false;
   try {
     const result = await paymentApi("", { method: "POST", body: { action: "review", requestId: id, decision } });
     if (result.status !== decision) throw new Error("The payment review was not confirmed by the server.");
+    reviewCommitted = true;
     await refreshAdminQueue();
     await refreshPaymentData({ force: true });
   } catch (error) {
-    alert(error.message);
+    alert(reviewCommitted
+      ? (decision === "approved" ? "Payment approved and Premium activated. " : "Payment decision saved. ") + "The dashboard could not refresh: " + error.message
+      : error.message);
     button.disabled = false;
   }
 }
@@ -835,9 +873,15 @@ async function initializePayments() {
     try {
       await refreshAdminQueue();
       setMessage($("#paymentAdminMessage"), "");
+      scheduleAdminQueueRefresh();
     } catch (error) {
       setMessage($("#paymentAdminMessage"), error.message, true);
+      scheduleAdminQueueRefresh();
     }
+  });
+  $("#paymentAdminDialog")?.addEventListener("close", () => {
+    if (adminQueueRefreshTimer !== null) window.clearTimeout(adminQueueRefreshTimer);
+    adminQueueRefreshTimer = null;
   });
   $("#paymentProgram").addEventListener("change", () => {
     selectedProgram = $("#paymentProgram").value;
@@ -863,8 +907,8 @@ async function initializePayments() {
   $("#refreshPaymentQueueBtn")?.addEventListener("click", async () => {
     try {
       await refreshAdminQueue();
-      if (!$("#paymentAdminSettingsPanel")?.classList.contains("hidden")) await loadPaymentAdminSettings({ force: true });
       setMessage($("#paymentAdminMessage"), "Payment data refreshed.");
+      if (!$("#paymentAdminSettingsPanel")?.classList.contains("hidden")) await loadPaymentAdminSettings({ force: true });
     }
     catch (error) { setMessage($("#paymentAdminMessage"), error.message, true); }
   });
@@ -935,7 +979,7 @@ async function initializePayments() {
       $("#paymentResult").classList.remove("hidden");
       $("#paymentResultId").textContent = "Request ID: " + request.id;
       if (request.autoApproved) {
-        $("#paymentWhatsAppLinks").replaceChildren();
+        replaceChildrenIfPresent($("#paymentWhatsAppLinks"));
         $("#paymentWhatsAppNote").textContent = "";
         setMessage($("#paymentFormMessage"), "Coupon redeemed. Premium access is active now.");
       } else {
@@ -968,6 +1012,8 @@ async function initializePayments() {
     myPaymentRequests = [];
     pendingPaymentRequestId = null;
     adminPaymentRequests = [];
+    if (adminQueueRefreshTimer !== null) window.clearTimeout(adminQueueRefreshTimer);
+    adminQueueRefreshTimer = null;
     adminSettingsLoaded = false;
     adminCouponsLoaded = false;
     adminSettingsLoadPromise = null;
