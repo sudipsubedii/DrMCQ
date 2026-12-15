@@ -60,9 +60,12 @@ const entryFile = name => {
   return "./" + path.relative(dist, path.join(root, item[0])).split(path.sep).join("/");
 };
 let html = await readFile(path.join(dist, "index.html"), "utf8");
-html = html.replace('<link rel="stylesheet" href="./styles.css">', '<link rel="stylesheet" href="' + entryFile("styles.css") + '">');
-html = html.replace('<script type="module" src="./app.js"></script>',
-  '<script type="module" src="' + entryFile("app.js") + '"></script>');
+const stylesLinkPattern = /<link\s+rel=["']stylesheet["']\s+href=["']\.\/styles\.css(?:\?[^"']*)?["']\s*>/i;
+if (!stylesLinkPattern.test(html)) throw new Error("index.html must reference styles.css exactly once.");
+html = html.replace(stylesLinkPattern, '<link rel="stylesheet" href="' + entryFile("styles.css") + '">');
+const appScriptPattern = /<script\s+type=["']module["']\s+src=["']\.\/app\.js(?:\?[^"']*)?["']\s*>\s*<\/script>/i;
+if (!appScriptPattern.test(html)) throw new Error("index.html must reference app.js exactly once.");
+html = html.replace(appScriptPattern, '<script type="module" src="' + entryFile("app.js") + '"></script>');
 const authScriptPattern = /(<script\b[^>]*\bsrc=["'])\.\/firebase-auth\.js(?:\?[^"']*)?(["'][^>]*><\/script>)/i;
 if (!authScriptPattern.test(html)) throw new Error("index.html must reference firebase-auth.js exactly once.");
 html = html.replace(authScriptPattern, "$1" + entryFile("firebase-auth.js") + "$2");
