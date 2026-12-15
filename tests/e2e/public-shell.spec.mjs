@@ -37,8 +37,7 @@ test("premium crown loads the transparent reference PNG when shown", async ({ pa
   });
   const crown = page.locator("#paymentOpenBtn .premium-crown-icon");
   await expect(crown).toBeVisible();
-  const loaded = await crown.evaluate(element => element.complete && element.naturalWidth > 0 && element.naturalHeight > 0);
-  expect(loaded).toBe(true);
+  await expect.poll(() => crown.evaluate(element => element.complete && element.naturalWidth > 0 && element.naturalHeight > 0)).toBe(true);
   const png = await page.evaluate(async () => {
     const image = new Image();
     image.src = "/assets/icons/premium-crown.png";
