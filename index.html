@@ -344,7 +344,7 @@
 
   <dialog id="paymentAdminDialog" class="modal payment-dialog" aria-labelledby="paymentAdminTitle">
     <form method="dialog" class="modal-head">
-      <div><span class="eyebrow">ADMINISTRATION</span><h2 id="paymentAdminTitle">Payment approval queue</h2></div>
+      <div><span class="eyebrow">ADMINISTRATION</span><h2 id="paymentAdminTitle">Payment management</h2></div>
       <button class="icon-btn" aria-label="Close payment requests">×</button>
     </form>
     <div class="modal-body">
@@ -352,6 +352,24 @@
       <button class="button button-outline" id="refreshPaymentQueueBtn" type="button">Refresh all payment data</button>
       <p class="payment-form-message" id="paymentAdminMessage" role="status" aria-live="polite"></p>
 
+      <nav class="payment-admin-tabs" id="paymentAdminTabs" role="tablist" aria-label="Payment management sections">
+        <button type="button" id="paymentAdminPendingTab" class="payment-admin-tab active" data-payment-admin-tab="pending" role="tab" aria-selected="true" aria-controls="paymentAdminPendingPanel">Pending Payments</button>
+        <button type="button" id="paymentAdminReviewedTab" class="payment-admin-tab" data-payment-admin-tab="reviewed" role="tab" aria-selected="false" aria-controls="paymentAdminReviewedPanel">Reviewed Payments</button>
+        <button type="button" id="paymentAdminSettingsTab" class="payment-admin-tab" data-payment-admin-tab="settings" role="tab" aria-selected="false" aria-controls="paymentAdminSettingsPanel">Payment Settings</button>
+      </nav>
+      <label class="payment-admin-search" id="paymentAdminSearchWrap">Search payment requests<input id="paymentAdminSearch" type="search" placeholder="Name, email, reference, programme or UID" autocomplete="off"></label>
+
+      <section class="payment-admin-tab-panel payment-admin-section" id="paymentAdminPendingPanel" role="tabpanel" aria-labelledby="paymentAdminPendingTab">
+        <div class="payment-admin-section-heading"><span class="eyebrow">PAYMENT REVIEW</span><h3>Pending Payments</h3></div>
+        <div id="paymentAdminPendingList"><p class="payment-empty">Payment requests will appear here.</p></div>
+      </section>
+
+      <section class="payment-admin-tab-panel payment-admin-section hidden" id="paymentAdminReviewedPanel" role="tabpanel" aria-labelledby="paymentAdminReviewedTab" hidden>
+        <div class="payment-admin-section-heading"><span class="eyebrow">PAYMENT HISTORY</span><h3>Reviewed Payments</h3><p>Approved and rejected requests.</p></div>
+        <div id="paymentAdminReviewedList"><p class="payment-empty">Reviewed requests will appear here.</p></div>
+      </section>
+
+      <div class="payment-admin-tab-panel hidden" id="paymentAdminSettingsPanel" role="tabpanel" aria-labelledby="paymentAdminSettingsTab" hidden>
       <section class="payment-admin-section">
         <div class="payment-admin-section-heading"><span class="eyebrow">SUBSCRIPTION CONTROL</span><h3>Plan settings</h3></div>
         <div class="payment-admin-settings-grid">
@@ -396,17 +414,7 @@
         <p class="payment-form-message" id="couponCreateMessage" role="status" aria-live="polite"></p>
         <div id="paymentCouponCards" class="payment-coupon-cards"><p class="payment-empty">No coupon cards created yet.</p></div>
       </section>
-
-      <section class="payment-admin-section">
-        <div class="payment-admin-section-heading"><span class="eyebrow">PAYMENT REVIEW</span><h3>Requests awaiting approval</h3></div>
-        <div id="paymentAdminList"><p class="payment-empty">No payment requests yet.</p></div>
-      </section>
-
-      <section class="payment-admin-section">
-        <div class="payment-admin-section-heading"><span class="eyebrow">SECURITY</span><h3>Administrator audit trail</h3><p>Recent privileged payment and coupon actions performed by administrator accounts.</p></div>
-        <button class="button button-outline" id="refreshAdminAuditBtn" type="button">Refresh audit trail</button>
-        <div id="adminAuditList"><p class="payment-empty">Audit entries will appear here.</p></div>
-      </section>
+      </div>
     </div>
   </dialog>
 

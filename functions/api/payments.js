@@ -1,4 +1,5 @@
 import { authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit, requireFirebaseProjectId, isDrMCQAdmin } from "../_shared/security.js";
+import { activeEntitlements, createSubscriptionEntitlement, subscriptionRecords } from "../_shared/premium-entitlements.js";
 
 const MAX_BODY_CHARS = 16000;
 const MAX_REFERENCE_LENGTH = 120;
@@ -170,25 +171,6 @@ async function getPaymentSettings(env) {
     paymentMethods: getPaymentMethods(stored)
   };
 }
-function addCalendarMonths(isoDate, months) {
-  const date = new Date(isoDate);
-  const day = date.getUTCDate();
-  date.setUTCDate(1);
-  date.setUTCMonth(date.getUTCMonth() + months);
-  const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
-  date.setUTCDate(Math.min(day, lastDay));
-  return date.toISOString();
-}
-function activeEntitlements(userFields) {
-  const modern = Array.isArray(userFields?.subscriptions) ? userFields.subscriptions : [];
-  const legacy = userFields?.subscription && !modern.length ? [userFields.subscription] : [];
-  const now = Date.now();
-  return [...modern, ...legacy].filter(item =>
-    item && item.status === "active" &&
-    Number.isFinite(Date.parse(item.expiresAt || "")) &&
-    Date.parse(item.expiresAt) > now
-  );
-}
 function hasScopeEntitlement(entitlements, program, year) {
   return entitlements.some(item =>
     String(item.program || "") === String(program || "") &&
@@ -259,37 +241,9 @@ async function makeSubscriptionWrite(env, uid, requestRecord, requestId, now) {
   const userPath = "users/" + encodeURIComponent(uid);
   const userDoc = await getDocument(env, userPath);
   const userFields = decodeFields(userDoc?.fields || {});
-  const modern = Array.isArray(userFields.subscriptions) ? userFields.subscriptions : [];
-  const existing = modern.length ? modern : (userFields.subscription ? [userFields.subscription] : []);
-  const program = String(requestRecord.program || "");
-  const year = String(requestRecord.year || "");
-  const months = Math.max(1, Math.min(12, Number(requestRecord.durationMonths) || 1));
-  const previous = existing.find(item =>
-    String(item.program || "") === program && String(item.year || "") === year &&
-    item.status === "active" && Date.parse(item.expiresAt || "") > Date.now()
+  const { entitlement, subscriptions } = createSubscriptionEntitlement(
+    subscriptionRecords(userFields), requestRecord, requestId, now
   );
-  const renewalBase = previous ? previous.expiresAt : now;
-  const expiresAt = addCalendarMonths(renewalBase, months);
-  const entitlement = {
-    status: "active",
-    program,
-    year: Number(year),
-    planId: String(requestRecord.planId || "premium"),
-    planCode: String(requestRecord.planCode || "1m"),
-    planName: String(requestRecord.planName || "DrMCQ Premium"),
-    amountNPR: Number(requestRecord.payableAmountNPR ?? requestRecord.amountNPR) || 0,
-    durationMonths: months,
-    paymentMethod: String(requestRecord.method || ""),
-    transactionReference: String(requestRecord.transactionReference || ""),
-    couponCode: String(requestRecord.couponCode || ""),
-    paymentRequestId: requestId,
-    startedAt: now,
-    expiresAt
-  };
-  const retained = existing.filter(item =>
-    !(String(item.program || "") === program && String(item.year || "") === year)
-  );
-  const subscriptions = [...retained, entitlement];
   return {
     update: {
       name: documentName(env, userPath),

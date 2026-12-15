@@ -22,6 +22,20 @@ test("reduced-motion preference is respected", async ({ page }) => {
   expect(reduced).toBe("auto");
 });
 
+test("BDS year preview navigates through subjects and topics without a blocking refresh", async ({ page }) => {
+  await page.goto("/");
+  await page.locator('[data-program="BDS"]').click();
+  await expect(page.locator("#browseTitle")).toHaveText("Choose a year");
+  const firstYear = page.locator(".year-access-card").first();
+  await expect(firstYear.locator(".year-cta-button")).toContainText("Preview");
+  await firstYear.locator(".year-cta-button").click();
+  await expect(page.locator("#browseTitle")).toHaveText("Explore subjects");
+  await expect(page.locator(".demo-preview-allowance")).toHaveText("10 free questions");
+  await page.locator(".subject-card").first().click();
+  await expect(page.locator(".demo-topic-row").first()).toBeVisible();
+  await expect(page.locator("#backBtn")).toHaveText("← Subjects");
+});
+
 test("premium crown is hidden until subscription status is confirmed", async ({ page }) => {
   await page.goto("/");
   const display = await page.locator("#studyPremiumBadge").evaluate(element => getComputedStyle(element).display);

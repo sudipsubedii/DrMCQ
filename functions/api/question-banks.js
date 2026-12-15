@@ -4,6 +4,7 @@ import {
 } from "../_shared/security.js";
 import { questionDocumentId } from "../_shared/question-ids.js";
 import { premiumRequiredForScope } from "../_shared/premium-access.js";
+import { activeEntitlements } from "../_shared/premium-entitlements.js";
 
 const MAX_BANK_ID = /^[A-Za-z0-9_-]{1,160}$/;
 const MAX_QUESTION_ID = /^[A-Za-z0-9_-]{1,160}$/;
@@ -149,13 +150,7 @@ async function getUserEntitlements(env, uid) {
   try {
     const doc = await firestoreFetch(env, "users/" + encodeURIComponent(uid));
     const fields = decodeFields(doc?.fields || {});
-    const modern = Array.isArray(fields.subscriptions) ? fields.subscriptions : [];
-    const records = modern.length ? modern : (fields.subscription ? [fields.subscription] : []);
-    return records.filter(item =>
-      item && item.status === "active" &&
-      Number.isFinite(Date.parse(item.expiresAt || "")) &&
-      Date.parse(item.expiresAt) > Date.now()
-    );
+    return activeEntitlements(fields);
   } catch (error) {
     if (error?.status === 404) return [];
     throw error;
@@ -343,24 +338,28 @@ async function issueDemoPreview(env, user, body) {
           Number(bank.year) === year && selected.has(String(bank.subject) + "::" + String(bank.topic)));
       const known = new Set(currentRefs.map(item => item.bankId + "::" + item.questionId));
       const candidates = [];
-      for (const bank of banks) {
-        const pageSize = DEMO_PREVIEW_LIMIT * 2;
-        const page = await firestoreFetch(env,
-          "questionBanks/" + encodeURIComponent(bank.id) + "/questions?pageSize=" + pageSize + "&orderBy=order"
-        );
-        for (const document of page?.documents || []) {
-          const questionId = String(document?.name || "").split("/").pop();
-          const key = bank.id + "::" + questionId;
-          if (!MAX_QUESTION_ID.test(questionId) || known.has(key)) continue;
-          known.add(key);
-          candidates.push({
-            bankId: bank.id,
-            questionId,
-            subject: String(bank.subject),
-            topic: String(bank.topic)
-          });
+      let bankCursor = 0;
+      const workers = Array.from({ length: Math.min(4, banks.length) }, async () => {
+        while (bankCursor < banks.length) {
+          const bank = banks[bankCursor++];
+          const page = await firestoreFetch(env,
+            "questionBanks/" + encodeURIComponent(bank.id) + "/questions?pageSize=" + (DEMO_PREVIEW_LIMIT * 2) + "&orderBy=order"
+          );
+          for (const document of page?.documents || []) {
+            const questionId = String(document?.name || "").split("/").pop();
+            const key = bank.id + "::" + questionId;
+            if (!MAX_QUESTION_ID.test(questionId) || known.has(key)) continue;
+            known.add(key);
+            candidates.push({
+              bankId: bank.id,
+              questionId,
+              subject: String(bank.subject),
+              topic: String(bank.topic)
+            });
+          }
         }
-      }
+      });
+      await Promise.all(workers);
       newRefs = shufflePreviewRefs(candidates).slice(0, capacity);
     }
 

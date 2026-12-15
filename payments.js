@@ -15,10 +15,18 @@ let isAdminUser = false;
 let paymentIdentityResolved = false;
 let paymentsInitialized = false;
 let subscriptionExpiryTimer = null;
+let pendingPaymentSyncTimer = null;
+let pendingPaymentSyncDelay = 15000;
 let lastPaymentDataRefreshAt = 0;
 let lastPaymentRefreshKey = "";
 let paymentRefreshPromise = null;
 let paymentRefreshInFlightKey = "";
+let adminPaymentRequests = [];
+let myPaymentRequests = [];
+let adminSettingsLoaded = false;
+let adminCouponsLoaded = false;
+let adminSettingsLoadPromise = null;
+let adminCouponsLoadPromise = null;
 const PREMIUM_CROWN_ICON = '<img class="premium-crown-icon" src="./assets/icons/premium-crown.png" alt="" width="20" height="13" decoding="async">';
 
 function setMessage(node, message, error = false) {
@@ -95,6 +103,9 @@ function hasScopeAccess(program, year) {
     item.status === "active" &&
     Date.parse(item.expiresAt || "") > now
   );
+}
+function entitlementStateKey() {
+  return JSON.stringify([isAdminUser, mySubscriptions.map(item => [item.program, item.year, item.status, item.expiresAt, item.paymentRequestId]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
 }
 function renderPremiumBadge() {
   const active = isAdminUser || mySubscriptions.some(item =>
@@ -297,11 +308,18 @@ async function refreshPaymentData({ force = false } = {}) {
   if (!force && refreshKey === lastPaymentRefreshKey && Date.now() - lastPaymentDataRefreshAt < 3000) return;
   const job = (async () => {
     const data = await paymentApi("bootstrap", { params });
+    if (window.drmcqAuth?.getCurrentUser?.()?.uid !== currentUser?.uid) return null;
+    const previousEntitlementState = entitlementStateKey();
     planConfig = data;
     paymentMethods = data.paymentMethods || {};
     currentQuote = data.quote || null;
     isAdminUser = data.isAdmin === true;
     mySubscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : (data.isActive && data.subscription ? [data.subscription] : []);
+    myPaymentRequests = Array.isArray(data.requests) ? data.requests : [];
+    if (pendingPaymentRequestId) {
+      const reviewedRequest = myPaymentRequests.find(request => request.id === pendingPaymentRequestId && request.status !== "pending");
+      if (reviewedRequest) pendingPaymentRequestId = null;
+    }
     renderMethod();
     renderPlan();
     renderSubscription(data);
@@ -310,7 +328,10 @@ async function refreshPaymentData({ force = false } = {}) {
     lastPaymentDataRefreshAt = Date.now();
     lastPaymentRefreshKey = refreshKey;
     scheduleSubscriptionExpiryRefresh();
-    window.dispatchEvent(new Event("drmcq-subscription-status-updated"));
+    schedulePendingPaymentSync(data.requests || []);
+    window.dispatchEvent(new CustomEvent("drmcq-subscription-status-updated", {
+      detail: { entitlementsChanged: previousEntitlementState !== entitlementStateKey() }
+    }));
     return data;
   })();
   paymentRefreshPromise = job;
@@ -337,6 +358,15 @@ function scheduleSubscriptionExpiryRefresh() {
   const delay = Math.max(250, Math.min(2147483000, nextExpiry - now + 250));
   subscriptionExpiryTimer = window.setTimeout(async () => {
     subscriptionExpiryTimer = null;
+    const previousEntitlementState = entitlementStateKey();
+    renderPremiumBadge();
+    const expired = mySubscriptions.some(item => item.status === "active" && Date.parse(item.expiresAt || "") <= Date.now());
+    if (expired) {
+      const active = mySubscriptions.filter(item => item.status === "active" && Date.parse(item.expiresAt || "") > Date.now());
+      const previous = mySubscriptions.filter(item => item.status === "active").sort((a, b) => Date.parse(b.expiresAt || "") - Date.parse(a.expiresAt || ""))[0];
+      renderSubscription({ subscription: previous, subscriptions: active, isActive: active.length > 0 });
+      window.dispatchEvent(new CustomEvent("drmcq-subscription-status-updated", { detail: { entitlementsChanged: previousEntitlementState !== entitlementStateKey() || expired } }));
+    }
     if (!window.drmcqAuth?.isDeviceAuthorized?.()) return;
     try {
       await refreshPaymentData({ force: true });
@@ -346,11 +376,36 @@ function scheduleSubscriptionExpiryRefresh() {
     }
   }, delay);
 }
+function schedulePendingPaymentSync(requests = []) {
+  if (pendingPaymentSyncTimer !== null) window.clearTimeout(pendingPaymentSyncTimer);
+  pendingPaymentSyncTimer = null;
+  const pending = requests.some(request => request.status === "pending");
+  if (!pending || !window.drmcqAuth?.isDeviceAuthorized?.()) {
+    pendingPaymentSyncDelay = 15000;
+    return;
+  }
+  pendingPaymentSyncTimer = window.setTimeout(async () => {
+    pendingPaymentSyncTimer = null;
+    if (!window.drmcqAuth?.isDeviceAuthorized?.()) return;
+    if (document.hidden) {
+      pendingPaymentSyncDelay = Math.min(120000, pendingPaymentSyncDelay * 2);
+      schedulePendingPaymentSync(requests);
+      return;
+    }
+    pendingPaymentSyncDelay = Math.min(120000, pendingPaymentSyncDelay * 2);
+    try { await refreshPaymentData({ force: true }); }
+    catch (error) {
+      console.warn("DrMCQ pending payment status refresh failed:", error.message);
+      schedulePendingPaymentSync(requests);
+    }
+  }, pendingPaymentSyncDelay);
+}
 async function refreshPaymentStatusOnReturn() {
   if (document.hidden || !window.drmcqAuth?.isDeviceAuthorized?.()) return;
-  if (Date.now() - lastPaymentDataRefreshAt < 60000) return;
+  const hasUserPendingPayment = myPaymentRequests.some(request => request.status === "pending");
+  if (!hasUserPendingPayment && Date.now() - lastPaymentDataRefreshAt < 60000) return;
   try {
-    await refreshPaymentData();
+    await refreshPaymentData({ force: Boolean(hasUserPendingPayment) });
   } catch (error) {
     console.warn("DrMCQ subscription status refresh failed:", error.message);
   }
@@ -638,107 +693,116 @@ async function openPaymentDialog({ program = "", year = "" } = {}) {
 function openSubscriptionFor(program, year) {
   return openPaymentDialog({ program, year });
 }
-async function refreshAdminAudit() {
-  const list = $("#adminAuditList");
-  if (!list) return;
-  let data;
-  try {
-    data = await paymentApi("admin-audit");
-  } catch (error) {
-    list.replaceChildren();
-    const unavailable = document.createElement("p");
-    unavailable.className = "payment-empty";
-    unavailable.textContent = "Audit history is temporarily unavailable. Administrator actions remain subject to server-side audit settings.";
-    list.append(unavailable);
-    console.warn("DrMCQ administrator audit history unavailable:", error?.message || "unknown error");
-    return;
+function setPaymentAdminTab(tab) {
+  const selected = ["pending", "reviewed", "settings"].includes(tab) ? tab : "pending";
+  for (const [name, id] of [["pending", "paymentAdminPendingPanel"], ["reviewed", "paymentAdminReviewedPanel"], ["settings", "paymentAdminSettingsPanel"]]) {
+    const panel = $("#" + id);
+    panel?.classList.toggle("hidden", name !== selected);
+    if (panel) panel.hidden = name !== selected;
   }
-  list.replaceChildren();
-  if (!Array.isArray(data.events) || !data.events.length) {
-    const empty = document.createElement("p");
-    empty.className = "payment-empty";
-    empty.textContent = "No administrator actions recorded yet.";
-    list.append(empty);
-    return;
-  }
-  data.events.forEach(event => {
-    const row = document.createElement("article");
-    row.className = "payment-admin-card";
-    const heading = document.createElement("strong");
-    heading.textContent = event.action.replace(/-/g, " ") + " · " + (event.resourceType || "record");
-    const meta = document.createElement("p");
-    meta.textContent = [event.actorEmail || event.actorUid, event.resourceId, event.createdAt ? new Date(event.createdAt).toLocaleString() : ""].filter(Boolean).join(" · ");
-    row.append(heading, meta);
-    list.append(row);
+  document.querySelectorAll("[data-payment-admin-tab]").forEach(button => {
+    const active = button.dataset.paymentAdminTab === selected;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-selected", String(active));
+    button.tabIndex = active ? 0 : -1;
   });
+  $("#paymentAdminSearchWrap")?.classList.toggle("hidden", selected === "settings");
+  if (selected === "settings") loadPaymentAdminSettings().catch(error => setMessage($("#paymentAdminMessage"), error.message, true));
+}
+async function loadPaymentAdminSettings({ force = false } = {}) {
+  const jobs = [];
+  if (force || !adminSettingsLoaded) {
+    adminSettingsLoadPromise ||= refreshAdminSettings().then(() => { adminSettingsLoaded = true; }).finally(() => { adminSettingsLoadPromise = null; });
+    jobs.push(adminSettingsLoadPromise);
+  }
+  if (force || !adminCouponsLoaded) {
+    adminCouponsLoadPromise ||= refreshCouponCards().then(() => { adminCouponsLoaded = true; }).finally(() => { adminCouponsLoadPromise = null; });
+    jobs.push(adminCouponsLoadPromise);
+  }
+  await Promise.all(jobs);
+}
+function renderAdminQueue() {
+  const query = $("#paymentAdminSearch")?.value.trim().toLocaleLowerCase() || "";
+  const matches = request => !query || [request.id, request.status, request.payerName, request.userEmail, request.program,
+    request.year, request.planName, request.method, request.transactionReference, request.payerPhone,
+    request.userUid, request.couponCode, request.amountNPR, request.payableAmountNPR]
+    .join(" ").toLocaleLowerCase().includes(query);
+  const pending = adminPaymentRequests.filter(request => request.status === "pending");
+  const reviewed = adminPaymentRequests.filter(request => ["approved", "rejected"].includes(request.status));
+  const pendingButton = $("#paymentAdminPendingTab");
+  const reviewedButton = $("#paymentAdminReviewedTab");
+  if (pendingButton) pendingButton.textContent = "Pending Payments (" + pending.length + ")";
+  if (reviewedButton) reviewedButton.textContent = "Reviewed Payments (" + reviewed.length + ")";
+  const renderGroup = (host, title, requests, emptyMessage) => {
+    const section = document.createElement("section");
+    section.className = "payment-admin-request-group";
+    const heading = document.createElement("h4");
+    heading.textContent = title + " (" + requests.length + ")";
+    section.append(heading);
+    const rows = requests.filter(matches);
+    if (!rows.length) {
+      const empty = document.createElement("p");
+      empty.className = "payment-empty";
+      empty.textContent = query ? "No requests match this search." : emptyMessage;
+      section.append(empty);
+    } else rows.forEach(request => section.append(renderPaymentRequest(request)));
+    host.append(section);
+  };
+  const pendingHost = $("#paymentAdminPendingList");
+  const reviewedHost = $("#paymentAdminReviewedList");
+  pendingHost?.replaceChildren();
+  reviewedHost?.replaceChildren();
+  if (pendingHost) renderGroup(pendingHost, "Waiting for approval", pending, "No payment requests are waiting for review.");
+  if (reviewedHost) {
+    renderGroup(reviewedHost, "Approved", reviewed.filter(request => request.status === "approved").slice(0, 50), "No approved requests yet.");
+    renderGroup(reviewedHost, "Rejected", reviewed.filter(request => request.status === "rejected").slice(0, 50), "No rejected requests yet.");
+  }
+}
+function renderPaymentRequest(request) {
+  const card = document.createElement("article");
+  card.className = "payment-admin-card";
+  const header = document.createElement("div");
+  header.className = "payment-admin-card-header";
+  const title = document.createElement("strong");
+  title.textContent = (request.payerName || request.userEmail || "Student") + " · " + formatNPR(request.payableAmountNPR ?? request.amountNPR);
+  const badge = document.createElement("span");
+  badge.className = "payment-status-badge status-" + request.status;
+  badge.textContent = request.status;
+  header.append(title, badge);
+  const detail = document.createElement("p");
+  detail.textContent = [
+    request.userEmail,
+    request.program + " · Year " + request.year + " · " + request.planName,
+    "List price: " + formatNPR(request.amountNPR) + " · Discount: " + formatNPR(request.discountNPR || 0) + " · Payable: " + formatNPR(request.payableAmountNPR ?? request.amountNPR),
+    request.couponCode ? "Coupon: " + request.couponCode : "",
+    request.transactionReference ? "Reference: " + request.transactionReference : "Coupon redemption",
+    request.payerPhone ? "Payer phone: " + request.payerPhone : "",
+    "Submitted: " + (Number.isFinite(Date.parse(request.createdAt || "")) ? new Date(request.createdAt).toLocaleString() : "Date unavailable"),
+    "UID: " + request.userUid
+  ].filter(Boolean).join("\n");
+  card.append(header, detail);
+  if (request.status === "pending") {
+    const actions = document.createElement("div");
+    actions.className = "payment-admin-actions";
+    const approve = document.createElement("button");
+    approve.type = "button";
+    approve.className = "button button-primary";
+    approve.textContent = "Approve and unlock";
+    approve.addEventListener("click", () => reviewRequest(request.id, "approved", approve));
+    const reject = document.createElement("button");
+    reject.type = "button";
+    reject.className = "button button-outline";
+    reject.textContent = "Reject";
+    reject.addEventListener("click", () => reviewRequest(request.id, "rejected", reject));
+    actions.append(approve, reject);
+    card.append(actions);
+  }
+  return card;
 }
 async function refreshAdminQueue() {
   const data = await paymentApi("admin-list");
-  const list = $("#paymentAdminList");
-  list.replaceChildren();
-  const pending = data.requests.filter(request => request.status === "pending");
-  const reviewed = data.requests.filter(request => request.status !== "pending");
-  const heading = (label, count) => {
-    const el = document.createElement("h4");
-    el.className = "payment-admin-list-heading";
-    el.textContent = label + " (" + count + ")";
-    list.append(el);
-  };
-  const renderRequest = request => {
-    const card = document.createElement("article");
-    card.className = "payment-admin-card";
-    const header = document.createElement("div");
-    header.className = "payment-admin-card-header";
-    const title = document.createElement("strong");
-    title.textContent = request.payerName + " · " + formatNPR(request.payableAmountNPR ?? request.amountNPR);
-    const badge = document.createElement("span");
-    badge.className = "payment-status-badge status-" + request.status;
-    badge.textContent = request.status;
-    header.append(title, badge);
-    const detail = document.createElement("p");
-    detail.textContent = [
-      request.userEmail,
-      request.program + " · Year " + request.year + " · " + request.planName,
-      "List price: " + formatNPR(request.amountNPR) + " · Discount: " + formatNPR(request.discountNPR || 0) + " · Payable: " + formatNPR(request.payableAmountNPR ?? request.amountNPR),
-      request.couponCode ? "Coupon: " + request.couponCode : "",
-      request.transactionReference ? "Reference: " + request.transactionReference : "Coupon redemption",
-      request.payerPhone ? "Payer phone: " + request.payerPhone : "",
-      "Submitted: " + new Date(request.createdAt).toLocaleString(),
-      "UID: " + request.userUid
-    ].filter(Boolean).join("\n");
-    card.append(header, detail);
-    if (request.status === "pending") {
-      const actions = document.createElement("div");
-      actions.className = "payment-admin-actions";
-      const approve = document.createElement("button");
-      approve.type = "button";
-      approve.className = "button button-primary";
-      approve.textContent = "Approve and unlock";
-      approve.addEventListener("click", () => reviewRequest(request.id, "approved", approve));
-      const reject = document.createElement("button");
-      reject.type = "button";
-      reject.className = "button button-outline";
-      reject.textContent = "Reject";
-      reject.addEventListener("click", () => reviewRequest(request.id, "rejected", reject));
-      actions.append(approve, reject);
-      card.append(actions);
-    }
-    list.append(card);
-  };
-  heading("Awaiting approval", pending.length);
-  if (!pending.length) {
-    const empty = document.createElement("p");
-    empty.className = "payment-empty";
-    empty.textContent = "No payment requests are waiting for review.";
-    list.append(empty);
-  } else pending.forEach(renderRequest);
-  heading("Reviewed requests", reviewed.length);
-  if (!reviewed.length) {
-    const empty = document.createElement("p");
-    empty.className = "payment-empty";
-    empty.textContent = "No approved or rejected requests yet.";
-    list.append(empty);
-  } else reviewed.slice(0, 50).forEach(renderRequest);
+  adminPaymentRequests = Array.isArray(data.requests) ? data.requests : [];
+  renderAdminQueue();
 }
 async function reviewRequest(id, decision, button) {
   if (!confirm((decision === "approved" ? "Approve payment and activate Premium for this student?" : "Reject this payment request?"))) return;
@@ -760,18 +824,16 @@ async function initializePayments() {
   paymentsInitialized = true;
   renderPremiumBadge();
   payButton.addEventListener("click", openPaymentDialog);
-  $("#refreshAdminAuditBtn")?.addEventListener("click", async () => {
-    const button = $("#refreshAdminAuditBtn");
-    button.disabled = true;
-    try { await refreshAdminAudit(); }
-    catch (error) { setMessage($("#paymentAdminMessage"), error.message, true); }
-    finally { button.disabled = false; }
+  document.querySelectorAll("[data-payment-admin-tab]").forEach(button => {
+    button.addEventListener("click", () => setPaymentAdminTab(button.dataset.paymentAdminTab));
   });
+  $("#paymentAdminSearch")?.addEventListener("input", renderAdminQueue);
   $("#paymentAdminBtn")?.addEventListener("click", async () => {
     $("#paymentAdminDialog").showModal();
+    setPaymentAdminTab("pending");
     setMessage($("#paymentAdminMessage"), "Loading payment requests…");
     try {
-      await Promise.all([refreshAdminQueue(), refreshAdminSettings(), refreshCouponCards(), refreshAdminAudit()]);
+      await refreshAdminQueue();
       setMessage($("#paymentAdminMessage"), "");
     } catch (error) {
       setMessage($("#paymentAdminMessage"), error.message, true);
@@ -799,7 +861,11 @@ async function initializePayments() {
   $("#savePaymentSettingsBtn").addEventListener("click", saveAdminSettings);
   $("#createCouponBtn").addEventListener("click", createCouponCard);
   $("#refreshPaymentQueueBtn")?.addEventListener("click", async () => {
-    try { await refreshAdminQueue(); await refreshAdminSettings(); await refreshCouponCards(); setMessage($("#paymentAdminMessage"), "Payment data refreshed."); }
+    try {
+      await refreshAdminQueue();
+      if (!$("#paymentAdminSettingsPanel")?.classList.contains("hidden")) await loadPaymentAdminSettings({ force: true });
+      setMessage($("#paymentAdminMessage"), "Payment data refreshed.");
+    }
     catch (error) { setMessage($("#paymentAdminMessage"), error.message, true); }
   });
   $("#couponDiscountType").addEventListener("change", () => {
@@ -899,10 +965,22 @@ async function initializePayments() {
   });
   window.addEventListener("drmcq-auth-session-changed", event => {
     mySubscriptions = [];
+    myPaymentRequests = [];
+    pendingPaymentRequestId = null;
+    adminPaymentRequests = [];
+    adminSettingsLoaded = false;
+    adminCouponsLoaded = false;
+    adminSettingsLoadPromise = null;
+    adminCouponsLoadPromise = null;
     isAdminUser = false;
     paymentIdentityResolved = event.detail?.signedIn !== true;
     lastPaymentRefreshKey = "";
     lastPaymentDataRefreshAt = 0;
+    if (subscriptionExpiryTimer !== null) window.clearTimeout(subscriptionExpiryTimer);
+    if (pendingPaymentSyncTimer !== null) window.clearTimeout(pendingPaymentSyncTimer);
+    subscriptionExpiryTimer = null;
+    pendingPaymentSyncTimer = null;
+    pendingPaymentSyncDelay = 15000;
     document.documentElement.dataset.drmcqPaymentsAdmin = "false";
     renderPremiumBadge();
   });

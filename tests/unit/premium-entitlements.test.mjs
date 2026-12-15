@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { activeEntitlements, addCalendarMonths, createSubscriptionEntitlement, subscriptionRecords } from "../../functions/_shared/premium-entitlements.js";
+
+test("legacy and current subscription records are both preserved and deduplicated", () => {
+  const current = { status: "active", program: "BDS", year: 1, paymentRequestId: "paid-request", expiresAt: "2027-01-01T00:00:00.000Z" };
+  const fields = { subscriptions: [current], subscription: { ...current } };
+  assert.equal(subscriptionRecords(fields).length, 1);
+  assert.deepEqual(activeEntitlements(fields, Date.parse("2026-12-01T00:00:00.000Z")), [current]);
+  assert.deepEqual(activeEntitlements(fields, Date.parse(current.expiresAt)), []);
+});
+
+test("renewal extends from the latest valid same-scope expiry and removes duplicate scope records", () => {
+  const now = "2026-12-01T00:00:00.000Z";
+  const records = [
+    { status: "active", program: "BDS", year: 1, expiresAt: "2027-01-01T00:00:00.000Z" },
+    { status: "active", program: "BDS", year: 1, expiresAt: "2027-03-01T00:00:00.000Z" },
+    { status: "active", program: "MBBS", year: 2, expiresAt: "2027-02-01T00:00:00.000Z" }
+  ];
+  const result = createSubscriptionEntitlement(records, { program: "BDS", year: 1, durationMonths: 1 }, "new-payment", now);
+  assert.equal(result.entitlement.expiresAt, "2027-04-01T00:00:00.000Z");
+  assert.equal(result.subscriptions.filter(item => item.program === "BDS" && item.year === 1).length, 1);
+  assert.equal(result.subscriptions.some(item => item.program === "MBBS"), true);
+});
+
+test("replaying the same approval request does not extend entitlement twice", () => {
+  const prior = { status: "active", program: "BDS", year: 1, paymentRequestId: "same-request", expiresAt: "2027-01-01T00:00:00.000Z" };
+  const result = createSubscriptionEntitlement([prior], { program: "BDS", year: 1, durationMonths: 1 }, "same-request", "2026-12-01T00:00:00.000Z");
+  assert.equal(result.entitlement, prior);
+  assert.deepEqual(result.subscriptions, [prior]);
+});
+
+test("calendar-month expiry clamps to the last day and remains on UTC boundaries", () => {
+  assert.equal(addCalendarMonths("2027-01-31T00:00:00.000Z", 1), "2027-02-28T00:00:00.000Z");
+  assert.equal(addCalendarMonths("2028-01-31T00:00:00.000Z", 1), "2028-02-29T00:00:00.000Z");
+});
+
+test("admin payments use separate searchable sections while backend audit writes remain enabled", async () => {
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const payments = await readFile(new URL("../../payments.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../../functions/api/payments.js", import.meta.url), "utf8");
+  assert.match(html, /id="paymentAdminPendingPanel"/);
+  assert.match(html, /id="paymentAdminReviewedPanel"/);
+  assert.match(html, /id="paymentAdminSettingsPanel"/);
+  assert.match(html, /id="paymentAdminSearch"/);
+  assert.doesNotMatch(html, /id="adminAuditList"|Administrator audit trail/);
+  assert.match(payments, /request\.transactionReference/);
+  assert.match(api, /appendAdminAuditEvent/);
+});
+
+test("BDS year navigation is synchronous and preview limit stays server-enforced", async () => {
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  const banks = await readFile(new URL("../../functions/api/question-banks.js", import.meta.url), "utf8");
+  assert.match(app, /const openYear=\(\)=>renderSubjects\(program,String\(y\)\)/);
+  assert.match(app, /topicQuestionCountCache/);
+  assert.match(banks, /const DEMO_PREVIEW_LIMIT = 10/);
+  assert.match(banks, /currentRefs\.concat\(newRefs\)\.slice\(0, DEMO_PREVIEW_LIMIT\)/);
+  assert.match(banks, /Math\.min\(4, banks\.length\)/);
+});

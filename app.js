@@ -20,6 +20,7 @@ let cloudBanks = [];
 const cloudQuestionsCache = new Map();
 const loadedCloudBankIds = new Set();
 const cloudBankLoading = new Map();
+const topicQuestionCountCache = new Map();
 let examHistoryCache = [];
 let examStartedAt = null;
 let searchRunId = 0;
@@ -56,6 +57,7 @@ function readBank(){try{return JSON.parse(localStorage.getItem(STORE_KEY)||"{}")
 const FILES_KEY = "drmcq.uploaded-json-files.v1";
 function readUploadedFiles(){try{return JSON.parse(localStorage.getItem(FILES_KEY)||"[]")}catch{return []}}
 function saveUploadedFiles(){
+ topicQuestionCountCache.clear();
  const compactCloudRecord=file=>{const {questions,...metadata}=file;return {...metadata,questionCount:Number(file.questionCount??(questions||[]).length)||0};};
  try{
   localStorage.setItem(FILES_KEY,JSON.stringify(uploadedFiles.map(file=>(file.cloud||file.bankId)?compactCloudRecord(file):file)));
@@ -96,7 +98,16 @@ function cloudBanksForTopic(p,y,s,t){
  return cloudBanks.filter(b=>String(b.program||"")===String(p)&&String(b.year||"")===String(y)&&String(b.subject||"")===String(s)&&String(b.topic||"")===String(t));
 }
 function topicQuestionCount(p,y,s,t){
- return getQuestions(p,y,s,t).length+cloudBanksForTopic(p,y,s,t).filter(b=>!loadedCloudBankIds.has(b.id)).reduce((n,b)=>n+(Number(b.questionCount)||0),0);
+ const key=topicKey(p,String(y),s,t);
+ if(topicQuestionCountCache.has(key))return topicQuestionCountCache.get(key);
+ const local=(questionBank[key]||[]).length+uploadedFiles.reduce((count,file)=>
+  count+(!file.cloud&&!file.bankId&&file.program===p&&String(file.year)===String(y)&&file.subject===s&&file.topic===t?(file.questions||[]).length:0),0);
+ const loaded=cloudQuestionsCache.get(key)?.length||0;
+ const unloaded=cloudBanks.reduce((count,bank)=>count+
+  (!loadedCloudBankIds.has(bank.id)&&String(bank.program||"")===String(p)&&String(bank.year||"")===String(y)&&String(bank.subject||"")===String(s)&&String(bank.topic||"")===String(t)?Number(bank.questionCount)||0:0),0);
+ const total=local+loaded+unloaded;
+ topicQuestionCountCache.set(key,total);
+ return total;
 }
 function addBankTopic(bank){
  const topics=curriculum[bank.program]?.[String(bank.year)]?.[bank.subject];
@@ -114,6 +125,7 @@ async function loadCloudBank(bank){
   const normalized=rows.map(row=>({...normalizeQuestion(row,{topic:bank.topic}),questionId:row.id,bankId:bank.id}));
   cloudQuestionsCache.set(key,(cloudQuestionsCache.get(key)||[]).concat(normalized));
   loadedCloudBankIds.add(bank.id);
+  topicQuestionCountCache.clear();
  })();
  cloudBankLoading.set(bank.id,job);
  try{await job}finally{cloudBankLoading.delete(bank.id)}
@@ -139,6 +151,7 @@ async function refreshCloudBanks({rerender=false}={}){
  const api=window.drmcqFirestore;if(!api)return;
  try{
   cloudBanks=await api.listPublishedBanks();
+  topicQuestionCountCache.clear();
   const publishedIds=new Set(cloudBanks.map(bank=>bank.id));
   for(const id of [...loadedCloudBankIds])if(!publishedIds.has(id))loadedCloudBankIds.delete(id);
   for(const [key,questions] of cloudQuestionsCache)cloudQuestionsCache.set(key,questions.filter(question=>!question.bankId||publishedIds.has(question.bankId)));
@@ -287,10 +300,7 @@ function renderYears(program){
    status.innerHTML=hasAccess?"<svg class=\"year-access-icon\" viewBox=\"0 0 32 32\" aria-hidden=\"true\"><defs><linearGradient id=\"yearUnlockGold\" x1=\"5\" y1=\"2\" x2=\"27\" y2=\"30\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"#fff8ce\"/><stop offset=\".28\" stop-color=\"#f3d16d\"/><stop offset=\".62\" stop-color=\"#c58a1c\"/><stop offset=\"1\" stop-color=\"#87570b\"/></linearGradient><linearGradient id=\"yearUnlockBody\" x1=\"5\" y1=\"14\" x2=\"27\" y2=\"30\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"#ffeaa0\"/><stop offset=\".5\" stop-color=\"#d69a22\"/><stop offset=\"1\" stop-color=\"#9a640d\"/></linearGradient></defs><path d=\"M9 15V9.2a7 7 0 0 1 14 0v-4.5l3.2-2.4\" fill=\"none\" stroke=\"#8b5d0b\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9 15V9.2a7 7 0 0 1 14 0v-4.5l3.2-2.4\" fill=\"none\" stroke=\"url(#yearUnlockGold)\" stroke-width=\"2.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"4\" y=\"14\" width=\"24\" height=\"16\" rx=\"3\" fill=\"url(#yearUnlockBody)\" stroke=\"#8b5d0b\" stroke-width=\"1.2\"/><path d=\"M6.5 16h19\" stroke=\"#fff3bd\" stroke-width=\"1.1\" stroke-linecap=\"round\" opacity=\".9\"/><circle cx=\"16\" cy=\"21\" r=\"2\" fill=\"#70470a\"/><path d=\"M16 22.7v3\" stroke=\"#70470a\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>":"<svg class=\"year-access-icon\" viewBox=\"0 0 32 32\" aria-hidden=\"true\"><defs><linearGradient id=\"yearLockGold\" x1=\"5\" y1=\"2\" x2=\"27\" y2=\"30\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"#fff8ce\"/><stop offset=\".28\" stop-color=\"#f3d16d\"/><stop offset=\".62\" stop-color=\"#c58a1c\"/><stop offset=\"1\" stop-color=\"#87570b\"/></linearGradient><linearGradient id=\"yearLockBody\" x1=\"5\" y1=\"14\" x2=\"27\" y2=\"30\" gradientUnits=\"userSpaceOnUse\"><stop offset=\"0\" stop-color=\"#ffeaa0\"/><stop offset=\".5\" stop-color=\"#d69a22\"/><stop offset=\"1\" stop-color=\"#9a640d\"/></linearGradient></defs><path d=\"M9 15V9.2a7 7 0 0 1 14 0V15\" fill=\"none\" stroke=\"#8b5d0b\" stroke-width=\"3.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M9 15V9.2a7 7 0 0 1 14 0V15\" fill=\"none\" stroke=\"url(#yearLockGold)\" stroke-width=\"2.3\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><rect x=\"4\" y=\"14\" width=\"24\" height=\"16\" rx=\"3\" fill=\"url(#yearLockBody)\" stroke=\"#8b5d0b\" stroke-width=\"1.2\"/><path d=\"M6.5 16h19\" stroke=\"#fff3bd\" stroke-width=\"1.1\" stroke-linecap=\"round\" opacity=\".9\"/><circle cx=\"16\" cy=\"21\" r=\"2\" fill=\"#70470a\"/><path d=\"M16 22.7v3\" stroke=\"#70470a\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg>";
    card.append(title,label,sub,status);
 
-   const openYear=async()=>{
-    try{await window.drmcqPayments?.refresh?.()}catch{}
-    renderSubjects(program,String(y));
-   };
+   const openYear=()=>renderSubjects(program,String(y));
    card.addEventListener("click",openYear);
 
    const actions=document.createElement("div");actions.className="year-access-actions";
@@ -989,11 +999,19 @@ window.addEventListener("drmcq-device-access-ready",()=>{loadMyBookmarks({force:
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-payments-ready",()=>{if(path?.program)renderYears(path.program);updateStats()});
-window.addEventListener("drmcq-subscription-status-updated",()=>{
- if(!path?.program||!path?.year||path.previewOnly||examMode||isExamResult)return;
- if(window.drmcqPayments?.hasAccess?.(path.program,String(path.year))===true)return;
+window.addEventListener("drmcq-subscription-status-updated",event=>{
+ if(!event.detail?.entitlementsChanged||!path?.program)return;
+ const program=path.program,year=path.year?String(path.year):"";
+ if(!$("#browse")?.classList.contains("hidden")){
+  if(!year)renderYears(program);
+  else if(path.previewOnly)return;
+  else if(!path.subject)renderSubjects(program,year);
+  else renderTopics(program,year,path.subject);
+  return;
+ }
+ if(!year||path.previewOnly||examMode||isExamResult||window.drmcqPayments?.hasAccess?.(program,year)===true)return;
  if($("#quizSection")?.classList.contains("hidden"))return;
- const program=path.program,year=String(path.year),subject=path.subject,topic=path.topic;
+ const subject=path.subject,topic=path.topic;
  if(!subject||!topic)return;
  showToast("Premium access for "+program+" Year "+year+" has expired. Switching to the available free preview.");
  startDemoPreview(program,year,[{subject,topic}]);
