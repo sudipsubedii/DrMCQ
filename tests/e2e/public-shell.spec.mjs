@@ -76,27 +76,44 @@ test("premium crown loads the transparent reference PNG when shown", async ({ pa
   await expect(page.locator("#studyPremiumBadge .premium-crown-icon")).toBeVisible();
 });
 
-test("homepage shows study progress and bookmark playlists side by side above the site statistics", async ({ page }) => {
+test("homepage shows a boxed study dashboard, right-side percentage trend and rounded bookmark playlists", async ({ page }) => {
   await page.goto("/");
   const dashboard = page.locator("#homeStudyDashboard");
   await expect(dashboard).toBeVisible();
   await expect(page.locator("#homeStudyProgressSummary")).toBeVisible();
+  await expect(page.locator("#homeStudyTrendChart")).toBeVisible();
   await expect(page.locator("#homeBookmarkPlaylistList")).toBeVisible();
+  await expect(page.locator("#viewProgressBtn")).toHaveCount(0);
   const desktop = await page.evaluate(() => {
     const dashboard = document.querySelector("#homeStudyDashboard");
     const stats = document.querySelector("#statsRow");
-    const columns = getComputedStyle(dashboard).gridTemplateColumns.split(" ").length;
+    const study = dashboard.querySelector(".home-study-card");
+    const layout = study.querySelector(".home-study-layout");
+    const main = layout.querySelector(".home-study-main");
+    const trend = layout.querySelector(".home-study-trend");
     return {
-      columns,
+      dashboardColumns: getComputedStyle(dashboard).gridTemplateColumns.split(" ").length,
+      studyColumns: getComputedStyle(layout).gridTemplateColumns.split(" ").length,
+      trendRightOfSummary: trend.getBoundingClientRect().left >= main.getBoundingClientRect().right - 1,
+      studyRounded: parseFloat(getComputedStyle(study).borderTopLeftRadius) >= 16,
+      bookmarkRounded: parseFloat(getComputedStyle(dashboard.querySelector(".home-bookmark-card")).borderTopLeftRadius) >= 16,
       dashboardBottom: dashboard.getBoundingClientRect().bottom,
       statsTop: stats.getBoundingClientRect().top
     };
   });
-  expect(desktop.columns).toBe(2);
+  expect(desktop.dashboardColumns).toBe(2);
+  expect(desktop.studyColumns).toBe(2);
+  expect(desktop.trendRightOfSummary).toBe(true);
+  expect(desktop.studyRounded).toBe(true);
+  expect(desktop.bookmarkRounded).toBe(true);
   expect(desktop.statsTop).toBeGreaterThan(desktop.dashboardBottom);
   await page.setViewportSize({ width: 390, height: 844 });
-  const mobileColumns = await dashboard.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length);
-  expect(mobileColumns).toBe(1);
+  const mobile = await page.evaluate(() => ({
+    dashboardColumns: getComputedStyle(document.querySelector("#homeStudyDashboard")).gridTemplateColumns.split(" ").length,
+    studyColumns: getComputedStyle(document.querySelector(".home-study-layout")).gridTemplateColumns.split(" ").length
+  }));
+  expect(mobile.dashboardColumns).toBe(1);
+  expect(mobile.studyColumns).toBe(1);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(overflow).toBe(false);
 });

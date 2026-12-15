@@ -1047,7 +1047,9 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
   } catch (error) {
     $("#authOpenBtn").title = "Firebase setup required";
     $("#authOpenBtn").addEventListener("click", () => msg(explain(error), true));
-    setDeviceGate("Firebase setup required", error?.message || "Firebase is not configured for this environment.");
+    // Firebase unavailability must not block the public curriculum browser.
+    // Account features remain locked because authentication/device access never initialize.
+    setDeviceGate("Sign in to continue", "Account sign-in is unavailable in this environment. Public study browsing remains available.");
   }
 }
 
