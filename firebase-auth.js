@@ -563,7 +563,8 @@ function showUser(user) {
     $("#authDialogTitle").textContent = "Welcome to DrMCQ";
     $("#authDialogSubtitle").textContent = "Sign in to continue your study journey.";
     closeButton.hidden = false;
-    if (!dialog.open) dialog.showModal();
+    // Keep the public study shell usable while signed out. Protected actions
+    // can still open this dialog when authentication is required.
     setAuthMode("signin");
     msg("Sign in with your email address and password to begin.");
     setAdminStatus("Sign in to check whether this account has administrator access.", "checking");
