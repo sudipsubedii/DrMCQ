@@ -19,7 +19,7 @@ let lastPaymentDataRefreshAt = 0;
 let lastPaymentRefreshKey = "";
 let paymentRefreshPromise = null;
 let paymentRefreshInFlightKey = "";
-const PREMIUM_CROWN_ICON = '<img class="premium-crown-icon" src="./assets/icons/premium-crown.svg" alt="" width="20" height="18" decoding="async">';
+const PREMIUM_CROWN_ICON = '<img class="premium-crown-icon" src="./assets/icons/premium-crown.png" alt="" width="20" height="13" decoding="async">';
 
 function setMessage(node, message, error = false) {
   if (!node) return;

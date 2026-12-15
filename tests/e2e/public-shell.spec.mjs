@@ -28,7 +28,7 @@ test("premium crown is hidden until subscription status is confirmed", async ({ 
   expect(display).toBe("none");
 });
 
-test("premium crown loads the detailed gold SVG when shown", async ({ page }) => {
+test("premium crown loads the transparent reference PNG when shown", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(async () => {
     window.dispatchEvent(new Event("drmcq-device-access-ready"));
@@ -39,8 +39,25 @@ test("premium crown loads the detailed gold SVG when shown", async ({ page }) =>
   await expect(crown).toBeVisible();
   const loaded = await crown.evaluate(element => element.complete && element.naturalWidth > 0 && element.naturalHeight > 0);
   expect(loaded).toBe(true);
-  const svg = await (await page.request.get("/assets/icons/premium-crown.svg")).text();
-  expect((svg.match(/<circle /g) || []).length).toBeGreaterThanOrEqual(10);
+  const png = await page.evaluate(async () => {
+    const image = new Image();
+    image.src = "/assets/icons/premium-crown.png";
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    return {
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+      backgroundAlpha: context.getImageData(0, 0, 1, 1).data[3],
+      crownAlpha: context.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height * 0.8), 1, 1).data[3]
+    };
+  });
+  expect(png.width).toBeGreaterThan(0);
+  expect(png.backgroundAlpha).toBe(0);
+  expect(png.crownAlpha).toBeGreaterThan(0);
   await page.locator("#studyGreeting").evaluate(element => element.classList.remove("hidden"));
   await page.locator("#studyPremiumBadge").evaluate(element => element.classList.remove("hidden"));
   await expect(page.locator("#studyPremiumBadge .premium-crown-icon")).toBeVisible();

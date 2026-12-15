@@ -116,12 +116,11 @@ test("students can report shared explanations and administrators can withdraw th
   assert.match(adminUi, /aiCountReported/);
 });
 
-test("premium crown asset has five polished rounded tips and About link opens a dialog", async () => {
-  const crown = await readSource(new URL("../../assets/icons/premium-crown.svg", import.meta.url), "utf8");
+test("premium crown asset is transparent and About link opens a dialog", async () => {
+  const crown = await readSource(new URL("../../assets/icons/premium-crown.png", import.meta.url));
   const html = await readSource(new URL("../../index.html", import.meta.url), "utf8");
   const app = await readSource(new URL("../../app.js", import.meta.url), "utf8");
-  assert.equal((crown.match(/<circle /g) || []).length, 10);
-  assert.match(crown, /linearGradient/);
+  assert.deepEqual([...crown.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   assert.match(html, /id="footerAboutLink"/);
   assert.match(html, /id="aboutDialog"[^>]*aria-labelledby=/);
   assert.match(app, /footerAboutLink.*showModal/s);
