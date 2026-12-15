@@ -223,7 +223,8 @@ async function getFreeSampleQuestionSet(env) {
       });
     // Each uploaded JSON file becomes one bank. The latest published file with
     // at least ten questions is the single shared free sample for all learners.
-    const bank = banks.find(item => Number(item.questionCount) >= FREE_SAMPLE_QUESTION_LIMIT) || banks[0];
+    // Do not present a shorter set as the ten-question free experience.
+    const bank = banks.find(item => Number(item.questionCount) >= FREE_SAMPLE_QUESTION_LIMIT);
     if (!bank) return { bank: null, limit: FREE_SAMPLE_QUESTION_LIMIT, questions: [] };
 
     const page = await firestoreFetch(env,
@@ -238,6 +239,9 @@ async function getFreeSampleQuestionSet(env) {
       topic: String(bank.topic || "")
     })).sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0))
       .slice(0, FREE_SAMPLE_QUESTION_LIMIT);
+    if (questions.length !== FREE_SAMPLE_QUESTION_LIMIT) {
+      return { bank: null, limit: FREE_SAMPLE_QUESTION_LIMIT, questions: [] };
+    }
     return {
       bank: {
         id: bank.id,

@@ -21,12 +21,14 @@ let currentDeviceCredential = null;
 let registeredDeviceRecords = [];
 let sessionTakeoverRequested = false;
 let appCheck = null;
-const previewStatusCache = new Map();
-const previewStatusInFlight = new Map();
+let freeSampleCache = null;
+let freeSampleCacheExpiresAt = 0;
+let freeSampleInFlight = null;
 
 window.addEventListener("drmcq-auth-session-changed", () => {
-  previewStatusCache.clear();
-  previewStatusInFlight.clear();
+  freeSampleCache = null;
+  freeSampleCacheExpiresAt = 0;
+  freeSampleInFlight = null;
 });
 
 async function getRequiredAppCheckToken() {
@@ -635,37 +637,22 @@ async function loadBankQuestions(bankId) {
   const data = await protectedApiRequest("/api/question-banks?action=questions&bankId=" + encodeURIComponent(bankId));
   return Array.isArray(data.questions) ? data.questions : [];
 }
-async function previewYearQuestions(program, year, topics = null, includeQuestions = false) {
+async function loadFreeSampleQuestions({ force = false } = {}) {
   requireTrustedDevice();
-  const scope = { program: String(program), year: Number(year) };
-  if (Array.isArray(topics) && topics.length) {
-    const result = await protectedApiRequest("/api/question-banks", {
-      method: "POST",
-      body: { action: "preview-year", ...scope, topics }
-    });
-    const scopeSuffix = ":" + scope.program + ":" + scope.year;
-    for (const key of previewStatusCache.keys()) if (key.endsWith(scopeSuffix)) previewStatusCache.delete(key);
+  if (!force && freeSampleCache && freeSampleCacheExpiresAt > Date.now()) return freeSampleCache;
+  if (freeSampleInFlight) return freeSampleInFlight;
+  const request = protectedApiRequest("/api/question-banks?action=free-sample").then(data => {
+    const result = {
+      ...data,
+      questions: Array.isArray(data.questions) ? data.questions.slice(0, 10) : []
+    };
+    freeSampleCache = result;
+    freeSampleCacheExpiresAt = Date.now() + 60000;
     return result;
-  }
-  if (includeQuestions) {
-    const params = new URLSearchParams({ action: "preview-year", program: scope.program, year: String(scope.year), includeQuestions: "true" });
-    return protectedApiRequest("/api/question-banks?" + params.toString());
-  }
-  const currentUid = auth?.currentUser?.uid || "";
-  const cacheKey = currentUid + ":" + scope.program + ":" + scope.year;
-  const cached = previewStatusCache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.data;
-  if (previewStatusInFlight.has(cacheKey)) return previewStatusInFlight.get(cacheKey);
-  const params = new URLSearchParams({
-    action: "preview-year",
-    program: scope.program,
-    year: String(scope.year)
+  }).finally(() => {
+    if (freeSampleInFlight === request) freeSampleInFlight = null;
   });
-  const request = protectedApiRequest("/api/question-banks?" + params.toString()).then(data => {
-    previewStatusCache.set(cacheKey, { data, expiresAt: Date.now() + 15000 });
-    return data;
-  }).finally(() => previewStatusInFlight.delete(cacheKey));
-  previewStatusInFlight.set(cacheKey, request);
+  freeSampleInFlight = request;
   return request;
 }
 async function checkAiLibrary() {
@@ -990,7 +977,7 @@ async function initializeDrMCQAuth() {
     auth = getAuth(app);
     // Persist the Firebase session across page loads before resolving any OAuth redirect.
     await setPersistence(auth, browserLocalPersistence);
-    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, previewYearQuestions, checkAiLibrary, listAiExplanations, reviewAiExplanation, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
+    window.drmcqFirestore = { listPublishedBanks, listQuestionBanksForAdmin, loadBankQuestions, loadFreeSampleQuestions, checkAiLibrary, listAiExplanations, reviewAiExplanation, loadBankQuestionById, publishQuestionBank, setQuestionBankPublished, deleteQuestionBank };
     async function saveBookmark(bookmark) { return protectedApiRequest("/api/bookmarks", { method: "POST", body: { action: "save", bookmark } }); }
 async function listMyBookmarks() { const data = await protectedApiRequest("/api/bookmarks"); return Array.isArray(data.bookmarks) ? data.bookmarks : []; }
 async function deleteMyBookmark(bookmarkId) { await protectedApiRequest("/api/bookmarks?bookmarkId=" + encodeURIComponent(bookmarkId), { method: "DELETE" }); return true; }
