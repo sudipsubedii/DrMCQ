@@ -276,6 +276,7 @@ test("account role stays in a checking state until bootstrap resolves Admin, Pre
   assert.match(payments, /paymentIdentityUid = currentUser\?\.uid \|\| ""/);
   assert.doesNotMatch(payments, /paymentIdentityResolved = true;\s*renderPremiumBadge\(\)/);
   assert.match(payments, /getAccessState: \(program, year\) => getScopeAccessState/);
+  assert.match(payments, /if \(!uid\) \{[\s\S]*?paymentIdentityResolved = true;[\s\S]*?renderPremiumBadge\(\);/);
   assert.match(auth, /document\.documentElement\.dataset\.drmcqPaymentsAdmin = "false"/);
   assert.match(auth, /const knownAdmin = Boolean/);
   assert.match(app, /function courseAccessState\(program,year\)/);

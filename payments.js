@@ -1068,6 +1068,19 @@ async function initializePayments() {
   });
   window.addEventListener("drmcq-device-access-ready", async () => {
     const uid = window.drmcqAuth?.getCurrentUser?.()?.uid || "";
+    if (!uid) {
+      // A public/guest browser has no subscription or administrator record to
+      // bootstrap. Keep it explicitly signed out and never retain a prior UID.
+      isAdminUser = false;
+      mySubscriptions = [];
+      paymentIdentityUid = "";
+      paymentIdentityResolved = true;
+      document.documentElement.dataset.drmcqPaymentsAdmin = "false";
+      $("#paymentAdminBtn").classList.add("hidden");
+      $("#paymentAdminBtn").setAttribute("aria-hidden", "true");
+      renderPremiumBadge();
+      return;
+    }
     if (paymentIdentityUid !== uid) {
       paymentIdentityResolved = false;
       paymentIdentityUid = "";
