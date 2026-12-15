@@ -18,12 +18,12 @@
   <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise Dr Saab explanations on DrMCQ.">
   <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MCQ practice for MBBS, BDS, Nursing, Laboratory Medicine, and Physiotherapy."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
   <title>DrMCQ — Learn. Practice. Excel.</title>
-  <link rel="stylesheet" href="./styles.css?v=20261215-dashboard-cards-3">
+  <link rel="stylesheet" href="./styles.css?v=20261216-dashboard-stack-scroll-4">
   <style id="home-dashboard-critical-styles">
 /* Critical dashboard layout: independent of the cached main stylesheet. */
 #homeStudyDashboard{
   display:grid!important;
-  grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  grid-template-columns:minmax(0,1fr)!important;
   gap:22px!important;
   width:100%!important;
   margin:30px auto 28px!important;
@@ -36,7 +36,7 @@
   flex-direction:column!important;
   gap:15px!important;
   min-width:0!important;
-  min-height:350px!important;
+  min-height:0!important;
   padding:clamp(18px,2vw,25px)!important;
   border:1px solid var(--line,#dfe8e1)!important;
   border-radius:24px!important;
@@ -61,7 +61,7 @@
 #homeStudyDashboard .home-dashboard-message{min-height:14px;color:var(--muted,#65736a);font-size:10px;line-height:1.5}
 #homeStudyDashboard .home-study-layout{
   display:grid!important;
-  grid-template-columns:minmax(0,1.2fr) minmax(225px,.8fr)!important;
+  grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr)!important;
   align-items:stretch!important;
   gap:16px!important;
   min-width:0!important;
@@ -80,6 +80,7 @@
 #homeStudyDashboard .home-dashboard-subhead{font-size:11px;font-weight:800;margin-top:1px}
 #homeStudyDashboard .home-exam-history-list,
 #homeStudyDashboard .home-bookmark-playlist-list{display:grid!important;gap:9px!important;min-width:0!important}
+#homeStudyDashboard .home-exam-history-list{max-height:252px!important;overflow-y:auto!important;overscroll-behavior:contain;scrollbar-gutter:stable;padding:2px 7px 2px 0;align-content:start;scrollbar-width:thin;scrollbar-color:var(--line,#dfe8e1) transparent}
 #homeStudyDashboard .home-exam-row,
 #homeStudyDashboard .home-bookmark-playlist-row{
   box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:space-between!important;
@@ -123,7 +124,7 @@
 #homeStudyDashboard .home-study-trend-axis{display:flex;justify-content:space-between;color:var(--muted,#65736a);font-size:9px}
 #homeStudyDashboard .home-dashboard-signin{width:100%;margin-top:auto}
 @media(max-width:1040px){
-  #homeStudyDashboard{grid-template-columns:1fr!important}
+  #homeStudyDashboard{grid-template-columns:minmax(0,1fr)!important}
   #homeStudyDashboard>.home-dashboard-card{min-height:320px!important}
 }
 @media(max-width:720px){
@@ -616,7 +617,7 @@
   <div class="toast hidden" id="toast" role="status"></div>
 
 
-<script type="module" src="./app.js?v=20261215-dashboard-chart-3"></script>
+<script type="module" src="./app.js?v=20261216-approved-entitlements-4"></script>
 <script type="module" src="./firebase-auth.js?v=single-active-session-20261113-2"></script>
 <script src="./payments-loader.js"></script>
 <script type="module" src="./service-worker-register.js"></script>

@@ -934,7 +934,7 @@ function renderHomeExamHistory(results){
  const host=$("#homeExamHistoryList");if(!host)return;
  host.replaceChildren();
  if(!results.length){host.append(aiHomeMessage("No completed exams yet. Finish an Exam Mode session to start tracking your progress."));return}
- results.slice(0,3).forEach(result=>{
+ results.slice(0,10).forEach(result=>{
   const row=document.createElement("article");row.className="home-exam-row";
   const copy=document.createElement("div");copy.className="home-exam-copy";
   const title=document.createElement("strong");title.textContent=(result.subject||"Exam")+" · "+(result.program||"")+" Year "+(result.year||"");
