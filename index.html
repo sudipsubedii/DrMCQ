@@ -108,13 +108,22 @@
             <button class="auth-text-btn" type="button" id="homeRefreshStudyProgress">Refresh</button>
           </div>
           <div id="homeStudyProgressMessage" class="home-dashboard-message" role="status" aria-live="polite">Sign in and verify this device to see your study progress.</div>
-          <div id="homeStudyProgressSummary" class="study-progress-summary home-study-progress-summary" aria-live="polite">
-            <div class="study-progress-metric"><strong>—</strong><span>Exams saved</span></div>
-            <div class="study-progress-metric"><strong>—</strong><span>Verified accuracy</span></div>
-            <div class="study-progress-metric"><strong>—</strong><span>Questions answered</span></div>
+          <div class="home-study-layout">
+            <div class="home-study-main">
+              <div id="homeStudyProgressSummary" class="study-progress-summary home-study-progress-summary" aria-live="polite">
+                <div class="study-progress-metric"><strong>—</strong><span>Exams saved</span></div>
+                <div class="study-progress-metric"><strong>—</strong><span>Verified accuracy</span></div>
+                <div class="study-progress-metric"><strong>—</strong><span>Questions answered</span></div>
+              </div>
+              <div class="home-dashboard-subhead">Recent exams</div>
+              <div id="homeExamHistoryList" class="home-exam-history-list"><p class="history-empty">Your recent completed exams will appear here.</p></div>
+            </div>
+            <aside class="home-study-trend" aria-labelledby="homeStudyTrendTitle">
+              <div class="home-study-trend-head"><strong id="homeStudyTrendTitle">Last 10 exams</strong><span>Score trend</span></div>
+              <div id="homeStudyTrendChart" class="home-study-trend-chart" role="img" aria-label="Percentage trend for the ten most recent exams"><p class="home-study-trend-empty">Verified exam percentages will appear here.</p></div>
+              <div class="home-study-trend-axis"><span>Oldest</span><span>Latest</span></div>
+            </aside>
           </div>
-          <div class="home-dashboard-subhead">Recent exams</div>
-          <div id="homeExamHistoryList" class="home-exam-history-list"><p class="history-empty">Your recent completed exams will appear here.</p></div>
           <button class="button button-outline home-dashboard-signin" id="homeStudySignIn" type="button">Sign in to view study progress</button>
         </article>
         <article class="home-dashboard-card home-bookmark-card">
@@ -476,18 +485,6 @@
         </div>
         <div id="registeredDeviceList" class="registered-device-list"><p class="registered-device-empty">Your registered devices will appear here.</p></div>
         <p id="deviceManagementMessage" class="device-management-message" role="status" aria-live="polite"></p>
-      </section>
-      <button class="button button-outline" id="viewProgressBtn" type="button" aria-expanded="true">Hide study progress</button>
-      <section class="study-progress-panel" id="studyProgressPanel" aria-label="Study progress and last 10 exam attempts">
-        <div class="study-progress-head"><strong>Study progress</strong><button class="auth-text-btn" id="refreshExamHistory" type="button">Refresh</button></div>
-        <div id="studyProgressSummary" class="study-progress-summary" aria-live="polite">
-          <div class="study-progress-metric"><strong>—</strong><span>Exams saved</span></div>
-          <div class="study-progress-metric"><strong>—</strong><span>Overall accuracy</span></div>
-          <div class="study-progress-metric"><strong>—</strong><span>Questions answered</span></div>
-        </div>
-        <p class="study-progress-retention">Only the 10 most recent completed exams are kept. When an 11th exam is saved, the oldest exam record is automatically deleted. Bookmarks and question banks are not affected.</p>
-        <div class="study-progress-subhead">Last 10 exams</div>
-        <div id="examHistoryList" class="exam-history-list"><p class="history-empty">Your completed exams will appear here.</p></div>
       </section>
       <button class="button button-outline signout-button" id="signOutBtn" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg><span>Sign out</span></button>
     </div>

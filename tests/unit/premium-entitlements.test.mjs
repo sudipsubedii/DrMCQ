@@ -98,7 +98,7 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v17"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v18"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
@@ -163,4 +163,60 @@ test("About, Privacy and Terms are built as official full-page resources", async
     assert.match(html, /href="\.\/"/);
     assert.match(build, new RegExp('"'+file.replace(".","\\.")+'"'));
   }
+});
+
+
+test("homepage study progress is boxed and graphs the ten most recent verified exam percentages", async () => {
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  const exam = await readFile(new URL("../../exam-mode.js", import.meta.url), "utf8");
+  const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
+  assert.match(html, /id="homeStudyTrendChart"/);
+  assert.match(html, /class="home-study-layout"/);
+  assert.match(html, /class="home-bookmark-card"/);
+  assert.doesNotMatch(html, /id="viewProgressBtn"|id="studyProgressPanel"/);
+  assert.match(app, /function renderHomeStudyTrend\(results\)/);
+  assert.match(app, /results\.slice\(0,10\)\.slice\(\)\.reverse\(\)/);
+  assert.match(app, /item\.scoreVerified===true&&Number\.isFinite\(value\)/);
+  assert.match(app, /home-study-trend-line/);
+  assert.match(app, /renderHomeStudyTrend\(results\)/);
+  assert.match(exam, /drmcq-study-progress-updated/);
+  assert.match(styles, /\.home-dashboard-card\{[\s\S]*?border-radius:22px/);
+  assert.match(styles, /\.home-study-layout\{[\s\S]*?grid-template-columns:minmax\(0,1\.2fr\) minmax\(215px,\.8fr\)/);
+  assert.match(styles, /\.home-study-trend-line\{[\s\S]*?stroke:var\(--green\)/);
+  assert.match(styles, /\.home-bookmark-playlist-row\{[\s\S]*?border-radius:12px/);
+});
+
+test("the account panel no longer contains a separate study-progress control", async () => {
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /id="viewProgressBtn"|id="studyProgressPanel"|id="refreshExamHistory"/);
+  assert.doesNotMatch(app, /viewProgressBtn|studyProgressPanel|refreshExamHistory/);
+});
+
+test("Dr Saab looks up shared explanations before reserving a new AI generation", async () => {
+  const api = await readFile(new URL("../../functions/api/ask-explanation.js", import.meta.url), "utf8");
+  const cached = api.indexOf("cached = await findSharedExplanation");
+  const cachedReturn = api.indexOf("if (cached)");
+  const quotaReservation = api.indexOf("await reserveUserGeneration", cachedReturn);
+  const modelCall = api.indexOf("env.AI.run(MODEL", cachedReturn);
+  assert.ok(cached >= 0 && cachedReturn > cached, "The saved explanation lookup and cached response must exist.");
+  assert.ok(quotaReservation > cachedReturn, "Shared library results must be returned before new-generation quota reservation.");
+  assert.ok(modelCall > cachedReturn, "Shared library results must be returned before calling the AI model.");
+  assert.match(api, /WHERE question_hash = \? AND prompt_version = \?/);
+  assert.match(api, /INSERT OR IGNORE INTO ai_explanations/);
+  assert.match(api, /if \(cached\?\.rejected\)/);
+});
+
+test("homepage bookmark clear asks for confirmation and refreshes its saved-count message after deletion", async () => {
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../../functions/api/bookmarks.js", import.meta.url), "utf8");
+  assert.match(app, /async function clearBookmarkPlaylist/);
+  assert.match(app, /if\(!window\.confirm\(message\)\)return/);
+  assert.match(app, /clearMyBookmarkPlaylist\(program,year,subject\)/);
+  assert.match(app, /homeBookmarkMessage/);
+  assert.match(auth, /async function clearMyBookmarkPlaylist/);
+  assert.match(api, /url\.searchParams\.get\("clearPlaylist"\)==="true"/);
+  assert.match(api, /batch\.map\(document=>\(\{delete:document\.name\}\)\)/);
 });
