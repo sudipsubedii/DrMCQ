@@ -18,7 +18,9 @@
   <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise Dr Saab explanations on DrMCQ.">
   <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MCQ practice for MBBS, BDS, Nursing, Laboratory Medicine, and Physiotherapy."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
   <title>DrMCQ — Learn. Practice. Excel.</title>
-  <link rel="stylesheet" href="./styles.css?v=20261216-dashboard-stack-scroll-4">
+  <link rel="preload" as="image" href="/payment-qr/esewa.png" fetchpriority="high">
+  <link rel="preload" as="image" href="/payment-qr/khalti.png">
+  <link rel="stylesheet" href="./styles.css?v=20261216-fast-entitlements-5">
   <style id="home-dashboard-critical-styles">
 /* Critical dashboard layout: independent of the cached main stylesheet. */
 #homeStudyDashboard{
@@ -280,7 +282,7 @@
         </article>
         <article class="home-dashboard-card home-drsaab-card" aria-labelledby="homeDrSaabTitle">
           <div class="home-drsaab-portrait">
-            <img src="./assets/images/dr-saab-profile.svg" alt="Illustrated portrait representing Dr Saab" width="240" height="242" loading="lazy" decoding="async">
+            <img src="./assets/images/dr-saab-profile.svg" alt="Illustrated portrait representing Dr Saab" width="512" height="512" loading="lazy" decoding="async">
           </div>
           <div class="home-drsaab-copy">
             <span class="eyebrow">MEET YOUR EXPLANATION GUIDE</span>
@@ -495,7 +497,7 @@
         <button type="button" class="payment-method-button" data-payment-method="khalti" aria-pressed="false">Khalti</button>
       </div>
       <div class="payment-qr-card" id="paymentQrCard">
-        <img id="paymentQr" alt="Payment QR code" width="200" height="200" loading="lazy" decoding="async" class="hidden">
+        <img id="paymentQr" src="/payment-qr/esewa.png" alt="eSewa payment QR code" width="200" height="200" loading="eager" fetchpriority="high" decoding="async">
         <div class="payment-qr-meta">
           <strong id="paymentMethodName">eSewa</strong>
           <small>Account holder</small><strong id="paymentAccountHolder">Payment method not configured</strong>
@@ -648,8 +650,8 @@
   <div class="toast hidden" id="toast" role="status"></div>
 
 
-<script type="module" src="./app.js?v=20261216-approved-entitlements-4"></script>
-<script type="module" src="./firebase-auth.js?v=single-active-session-20261113-2"></script>
+<script type="module" src="./app.js?v=20261216-fast-entitlements-5"></script>
+<script type="module" src="./firebase-auth.js?v=20261216-same-tab-device-cache-3"></script>
 <script src="./payments-loader.js"></script>
 <script type="module" src="./service-worker-register.js"></script>
 </body>

@@ -1,4 +1,4 @@
-const CACHE_NAME = "drmcq-static-v20";
+const CACHE_NAME = "drmcq-static-v21";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -22,6 +22,8 @@ const APP_SHELL = [
   "/assets/logos/app-icon.svg",
   "/assets/logos/programmes.svg",
   "/assets/icons/premium-crown.png",
+  "/assets/icons/dr-saab-icon.svg",
+  "/assets/images/dr-saab-profile.svg",
   "/payment-qr/esewa.png",
   "/payment-qr/khalti.png"
 ];
