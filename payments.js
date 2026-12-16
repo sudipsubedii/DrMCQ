@@ -103,7 +103,8 @@ function premiumRequiredForScope(settings, program, year) {
   return typeof override === "boolean" ? override : true;
 }
 function hasScopeAccess(program, year) {
-  if (isAdminUser || !premiumRequiredForScope(planConfig, program, year)) return true;
+  if (isAdminUser || document.documentElement.dataset.drmcqAdmin === "true" ||
+      !premiumRequiredForScope(planConfig, program, year)) return true;
   const now = Date.now();
   return mySubscriptions.some(item =>
     String(item.program || "") === String(program || "") &&
@@ -908,6 +909,9 @@ async function initializePayments() {
   const payButton = $("#paymentOpenBtn");
   if (!payButton) return;
   paymentsInitialized = true;
+  // Seed the role from the auth bootstrap before the first account interaction.
+  isAdminUser = document.documentElement.dataset.drmcqAdmin === "true";
+  paymentIdentityResolved = document.documentElement.dataset.drmcqDeviceAccess === "trusted";
   renderPremiumBadge();
   payButton.addEventListener("click", openPaymentDialog);
   document.querySelectorAll("[data-payment-admin-tab]").forEach(button => {
@@ -1103,7 +1107,7 @@ $("#authOpenBtn")?.addEventListener("click", () => {
 });
 window.drmcqPayments = {
   hasAccess: (program, year) => hasScopeAccess(program, year),
-  isAdmin: () => isAdminUser,
+  isAdmin: () => isAdminUser || document.documentElement.dataset.drmcqAdmin === "true",
   openSubscription: openSubscriptionFor,
   getSubscriptions: () => [...mySubscriptions],
   refresh: refreshPaymentData

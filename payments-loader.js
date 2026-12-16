@@ -8,8 +8,10 @@
   });
 
   // Fail closed until the verified payment module has loaded.
+  const adminAccessReady = () => document.documentElement.dataset.drmcqAdmin === "true";
   window.drmcqPayments = {
-    hasAccess: () => false,
+    hasAccess: () => adminAccessReady(),
+    isAdmin: adminAccessReady,
     getSubscriptions: () => [],
     refresh: () => loadPayments().then(api => api.refresh()),
     openSubscription: (...args) => loadPayments().then(api => api.openSubscription(...args))
@@ -39,6 +41,9 @@
   window.addEventListener("drmcq-device-access-ready", () => {
     loadPayments().catch(() => {});
   }, { once: true });
+  window.addEventListener("drmcq-admin-status-changed", () => {
+    if (adminAccessReady()) loadPayments().catch(() => {});
+  });
 
   if (document.documentElement.dataset.drmcqDeviceAccess === "trusted") {
     loadPayments().catch(() => {});

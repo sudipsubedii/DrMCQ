@@ -370,7 +370,14 @@ export async function onRequestPost({ request, env }) {
       RETURNING explanation_id, verification_status, reviewed_at
     `).bind(status, auth.user.uid, reviewedAt, reviewedAt, explanationId).first();
     if (!result) return json({ error: "EXPLANATION_NOT_FOUND" }, 404);
-    return json({ ok: true, explanationId: result.explanation_id, status: result.verification_status, reviewedAt: result.reviewed_at });
+
+    // A reviewed report is resolved from the admin queue, but the explanation
+    // remains in ai_explanations so every student can keep reusing the saved text.
+    await env.DB.prepare(
+      "DELETE FROM ai_explanation_reports WHERE explanation_id = ?"
+    ).bind(explanationId).run();
+
+    return json({ ok: true, explanationId: result.explanation_id, status: result.verification_status, reviewedAt });
   } catch (error) {
     console.error("DrMCQ AI explanation review failed:", error);
     return json({ error: "Could not save the explanation review." }, 502);

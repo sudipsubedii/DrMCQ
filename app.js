@@ -1170,8 +1170,15 @@ window.addEventListener("drmcq-auth-session-changed",()=>{homeDashboardLastUid="
 }
 window.addEventListener("drmcq-device-access-ready",()=>{loadMyBookmarks({force:true}).then(()=>{if(!$("#quizSection").classList.contains("hidden"))renderQuestion();renderHomeBookmarks()}).catch(error=>console.warn("DrMCQ bookmarks could not be loaded:",error));loadHomeDashboard({force:true}).catch(error=>console.warn("DrMCQ home dashboard could not be loaded:",error));document.querySelectorAll(".demo-preview-panel").forEach(panel=>panel.refreshPreview?.());});
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
-window.addEventListener("drmcq-admin-status-changed",()=>refreshCloudBanks({rerender:true}));
-window.addEventListener("drmcq-payments-ready",()=>{if(path?.program)renderYears(path.program);updateStats()});
+window.addEventListener("drmcq-admin-status-changed",()=>{
+ refreshCloudBanks({rerender:true});
+ if(!$("#quizSection")?.classList.contains("hidden"))renderQuestion();
+});
+window.addEventListener("drmcq-payments-ready",()=>{
+ if(path?.program)renderYears(path.program);
+ if(!$("#quizSection")?.classList.contains("hidden"))renderQuestion();
+ updateStats();
+});
 window.addEventListener("drmcq-subscription-status-updated",event=>{
  if(!event.detail?.entitlementsChanged||!path?.program)return;
  const program=path.program,year=path.year?String(path.year):"";

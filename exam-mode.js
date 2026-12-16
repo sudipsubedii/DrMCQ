@@ -1,4 +1,34 @@
 export function createExamMode(ctx) {
+let timeoutAudioContext = null;
+function prepareTimeoutChime(){
+ const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+ if(!AudioContextConstructor)return;
+ try{
+  if(!timeoutAudioContext)timeoutAudioContext = new AudioContextConstructor();
+  if(timeoutAudioContext.state === "suspended") timeoutAudioContext.resume().catch(()=>{});
+ }catch(error){console.warn("DrMCQ timeout chime is unavailable:",error);}
+}
+function playTimeoutChime(){
+ const context = timeoutAudioContext;
+ if(!context || context.state === "closed")return;
+ const play = () => {
+  const start = context.currentTime + 0.025;
+  [1046.5,1318.5,1568].forEach((frequency,index)=>{
+   const oscillator = context.createOscillator();
+   const gain = context.createGain();
+   const onset = start + index * 0.105;
+   oscillator.type = "sine";
+   oscillator.frequency.setValueAtTime(frequency,onset);
+   gain.gain.setValueAtTime(0.0001,onset);
+   gain.gain.exponentialRampToValueAtTime(0.085,onset+0.025);
+   gain.gain.exponentialRampToValueAtTime(0.0001,onset+0.68);
+   oscillator.connect(gain);gain.connect(context.destination);
+   oscillator.start(onset);oscillator.stop(onset+0.72);
+  });
+ };
+ if(context.state === "suspended")context.resume().then(play).catch(()=>{});
+ else play();
+}
 function getSelectedExamTopics(){
  return ctx.$$("#examTopicSelection [data-exam-topic]:checked").map(input=>input.value);
 }
@@ -96,6 +126,9 @@ async function openExamSetup(program,year,subject,options={}){
  }
 }
 async function beginExam(){
+ // Prime Web Audio directly from the student's Start Exam click so a browser
+ // can play the chime later when the countdown reaches zero.
+ prepareTimeoutChime();
  const {program,year,subject}=ctx.examSelected;
  if(window.drmcqPayments?.hasAccess && !window.drmcqPayments.hasAccess(program,String(year))){
   ctx.$("#examSetupDialog").close();
@@ -157,6 +190,7 @@ function updateExamTimer(){
 }
 function finishExam(reason="submitted"){
  if(!ctx.examMode)return;
+ if(reason === "time expired")playTimeoutChime();
  ctx.cancelAutoNext?.();
  ctx.screenLifecycle.clear("exam-countdown");ctx.examTimerInterval=null;
  ctx.examEndReason=reason;

@@ -123,6 +123,26 @@
 #homeStudyDashboard .home-study-trend-empty{max-width:230px;margin:auto;padding:14px 8px;color:var(--muted,#65736a);font-size:10px;line-height:1.6;text-align:center}
 #homeStudyDashboard .home-study-trend-axis{display:flex;justify-content:space-between;color:var(--muted,#65736a);font-size:9px}
 #homeStudyDashboard .home-dashboard-signin{width:100%;margin-top:auto}
+#homeStudyDashboard>.home-drsaab-card{
+  display:grid!important;grid-template-columns:minmax(170px,.72fr) minmax(0,1.28fr)!important;
+  align-items:center!important;gap:clamp(18px,3vw,34px)!important;min-height:0!important;
+}
+#homeStudyDashboard .home-drsaab-portrait{
+  display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden;
+  border:1px solid var(--line,#dfe8e1);border-radius:19px;background:var(--surface-2,#f3f7f4);
+}
+#homeStudyDashboard .home-drsaab-portrait img{
+  display:block;width:100%;max-width:290px;height:auto;aspect-ratio:240/242;object-fit:contain;
+}
+#homeStudyDashboard .home-drsaab-copy{min-width:0;display:grid;gap:10px;align-content:center}
+#homeStudyDashboard .home-drsaab-copy h2{margin:0!important;font-size:clamp(22px,2.5vw,30px)!important}
+#homeStudyDashboard .home-drsaab-copy p{margin:0!important;color:var(--muted,#65736a);font-size:13px;line-height:1.75}
+.ask-drsaab-icon{display:block;flex:0 0 auto;width:23px;height:30px;object-fit:contain}
+@media(max-width:720px){
+  #homeStudyDashboard>.home-drsaab-card{grid-template-columns:minmax(0,1fr)!important;gap:15px!important}
+  #homeStudyDashboard .home-drsaab-portrait img{max-width:210px}
+  #homeStudyDashboard .home-drsaab-copy p{font-size:12px}
+}
 @media(max-width:1040px){
   #homeStudyDashboard{grid-template-columns:minmax(0,1fr)!important}
   #homeStudyDashboard>.home-dashboard-card{min-height:320px!important}
@@ -209,7 +229,7 @@
             <div class="question-meta"><span class="quiz-type">✣ MULTIPLE CHOICE</span><span id="questionCount">QUESTION 1 / 10</span><span id="examTimerPill" class="exam-timer hidden" aria-live="polite">30:00</span><label class="auto-next-label"><input type="checkbox" id="autoNextToggle"> Auto next question</label><button class="bookmark-btn" id="bookmarkQuestionBtn" type="button" title="Save this question">☆ Bookmark</button><span class="difficulty" id="difficulty">Standard</span></div>
             <h3 id="questionText">Upload a question set to begin.</h3>
             <div class="options" id="options"></div>
-            <section class="exam-review-tools hidden" id="examReviewTools" aria-label="Post-exam answer review"><p class="review-answer-status" id="reviewAnswerStatus" aria-live="polite"></p><div class="ai-explain-actions"><div><strong>Need a quick explanation?</strong><small id="aiAllowanceText">5 new AI generations/day · saved answers free</small><small class="ai-privacy-note">DrMCQ checks its shared answer library first. A missing explanation may be generated once and reused by every student.</small></div><button class="button button-primary" id="askChatGPT" type="button" aria-label="Ask Dr Saab for an explanation"><span aria-hidden="true">✦</span> Ask Dr Saab</button></div><div class="ai-explanation hidden" id="aiExplanation" aria-live="polite"></div></section>
+            <section class="exam-review-tools hidden" id="examReviewTools" aria-label="Post-exam answer review"><p class="review-answer-status" id="reviewAnswerStatus" aria-live="polite"></p><div class="ai-explain-actions"><div><strong>Need a quick explanation?</strong><small id="aiAllowanceText">5 new AI generations/day · saved answers free</small><small class="ai-privacy-note">DrMCQ checks its shared answer library first. A missing explanation may be generated once and reused by every student.</small></div><button class="button button-primary" id="askChatGPT" type="button" aria-label="Ask Dr Saab for an explanation"><img class="ask-drsaab-icon" src="./assets/icons/dr-saab-icon.svg" alt="" width="23" height="30" decoding="async"> Ask Dr Saab</button></div><div class="ai-explanation hidden" id="aiExplanation" aria-live="polite"></div></section>
             <div class="answer-feedback hidden" id="feedback"></div>
             <div class="question-actions"><button class="button button-outline hidden" id="prevQuestion" type="button">← Previous</button><button class="button button-soft" id="showAnswer">Show answer</button><button class="button button-primary" id="nextQuestion">Next question →</button></div>
           </article>
@@ -257,6 +277,17 @@
           <div id="homeBookmarkMessage" class="home-dashboard-message" role="status" aria-live="polite">Sign in and verify this device to see your bookmarked MCQs.</div>
           <div id="homeBookmarkPlaylistList" class="home-bookmark-playlist-list"><p class="history-empty">Your bookmark playlists will appear here.</p></div>
           <button class="button button-outline home-dashboard-signin" id="homeBookmarkSignIn" type="button">Sign in to view bookmarks</button>
+        </article>
+        <article class="home-dashboard-card home-drsaab-card" aria-labelledby="homeDrSaabTitle">
+          <div class="home-drsaab-portrait">
+            <img src="./assets/images/dr-saab-profile.svg" alt="Illustrated portrait representing Dr Saab" width="240" height="242" loading="lazy" decoding="async">
+          </div>
+          <div class="home-drsaab-copy">
+            <span class="eyebrow">MEET YOUR EXPLANATION GUIDE</span>
+            <h2 id="homeDrSaabTitle">About Dr.Saab</h2>
+            <p>Dr.Saab is the learning guide behind DrMCQ’s explanation experience. The aim is to make health-science revision easier to follow with clear, question-focused explanations that help students understand why an answer is correct.</p>
+            <p>DrMCQ checks its shared explanation library first, so students can reuse explanations already prepared for the same question. When something seems unclear or inaccurate, students can report it for administrator review.</p>
+          </div>
         </article>
       </section>
 
