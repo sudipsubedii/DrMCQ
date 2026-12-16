@@ -164,6 +164,8 @@ assert.match(sessionWorker, /activeDeviceLabel/, "Normal users must be told whic
 assert.match(sessionWorker, /isActive: row\.credential_hash === activeCredentialHash/, "The device list must identify the active registered device.");
 assert.match(auth, /currently connected on " \+ data\.activeDeviceLabel/, "Device switching must name the active device and request confirmation.");
 assert.match(auth, /data\.admin === true/, "Admins must bypass device registration and single-session activation.");
+assert.match(auth, /roleProbe = await deviceApiRequest\(user, ""\)/, "Cached device restoration must re-check administrator status with the authenticated server.");
+assert.match(auth, /roleProbe\?\.admin !== false \|\| record\.isAdmin === true/, "Mutable cached session data must never grant admin UI access.");
 assert.match(auth, /SESSION_SWITCH_CANCELLED/, "Cancelling a device switch must preserve the current session.");
 assert.match(devicesApi, /bootstrap-session/, "The Pages device API must expose the one-time session bootstrap action.");
 assert.match(devicesApi, /check-session/, "The Pages device API must expose periodic active-session verification.");

@@ -153,47 +153,65 @@ async function restoreDeviceAccessFromTabCache(user, run) {
     return false;
   }
 
-  let credential = "";
-  if (record.isAdmin !== true) {
-    let stored = null;
-    try { stored = getDeviceCredential(user, { create: false }); }
-    catch {
-      clearDeviceAccessTabCache();
-      return false;
-    }
-    credential = stored?.credential || "";
-    if (!credential || !record.credentialHash ||
-        await deviceCredentialFingerprint(credential) !== record.credentialHash) {
-      clearDeviceAccessTabCache();
-      return false;
-    }
-  } else if (record.credentialHash) {
+  // sessionStorage is mutable by page scripts; re-check the user's role from
+  // the authenticated server endpoint before applying any cached role flag.
+  let roleProbe;
+  try { roleProbe = await deviceApiRequest(user, ""); }
+  catch {
+    clearDeviceAccessTabCache();
+    return false;
+  }
+  if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
+
+  if (roleProbe?.admin === true) {
+    currentUserIsAdmin = true;
+    currentDeviceCredential = null;
+    deviceAccessAuthorized = true;
+    document.documentElement.dataset.drmcqDeviceAccess = "trusted";
+    document.documentElement.dataset.drmcqAdmin = "true";
+    releaseDeviceGate();
+    $("#deviceManagementPanel")?.classList.add("hidden");
+    registeredDeviceRecords = [];
+    setDeviceManagementMessage("Administrator account: unlimited devices and simultaneous sessions are enabled.");
+    await updateAdminVisibility(user, true);
+    if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
+    await saveDeviceAccessTabCache(user, { isAdmin: true });
+    window.dispatchEvent(new Event("drmcq-device-access-ready"));
+    window.dispatchEvent(new Event("drmcq-firestore-ready"));
+    return true;
+  }
+
+  // A cached admin bit can never classify a regular account as administrator.
+  if (roleProbe?.admin !== false || record.isAdmin === true || !record.credentialHash) {
+    clearDeviceAccessTabCache();
+    return false;
+  }
+
+  let stored = null;
+  try { stored = getDeviceCredential(user, { create: false }); }
+  catch {
+    clearDeviceAccessTabCache();
+    return false;
+  }
+  const credential = stored?.credential || "";
+  if (!credential || await deviceCredentialFingerprint(credential) !== record.credentialHash) {
     clearDeviceAccessTabCache();
     return false;
   }
 
   if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
-  currentUserIsAdmin = record.isAdmin === true;
-  currentDeviceCredential = currentUserIsAdmin ? null : credential;
+  currentUserIsAdmin = false;
+  currentDeviceCredential = credential;
   deviceAccessAuthorized = true;
   document.documentElement.dataset.drmcqDeviceAccess = "trusted";
-  document.documentElement.dataset.drmcqAdmin = currentUserIsAdmin ? "true" : "false";
+  document.documentElement.dataset.drmcqAdmin = "false";
   releaseDeviceGate();
-
-  if (currentUserIsAdmin) {
-    $("#deviceManagementPanel")?.classList.add("hidden");
-    registeredDeviceRecords = [];
-    setDeviceManagementMessage("Administrator account: unlimited devices and simultaneous sessions are enabled.");
-  } else {
-    $("#deviceManagementPanel")?.classList.remove("hidden");
-    renderRegisteredDevices(record.devices);
-    setDeviceManagementMessage("");
-  }
-
-  await updateAdminVisibility(user, currentUserIsAdmin);
+  $("#deviceManagementPanel")?.classList.remove("hidden");
+  renderRegisteredDevices(record.devices);
+  setDeviceManagementMessage("");
+  await updateAdminVisibility(user, false);
   if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
-  // Protected endpoints still verify the active device/session server-side.
-  // This cache only avoids repeating the full registration and role bootstrap.
+  // Protected endpoints continue to verify active device/session ownership.
   window.dispatchEvent(new Event("drmcq-device-access-ready"));
   window.dispatchEvent(new Event("drmcq-firestore-ready"));
   return true;

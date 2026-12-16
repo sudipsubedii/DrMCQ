@@ -1,4 +1,4 @@
-const CACHE_NAME = "drmcq-static-v21";
+const CACHE_NAME = "drmcq-static-v22";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -7,25 +7,25 @@ const APP_SHELL = [
   "/privacy.html",
   "/terms.html",
   "/manifest.webmanifest",
-  "/styles.css",
+  "/styles.css?v=20261216-role-qr-image-6",
   "/curriculum.json",
-  "/app.js",
+  "/app.js?v=20261216-role-qr-image-6",
   "/runtime.js",
   "/exam-mode.js",
   "/admin-tools.js",
-  "/firebase-auth.js?v=single-active-session-20261113-2",
+  "/firebase-auth.js?v=20261216-server-role-cache-4",
   "/question-upload-batches.js",
-  "/payments-loader.js",
-  "/payments.js",
+  "/payments-loader.js?v=20261216-qr-role-loader-2",
+  "/payments.js?v=20261216-role-qr-image-6",
   "/service-worker-register.js",
   "/json-import-worker.js",
   "/assets/logos/app-icon.svg",
   "/assets/logos/programmes.svg",
   "/assets/icons/premium-crown.png",
-  "/assets/icons/dr-saab-icon.svg",
-  "/assets/images/dr-saab-profile.svg",
-  "/payment-qr/esewa.png",
-  "/payment-qr/khalti.png"
+  "/assets/icons/dr-saab-icon.svg?v=20261216-doctor-icon-2",
+  "/assets/images/dr-saab-profile-clean-v2.svg?v=20261216-profile-2",
+  "/payment-qr/esewa.png?v=20261216-wallet-qr-v2",
+  "/payment-qr/khalti.png?v=20261216-wallet-qr-v2"
 ];
 
 self.addEventListener("install", event => {

@@ -1,12 +1,24 @@
 import { fetchWithRetry, validateFormFields } from "./runtime.js";
 const $ = selector => document.querySelector(selector);
 const DEFAULT_PAYMENT_METHODS = {
-  // QR paths are public static assets; account names and wallet IDs remain
-  // server-provided configuration and are never embedded in the browser.
+  // Wallet IDs and account names come from the server. Public QR images remain
+  // available even before subscription prices are configured.
   esewa: { label: "eSewa", qrPath: "/payment-qr/esewa.png", configured: true },
   khalti: { label: "Khalti", qrPath: "/payment-qr/khalti.png", configured: true }
 };
+const PAYMENT_METHOD_KEYS = ["esewa", "khalti"];
+const QR_ASSET_VERSION = "20261216-wallet-qr-v2";
 let paymentMethods = { ...DEFAULT_PAYMENT_METHODS };
+function normalizePaymentMethods(methods) {
+  return Object.fromEntries(PAYMENT_METHOD_KEYS.map(key => {
+    const fallback = DEFAULT_PAYMENT_METHODS[key];
+    const received = methods?.[key] || {};
+    const safePath = typeof received.qrPath === "string" &&
+      /^\/(?:payment-qr|assets\/payments)\/[A-Za-z0-9._-]+\.(?:png|webp|svg)$/i.test(received.qrPath)
+      ? received.qrPath : fallback.qrPath;
+    return [key, { ...fallback, ...received, qrPath: safePath }];
+  }));
+}
 const ADMIN_WHATSAPP = ["9779740261041", "9779745997040"];
 let selectedMethod = "esewa";
 let planConfig = null;
@@ -20,6 +32,8 @@ let selectedYear = "";
 let selectedPlanCode = "1m";
 let isAdminUser = false;
 let paymentIdentityResolved = false;
+let paymentIdentityError = "";
+let paymentSettingsResolved = false;
 let paymentsInitialized = false;
 let subscriptionExpiryTimer = null;
 let pendingPaymentSyncTimer = null;
@@ -83,29 +97,36 @@ function formatNPR(value) {
   return "NPR " + Number(value || 0).toLocaleString("en-IN");
 }
 function renderMethod() {
-  const details = paymentMethods[selectedMethod] || {};
+  paymentMethods = normalizePaymentMethods(paymentMethods);
+  const details = paymentMethods[selectedMethod] || DEFAULT_PAYMENT_METHODS.esewa;
+  const fallbackPath = DEFAULT_PAYMENT_METHODS[selectedMethod]?.qrPath || DEFAULT_PAYMENT_METHODS.esewa.qrPath;
   const image = $("#paymentQr");
   $("#paymentMethodName").textContent = details.label || "Payment method";
-  $("#paymentWalletId").textContent = details.walletId || "Not configured";
-  $("#paymentAccountHolder").textContent = details.holder || "Not configured";
+  $("#paymentWalletId").textContent = details.walletId || (paymentSettingsResolved ? "Wallet details unavailable" : "Loading wallet details…");
+  $("#paymentAccountHolder").textContent = details.holder || (paymentSettingsResolved ? "Account details unavailable" : "Loading account details…");
+  const imagePath = details.qrPath || fallbackPath;
   image.onerror = () => {
-    image.classList.add("hidden");
-    image.removeAttribute("src");
+    const fallbackUrl = fallbackPath + "?v=" + QR_ASSET_VERSION;
+    if (image.getAttribute("src") !== fallbackUrl) {
+      image.setAttribute("src", fallbackUrl);
+      image.classList.remove("hidden");
+    } else {
+      image.classList.add("hidden");
+    }
   };
-  if (details.configured && details.qrPath) {
-    image.loading = "eager";
-    if (image.getAttribute("src") !== details.qrPath) image.setAttribute("src", details.qrPath);
-    image.classList.remove("hidden");
-  } else {
-    image.removeAttribute("src");
-    image.classList.add("hidden");
-  }
-  image.alt = (details.label || "Payment") + " QR code";
+  image.loading = "eager";
+  image.decoding = "async";
+  image.fetchPriority = "high";
+  const imageUrl = imagePath + (imagePath.includes("?") ? "&" : "?") + "v=" + QR_ASSET_VERSION;
+  if (image.getAttribute("src") !== imageUrl) image.setAttribute("src", imageUrl);
+  image.classList.remove("hidden");
+  image.alt = (details.label || "Payment") + " payment QR code";
   document.querySelectorAll("[data-payment-method]").forEach(button => {
     const active = button.dataset.paymentMethod === selectedMethod;
     button.classList.toggle("is-selected", active);
     button.setAttribute("aria-pressed", active ? "true" : "false");
-    button.disabled = !paymentMethods[button.dataset.paymentMethod]?.configured;
+    // Subscription pricing gates payment submission, not access to wallet QR images.
+    button.disabled = !DEFAULT_PAYMENT_METHODS[button.dataset.paymentMethod];
   });
 }
 function premiumRequiredForScope(settings, program, year) {
@@ -135,6 +156,17 @@ function renderAccountSubscriptionSummary() {
     host.textContent = "Administrator account · full course access";
     return;
   }
+  const signedInUser = window.drmcqAuth?.getCurrentUser?.();
+  if (!signedInUser) {
+    host.textContent = "Sign in to check your DrMCQ access.";
+    return;
+  }
+  if (!paymentIdentityResolved) {
+    host.textContent = paymentIdentityError
+      ? "Could not verify this account’s Premium status. Protected course access stays locked until verification succeeds."
+      : "Checking whether this account is Free or Premium…";
+    return;
+  }
   const now = Date.now();
   const records = [...mySubscriptionHistory].sort((a, b) =>
     (Date.parse(b.expiresAt || "") || 0) - (Date.parse(a.expiresAt || "") || 0)
@@ -143,7 +175,7 @@ function renderAccountSubscriptionSummary() {
     const pending = myPaymentRequests.some(request => request.status === "pending");
     host.textContent = pending
       ? "Payment awaiting admin approval. Premium access activates automatically after approval."
-      : "No Premium subscription linked to this account.";
+      : "Free account · no active Premium subscription.";
     return;
   }
   records.slice(0, 5).forEach(item => {
@@ -387,10 +419,12 @@ async function refreshPaymentIdentity({ force = false } = {}) {
 
     isAdminUser = data.isAdmin === true;
     planConfig = { ...(planConfig || {}), ...data };
-    paymentMethods = data.paymentMethods || { ...DEFAULT_PAYMENT_METHODS };
+    paymentMethods = normalizePaymentMethods(data.paymentMethods);
+    paymentSettingsResolved = true;
     mySubscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : [];
     mySubscriptionHistory = Array.isArray(data.subscriptionHistory) ? data.subscriptionHistory : [];
     paymentIdentityResolved = true;
+    paymentIdentityError = "";
     document.documentElement.dataset.drmcqPaymentsAdmin = isAdminUser ? "true" : "false";
 
     renderMethod();
@@ -412,6 +446,13 @@ async function refreshPaymentIdentity({ force = false } = {}) {
   paymentIdentityRefreshUid = uid;
   try {
     return await job;
+  } catch (error) {
+    if (window.drmcqAuth?.getCurrentUser?.()?.uid === uid) {
+      paymentIdentityResolved = false;
+      paymentIdentityError = error?.message || "Account status could not be verified.";
+      renderPremiumBadge();
+    }
+    throw error;
   } finally {
     if (paymentIdentityRefreshPromise === job) {
       paymentIdentityRefreshPromise = null;
@@ -442,10 +483,12 @@ async function refreshPaymentData({ force = false } = {}) {
     if (window.drmcqAuth?.getCurrentUser?.()?.uid !== currentUser?.uid) return null;
     const previousEntitlementState = entitlementStateKey();
     planConfig = data;
-    paymentMethods = data.paymentMethods || {};
+    paymentMethods = normalizePaymentMethods(data.paymentMethods);
+    paymentSettingsResolved = true;
     currentQuote = data.quote || null;
     isAdminUser = data.isAdmin === true;
     paymentIdentityResolved = true;
+    paymentIdentityError = "";
     lastPaymentIdentityUid = currentUser?.uid || "";
     lastPaymentIdentityRefreshAt = Date.now();
     mySubscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : (data.isActive && data.subscription ? [data.subscription] : []);
@@ -548,6 +591,11 @@ async function refreshPaymentStatusOnReturn() {
 document.addEventListener("visibilitychange", refreshPaymentStatusOnReturn);
 window.addEventListener("focus", refreshPaymentStatusOnReturn);
 async function refreshQuote() {
+  if (!planConfig?.configured) {
+    currentQuote = null;
+    renderPlan();
+    return;
+  }
   if (!selectedProgram || !selectedYear) {
     currentQuote = null;
     renderPlan();
@@ -1088,6 +1136,10 @@ async function initializePayments() {
     const payerPhone = $("#paymentPayerPhone").value.trim();
     const transactionReference = $("#paymentReference").value.trim();
     const button = $("#paymentSubmitBtn");
+    if (!planConfig?.configured) {
+      setMessage($("#paymentFormMessage"), "Payment submission is paused because the administrator has not saved all three Premium prices yet. You can still scan the wallet QR; no amount will be accepted until pricing is configured.", true);
+      return;
+    }
     const couponRedemption = currentQuote?.payableAmountNPR === 0 && Boolean(currentQuote?.coupon);
     if (!validateFormFields([
       { element: $("#paymentPayerName"), validate: value => value.length < 2 ? "Enter your name (at least 2 characters)." : "" },
@@ -1169,6 +1221,11 @@ async function initializePayments() {
     adminCouponsLoadPromise = null;
     isAdminUser = false;
     paymentIdentityResolved = event.detail?.signedIn !== true;
+    paymentIdentityError = "";
+    paymentSettingsResolved = false;
+    planConfig = null;
+    paymentMethods = normalizePaymentMethods(null);
+    currentQuote = null;
     paymentIdentityRefreshPromise = null;
     paymentIdentityRefreshUid = "";
     lastPaymentIdentityUid = "";
@@ -1185,6 +1242,13 @@ async function initializePayments() {
   });
   window.addEventListener("drmcq-admin-status-changed", event => {
     isAdminUser = event.detail?.isAdmin === true;
+    if (event.detail?.resolved === false) {
+      paymentIdentityResolved = false;
+      paymentIdentityError = "";
+    } else if (isAdminUser) {
+      paymentIdentityResolved = true;
+      paymentIdentityError = "";
+    }
     if (isAdminUser) {
       paymentIdentityResolved = true;
       mySubscriptions = [];

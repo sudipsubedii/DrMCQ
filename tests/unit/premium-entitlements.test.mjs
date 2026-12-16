@@ -98,7 +98,7 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v21"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v22"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
@@ -231,15 +231,15 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
   const build = await readFile(new URL("../../scripts/build.mjs", import.meta.url), "utf8");
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=20261216-fast-entitlements-5/);
-  assert.match(html, /app\.js\?v=20261216-fast-entitlements-5/);
+  assert.match(html, /styles\.css\?v=20261216-role-qr-image-6/);
+  assert.match(html, /app\.js\?v=20261216-role-qr-image-6/);
   assert.match(html, /id="home-dashboard-critical-styles"/);
   assert.ok(html.includes("grid-template-columns:minmax(0,1fr)!important"));
   assert.ok(html.includes("border-radius:24px!important"));
   assert.ok(html.includes("minmax(280px,.9fr)"));
   assert.ok(build.includes("const stylesLinkPattern = /"));
   assert.ok(build.includes("const appScriptPattern = /"));
-  assert.match(serviceWorker, /drmcq-static-v21/);
+  assert.match(serviceWorker, /drmcq-static-v22/);
 });
 
 test("verified percentage trend falls back to the verified score ratio and draws a marker for one exam", async () => {
@@ -279,6 +279,46 @@ test("homepage shows all ten exams in a scrollable list with bookmarks directly 
   assert.match(app, /results\.slice\(0,10\)\.forEach\(result=>/);
   assert.match(styles, /\.home-exam-history-list\{[\s\S]*?max-height:252px[\s\S]*?overflow-y:auto/);
   assert.ok(html.indexOf('class="home-dashboard-card home-study-card"') < html.indexOf('class="home-dashboard-card home-bookmark-card"'));
-  assert.match(html, /styles\.css\?v=20261216-fast-entitlements-5/);
-  assert.match(html, /app\.js\?v=20261216-fast-entitlements-5/);
+  assert.match(html, /styles\.css\?v=20261216-role-qr-image-6/);
+  assert.match(html, /app\.js\?v=20261216-role-qr-image-6/);
+});
+
+
+test("Dr Saab icon survives explanation completion and portrait uses a fresh vector asset", async () => {
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const profile = await readFile(new URL("../../assets/images/dr-saab-profile-clean-v2.svg", import.meta.url), "utf8");
+  assert.ok(app.includes('src="./assets/icons/dr-saab-icon.svg?v=20261216-doctor-icon-2"'));
+  assert.ok(html.includes("dr-saab-profile-clean-v2.svg?v=20261216-profile-2"));
+  assert.ok(profile.includes('viewBox="0 0 512 512"'));
+  assert.ok(html.includes('dr-saab-icon.svg?v=20261216-doctor-icon-2'));
+});
+
+test("wallet QR images stay visible even when subscription prices are not configured", async () => {
+  const client = await readFile(new URL("../../payments.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../../functions/api/payments.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const esewa = await readFile(new URL("../../payment-qr/esewa.png", import.meta.url));
+  const khalti = await readFile(new URL("../../payment-qr/khalti.png", import.meta.url));
+  assert.ok(client.includes('const QR_ASSET_VERSION = "20261216-wallet-qr-v2"'));
+  assert.ok(client.includes('image.classList.remove("hidden")'));
+  assert.ok(client.includes("paymentMethods = normalizePaymentMethods(data.paymentMethods)"));
+  assert.ok(api.includes('if (typeof value === "string" && value.trim()) method[field] = value.trim()'));
+  assert.ok(api.includes("settings.configured && program"));
+  assert.ok(html.includes("payment-qr/esewa.png?v=20261216-wallet-qr-v2"));
+  assert.deepEqual([...esewa.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.deepEqual([...khalti.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+});
+
+test("unresolved account identity is never rendered as a Free account", async () => {
+  const client = await readFile(new URL("../../payments.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../../functions/api/payments.js", import.meta.url), "utf8");
+  const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
+  assert.ok(client.includes("Checking whether this account is Free or Premium"));
+  assert.ok(client.includes("Free account · no active Premium subscription"));
+  assert.ok(client.includes("Administrator account · full course access"));
+  assert.ok(client.includes("paymentIdentityError = error?.message"));
+  assert.ok(api.includes("getPaymentSettingsForRead(env)"));
+  assert.ok(api.includes("getMySubscription(env, user.uid)"));
+  assert.ok(auth.includes('roleProbe = await deviceApiRequest(user, "")'));
 });

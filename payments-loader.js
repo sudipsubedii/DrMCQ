@@ -19,7 +19,7 @@
 
   const loadPayments = () => {
     if (!loading) {
-      loading = import("./payments.js")
+      loading = import("./payments.js?v=20261216-role-qr-image-6")
         .then(() => {
           const api = window.drmcqPayments;
           if (!api || typeof api.hasAccess !== "function") {

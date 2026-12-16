@@ -18,9 +18,10 @@
   <meta name="description" content="Practice health-science MCQs, prepare with timed exams, and review answers with concise Dr Saab explanations on DrMCQ.">
   <meta property="og:title" content="DrMCQ — Learn. Practice. Excel."><meta property="og:description" content="Focused MCQ practice for MBBS, BDS, Nursing, Laboratory Medicine, and Physiotherapy."><meta property="og:type" content="website"><meta property="og:url" content="https://drmcq.pages.dev/">
   <title>DrMCQ — Learn. Practice. Excel.</title>
-  <link rel="preload" as="image" href="/payment-qr/esewa.png" fetchpriority="high">
-  <link rel="preload" as="image" href="/payment-qr/khalti.png">
-  <link rel="stylesheet" href="./styles.css?v=20261216-fast-entitlements-5">
+  <link rel="preload" as="image" href="/assets/images/dr-saab-profile-clean-v2.svg?v=20261216-profile-2" fetchpriority="high">
+  <link rel="preload" as="image" href="/payment-qr/esewa.png?v=20261216-wallet-qr-v2">
+  <link rel="preload" as="image" href="/payment-qr/khalti.png?v=20261216-wallet-qr-v2">
+  <link rel="stylesheet" href="./styles.css?v=20261216-role-qr-image-6">
   <style id="home-dashboard-critical-styles">
 /* Critical dashboard layout: independent of the cached main stylesheet. */
 #homeStudyDashboard{
@@ -231,7 +232,7 @@
             <div class="question-meta"><span class="quiz-type">✣ MULTIPLE CHOICE</span><span id="questionCount">QUESTION 1 / 10</span><span id="examTimerPill" class="exam-timer hidden" aria-live="polite">30:00</span><label class="auto-next-label"><input type="checkbox" id="autoNextToggle"> Auto next question</label><button class="bookmark-btn" id="bookmarkQuestionBtn" type="button" title="Save this question">☆ Bookmark</button><span class="difficulty" id="difficulty">Standard</span></div>
             <h3 id="questionText">Upload a question set to begin.</h3>
             <div class="options" id="options"></div>
-            <section class="exam-review-tools hidden" id="examReviewTools" aria-label="Post-exam answer review"><p class="review-answer-status" id="reviewAnswerStatus" aria-live="polite"></p><div class="ai-explain-actions"><div><strong>Need a quick explanation?</strong><small id="aiAllowanceText">5 new AI generations/day · saved answers free</small><small class="ai-privacy-note">DrMCQ checks its shared answer library first. A missing explanation may be generated once and reused by every student.</small></div><button class="button button-primary" id="askChatGPT" type="button" aria-label="Ask Dr Saab for an explanation"><img class="ask-drsaab-icon" src="./assets/icons/dr-saab-icon.svg" alt="" width="23" height="30" decoding="async"> Ask Dr Saab</button></div><div class="ai-explanation hidden" id="aiExplanation" aria-live="polite"></div></section>
+            <section class="exam-review-tools hidden" id="examReviewTools" aria-label="Post-exam answer review"><p class="review-answer-status" id="reviewAnswerStatus" aria-live="polite"></p><div class="ai-explain-actions"><div><strong>Need a quick explanation?</strong><small id="aiAllowanceText">5 new AI generations/day · saved answers free</small><small class="ai-privacy-note">DrMCQ checks its shared answer library first. A missing explanation may be generated once and reused by every student.</small></div><button class="button button-primary" id="askChatGPT" type="button" aria-label="Ask Dr Saab for an explanation"><img class="ask-drsaab-icon" src="./assets/icons/dr-saab-icon.svg?v=20261216-doctor-icon-2" alt="" width="23" height="23" decoding="async"> Ask Dr Saab</button></div><div class="ai-explanation hidden" id="aiExplanation" aria-live="polite"></div></section>
             <div class="answer-feedback hidden" id="feedback"></div>
             <div class="question-actions"><button class="button button-outline hidden" id="prevQuestion" type="button">← Previous</button><button class="button button-soft" id="showAnswer">Show answer</button><button class="button button-primary" id="nextQuestion">Next question →</button></div>
           </article>
@@ -282,7 +283,7 @@
         </article>
         <article class="home-dashboard-card home-drsaab-card" aria-labelledby="homeDrSaabTitle">
           <div class="home-drsaab-portrait">
-            <img src="./assets/images/dr-saab-profile.svg" alt="Illustrated portrait representing Dr Saab" width="512" height="512" loading="lazy" decoding="async">
+            <img src="./assets/images/dr-saab-profile-clean-v2.svg?v=20261216-profile-2" alt="Dr Saab, friendly illustrated doctor wearing a white coat and stethoscope" width="512" height="512" loading="eager" decoding="async">
           </div>
           <div class="home-drsaab-copy">
             <span class="eyebrow">MEET YOUR EXPLANATION GUIDE</span>
@@ -497,7 +498,7 @@
         <button type="button" class="payment-method-button" data-payment-method="khalti" aria-pressed="false">Khalti</button>
       </div>
       <div class="payment-qr-card" id="paymentQrCard">
-        <img id="paymentQr" src="/payment-qr/esewa.png" alt="eSewa payment QR code" width="200" height="200" loading="eager" fetchpriority="high" decoding="async">
+        <img id="paymentQr" src="/payment-qr/esewa.png?v=20261216-wallet-qr-v2" alt="eSewa payment QR code" width="200" height="200" loading="eager" fetchpriority="high" decoding="async">
         <div class="payment-qr-meta">
           <strong id="paymentMethodName">eSewa</strong>
           <small>Account holder</small><strong id="paymentAccountHolder">Payment method not configured</strong>
@@ -650,9 +651,9 @@
   <div class="toast hidden" id="toast" role="status"></div>
 
 
-<script type="module" src="./app.js?v=20261216-fast-entitlements-5"></script>
-<script type="module" src="./firebase-auth.js?v=20261216-same-tab-device-cache-3"></script>
-<script src="./payments-loader.js"></script>
+<script type="module" src="./app.js?v=20261216-role-qr-image-6"></script>
+<script type="module" src="./firebase-auth.js?v=20261216-server-role-cache-4"></script>
+<script src="./payments-loader.js?v=20261216-qr-role-loader-2"></script>
 <script type="module" src="./service-worker-register.js"></script>
 </body>
 </html>

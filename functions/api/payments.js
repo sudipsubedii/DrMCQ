@@ -92,10 +92,13 @@ function getPaymentMethods(settings = {}) {
   };
   return Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => {
     const saved = settings.paymentMethods?.[key] || {};
-    const method = {
-      ...fallback,
-      ...Object.fromEntries(["walletId", "holder", "qrPath"].filter(field => Object.hasOwn(saved, field)).map(field => [field, saved[field]]))
-    };
+    const method = { ...fallback };
+    // Empty strings from an incomplete settings save must not erase the
+    // working server defaults. Non-empty administrator values override them.
+    for (const field of ["walletId", "holder", "qrPath"]) {
+      const value = saved[field];
+      if (typeof value === "string" && value.trim()) method[field] = value.trim();
+    }
     const safeQrPath = typeof method.qrPath === "string" && /^\/(?:payment-qr|assets\/payments)\/[A-Za-z0-9._-]+\.(?:png|webp|svg)$/i.test(method.qrPath);
     method.configured = Boolean(String(method.walletId || "").trim() && String(method.holder || "").trim() && safeQrPath);
     return [key, method];
@@ -171,6 +174,29 @@ async function getPaymentSettings(env) {
     planEnabled,
     paymentMethods: getPaymentMethods(stored)
   };
+}
+function fallbackPaymentSettings(env, unavailable = true) {
+  return {
+    configured: false,
+    pricingConfigured: false,
+    paymentSettingsUnavailable: unavailable,
+    planId: "premium",
+    planName: String(env.DRMCQ_PREMIUM_PLAN_NAME || "DrMCQ Premium").slice(0, 80),
+    prices: { "1m": 0, "6m": 0, "12m": 0 },
+    amountNPR: 0,
+    durationDays: 30,
+    premiumRequired: true,
+    premiumScopes: {},
+    planEnabled: { "1m": true, "6m": true, "12m": true },
+    paymentMethods: getPaymentMethods({})
+  };
+}
+async function getPaymentSettingsForRead(env) {
+  try { return { ...(await getPaymentSettings(env)), paymentSettingsUnavailable: false }; }
+  catch {
+    // Keep Premium identity independent from a transient payment-settings read.
+    return fallbackPaymentSettings(env, true);
+  }
 }
 function hasScopeEntitlement(entitlements, program, year) {
   return entitlements.some(item =>
@@ -271,7 +297,7 @@ async function handleGet(request, env, user) {
   const url = new URL(request.url);
   const action = url.searchParams.get("action") || "";
   if (action === "config") {
-    const settings = await getPaymentSettings(env);
+    const settings = await getPaymentSettingsForRead(env);
     const paymentMethods = getPaymentMethods(settings);
     // These two QR images are version-controlled Pages static assets.
     const paymentQrConfigured = true;
@@ -293,7 +319,7 @@ async function handleGet(request, env, user) {
       serverTime: new Date().toISOString()
     };
     const [settings, subscription] = await Promise.all([
-      getPaymentSettings(env),
+      getPaymentSettingsForRead(env),
       user.isAdmin === true ? Promise.resolve(emptyAdminSubscription) : getMySubscription(env, user.uid)
     ]);
     const paymentMethods = getPaymentMethods(settings);
@@ -312,24 +338,24 @@ async function handleGet(request, env, user) {
     const program = String(url.searchParams.get("program") || "");
     const year = Number(url.searchParams.get("year"));
     const couponCode = String(url.searchParams.get("coupon") || "").trim().toUpperCase();
-    const [settings, rows, subscription] = await Promise.all([
-      getPaymentSettings(env),
+    const [settings, rowsResult, subscription] = await Promise.all([
+      getPaymentSettingsForRead(env),
       queryDocuments(env, {
         from: [{ collectionId: "paymentRequests" }],
         where: { fieldFilter: { field: { fieldPath: "userUid" }, op: "EQUAL", value: { stringValue: user.uid } } },
         orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }],
         limit: 10
-      }),
+      }).then(rows => ({ ok: true, rows })).catch(() => ({ ok: false, rows: [] })),
       user.isAdmin === true
         ? Promise.resolve({ subscription: null, subscriptions: [], subscriptionHistory: [], isActive: false, serverTime: new Date().toISOString() })
         : getMySubscription(env, user.uid)
     ]);
     const paymentMethods = getPaymentMethods(settings);
-    const quote = program && Number.isInteger(year) && settings.planEnabled?.[planCode] !== false
+    const quote = settings.configured && program && Number.isInteger(year) && settings.planEnabled?.[planCode] !== false
       ? await buildQuote(env, couponCode, planCode, settings)
       : null;
     if (quote?.error) return json({ error: quote.error, message: quote.message }, 400);
-    const requests = rows.map(decodeDocument);
+    const requests = rowsResult.rows.map(decodeDocument);
     return json({
       ...settings,
       paymentMethods,
@@ -338,6 +364,7 @@ async function handleGet(request, env, user) {
       adminContactConfigured: Boolean(env.DRMCQ_ADMIN_EMAILS),
       isAdmin: user.isAdmin === true,
       requests,
+      paymentHistoryUnavailable: !rowsResult.ok,
       ...subscription,
       quote: quote ? {
         planCode: quote.planCode,
