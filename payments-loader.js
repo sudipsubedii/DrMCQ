@@ -45,7 +45,9 @@
     if (adminAccessReady()) loadPayments().catch(() => {});
   });
 
-  if (document.documentElement.dataset.drmcqDeviceAccess === "trusted") {
-    loadPayments().catch(() => {});
-  }
+  // Load the lightweight payment/entitlement controller before auth bootstrap
+  // finishes. It must be listening when the device-ready event is dispatched;
+  // the controller itself waits for trusted auth before making protected calls.
+  window.drmcqPaymentsReady.catch(() => {});
+  loadPayments().catch(() => {});
 })();

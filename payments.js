@@ -1,6 +1,10 @@
 import { fetchWithRetry, validateFormFields } from "./runtime.js";
 const $ = selector => document.querySelector(selector);
-let paymentMethods = {};
+const DEFAULT_PAYMENT_METHODS = {
+  esewa: { label: "eSewa", walletId: "9745997040", holder: "Sandeep Subedi", qrPath: "/payment-qr/esewa.png", configured: true },
+  khalti: { label: "Khalti", walletId: "9745997040", holder: "Sandeep Subedi", qrPath: "/payment-qr/khalti.png", configured: true }
+};
+let paymentMethods = { ...DEFAULT_PAYMENT_METHODS };
 const ADMIN_WHATSAPP = ["9779740261041", "9779745997040"];
 let selectedMethod = "esewa";
 let planConfig = null;
@@ -22,6 +26,10 @@ let lastPaymentDataRefreshAt = 0;
 let lastPaymentRefreshKey = "";
 let paymentRefreshPromise = null;
 let paymentRefreshInFlightKey = "";
+let paymentIdentityRefreshPromise = null;
+let paymentIdentityRefreshUid = "";
+let lastPaymentIdentityUid = "";
+let lastPaymentIdentityRefreshAt = 0;
 let adminPaymentRequests = [];
 let myPaymentRequests = [];
 let adminSettingsLoaded = false;
@@ -83,7 +91,8 @@ function renderMethod() {
     image.removeAttribute("src");
   };
   if (details.configured && details.qrPath) {
-    image.src = details.qrPath;
+    image.loading = "eager";
+    if (image.getAttribute("src") !== details.qrPath) image.setAttribute("src", details.qrPath);
     image.classList.remove("hidden");
   } else {
     image.removeAttribute("src");
@@ -346,6 +355,69 @@ function createWhatsAppLinks(request) {
   });
   $("#paymentWhatsAppNote").textContent = "WhatsApp opens with a prepared message. You must tap Send in WhatsApp; the request is already saved in DrMCQ.";
 }
+async function refreshPaymentIdentity({ force = false } = {}) {
+  const auth = window.drmcqAuth;
+  if (!auth?.isDeviceAuthorized?.()) return false;
+  const currentUser = auth.getCurrentUser?.();
+  const uid = currentUser?.uid || "";
+  if (!uid) return false;
+
+  // Admin access is established by the server-authenticated device bootstrap.
+  // Administrators do not need subscriptions, free trials or purchase checks.
+  if (isAdminUser || document.documentElement.dataset.drmcqAdmin === "true") {
+    isAdminUser = true;
+    paymentIdentityResolved = true;
+    document.documentElement.dataset.drmcqPaymentsAdmin = "true";
+    renderPremiumBadge();
+    return true;
+  }
+
+  if (!force && paymentIdentityResolved && lastPaymentIdentityUid === uid &&
+      Date.now() - lastPaymentIdentityRefreshAt < 45000) return true;
+  if (paymentIdentityRefreshPromise && paymentIdentityRefreshUid === uid) {
+    return paymentIdentityRefreshPromise;
+  }
+
+  const job = (async () => {
+    const data = await paymentApi("identity");
+    if (window.drmcqAuth?.getCurrentUser?.()?.uid !== uid) return false;
+    const previousEntitlementState = entitlementStateKey();
+
+    isAdminUser = data.isAdmin === true;
+    planConfig = { ...(planConfig || {}), ...data };
+    paymentMethods = data.paymentMethods || { ...DEFAULT_PAYMENT_METHODS };
+    mySubscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : [];
+    mySubscriptionHistory = Array.isArray(data.subscriptionHistory) ? data.subscriptionHistory : [];
+    paymentIdentityResolved = true;
+    document.documentElement.dataset.drmcqPaymentsAdmin = isAdminUser ? "true" : "false";
+
+    renderMethod();
+    renderPlan();
+    renderSubscription(data);
+    if (isAdminUser) {
+      $("#paymentAdminBtn")?.classList.remove("hidden");
+      $("#paymentAdminBtn")?.setAttribute("aria-hidden", "false");
+    }
+    lastPaymentIdentityUid = uid;
+    lastPaymentIdentityRefreshAt = Date.now();
+    window.dispatchEvent(new CustomEvent("drmcq-subscription-status-updated", {
+      detail: { entitlementsChanged: previousEntitlementState !== entitlementStateKey() }
+    }));
+    return true;
+  })();
+
+  paymentIdentityRefreshPromise = job;
+  paymentIdentityRefreshUid = uid;
+  try {
+    return await job;
+  } finally {
+    if (paymentIdentityRefreshPromise === job) {
+      paymentIdentityRefreshPromise = null;
+      paymentIdentityRefreshUid = "";
+    }
+  }
+}
+
 async function refreshPaymentData({ force = false } = {}) {
   const auth = window.drmcqAuth;
   if (!auth?.isDeviceAuthorized?.()) return;
@@ -371,7 +443,11 @@ async function refreshPaymentData({ force = false } = {}) {
     paymentMethods = data.paymentMethods || {};
     currentQuote = data.quote || null;
     isAdminUser = data.isAdmin === true;
+    paymentIdentityResolved = true;
+    lastPaymentIdentityUid = currentUser?.uid || "";
+    lastPaymentIdentityRefreshAt = Date.now();
     mySubscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : (data.isActive && data.subscription ? [data.subscription] : []);
+    mySubscriptionHistory = Array.isArray(data.subscriptionHistory) ? data.subscriptionHistory : mySubscriptionHistory;
     myPaymentRequests = Array.isArray(data.requests) ? data.requests : [];
     if (pendingPaymentRequestId) {
       const reviewedRequest = myPaymentRequests.find(request => request.id === pendingPaymentRequestId && request.status !== "pending");
@@ -721,10 +797,20 @@ async function createCouponCard() {
   }
 }
 async function openPaymentDialog({ program = "", year = "" } = {}) {
-  if (isAdminUser) return;
+  if (isAdminUser || document.documentElement.dataset.drmcqAdmin === "true") return;
   if (!window.drmcqAuth?.getCurrentUser?.()) {
     $("#authDialog")?.showModal();
     return;
+  }
+  if (!paymentIdentityResolved) {
+    try {
+      const resolved = await refreshPaymentIdentity({ force: true });
+      if (!resolved) throw new Error("Your Premium status could not be verified. Please retry.");
+      if (isAdminUser) return;
+    } catch (error) {
+      showToast(error.message || "Your Premium status could not be verified.");
+      return;
+    }
   }
   selectedProgram = program || "";
   selectedYear = year ? String(year) : "";
@@ -737,9 +823,10 @@ async function openPaymentDialog({ program = "", year = "" } = {}) {
   selectedPlanCode = "1m";
   currentQuote = null;
   renderMethod();
+  renderPlan();
   $("#paymentResult").classList.add("hidden");
   $("#paymentDialog").showModal();
-  setMessage($("#paymentFormMessage"), "Loading subscription options…");
+  setMessage($("#paymentFormMessage"), planConfig?.configured ? "Checking your account and payment history…" : "Loading subscription options…");
   try {
     await refreshPaymentData();
     if (selectedProgram && selectedYear && !currentQuote) await refreshQuote();
@@ -909,9 +996,12 @@ async function initializePayments() {
   const payButton = $("#paymentOpenBtn");
   if (!payButton) return;
   paymentsInitialized = true;
-  // Seed the role from the auth bootstrap before the first account interaction.
+  // The device endpoint has already verified the role. A regular user's
+  // entitlement summary is loaded separately from the heavier payment queue.
   isAdminUser = document.documentElement.dataset.drmcqAdmin === "true";
-  paymentIdentityResolved = document.documentElement.dataset.drmcqDeviceAccess === "trusted";
+  paymentIdentityResolved = isAdminUser;
+  renderMethod();
+  renderPlan();
   renderPremiumBadge();
   payButton.addEventListener("click", openPaymentDialog);
   document.querySelectorAll("[data-payment-admin-tab]").forEach(button => {
@@ -1048,15 +1138,19 @@ async function initializePayments() {
     }
   });
   window.addEventListener("drmcq-device-access-ready", async () => {
-    paymentIdentityResolved = true;
+    if (document.documentElement.dataset.drmcqAdmin === "true") {
+      isAdminUser = true;
+      paymentIdentityResolved = true;
+      document.documentElement.dataset.drmcqPaymentsAdmin = "true";
+      renderPremiumBadge();
+      return;
+    }
+    paymentIdentityResolved = false;
     renderPremiumBadge();
     try {
-      await refreshPaymentData();
-      $("#paymentAdminBtn").classList.toggle("hidden", !isAdminUser);
-      $("#paymentAdminBtn").setAttribute("aria-hidden", isAdminUser ? "false" : "true");
-      if (isAdminUser) document.documentElement.dataset.drmcqPaymentsAdmin = "true";
+      await refreshPaymentIdentity({ force: true });
     } catch (error) {
-      console.warn("DrMCQ payments are not ready:", error.message);
+      console.warn("DrMCQ Premium status could not be refreshed:", error.message);
     }
   });
   window.addEventListener("drmcq-auth-session-changed", event => {
@@ -1073,6 +1167,10 @@ async function initializePayments() {
     adminCouponsLoadPromise = null;
     isAdminUser = false;
     paymentIdentityResolved = event.detail?.signedIn !== true;
+    paymentIdentityRefreshPromise = null;
+    paymentIdentityRefreshUid = "";
+    lastPaymentIdentityUid = "";
+    lastPaymentIdentityRefreshAt = 0;
     lastPaymentRefreshKey = "";
     lastPaymentDataRefreshAt = 0;
     if (subscriptionExpiryTimer !== null) window.clearTimeout(subscriptionExpiryTimer);
@@ -1084,33 +1182,48 @@ async function initializePayments() {
     renderPremiumBadge();
   });
   window.addEventListener("drmcq-admin-status-changed", event => {
-    paymentIdentityResolved = typeof event.detail?.resolved === "boolean" ? event.detail.resolved : true;
     isAdminUser = event.detail?.isAdmin === true;
-    if (isAdminUser) mySubscriptions = [];
-    document.documentElement.dataset.drmcqPaymentsAdmin = isAdminUser ? "true" : "false";
+    if (isAdminUser) {
+      paymentIdentityResolved = true;
+      mySubscriptions = [];
+      mySubscriptionHistory = [];
+      document.documentElement.dataset.drmcqPaymentsAdmin = "true";
+      $("#paymentAdminBtn")?.classList.remove("hidden");
+      $("#paymentAdminBtn")?.setAttribute("aria-hidden", "false");
+    } else {
+      // A non-admin role is known, but course/year entitlements are not loaded yet.
+      paymentIdentityResolved = !window.drmcqAuth?.getCurrentUser?.();
+      document.documentElement.dataset.drmcqPaymentsAdmin = "false";
+    }
     renderPremiumBadge();
+    renderAccountSubscriptionSummary();
   });
   if (document.documentElement.dataset.drmcqDeviceAccess === "trusted") {
-    try {
-      await refreshPaymentData();
-      $("#paymentAdminBtn").classList.toggle("hidden", !isAdminUser);
-      $("#paymentAdminBtn").setAttribute("aria-hidden", isAdminUser ? "false" : "true");
-    } catch {}
+    if (document.documentElement.dataset.drmcqAdmin === "true") {
+      isAdminUser = true;
+      paymentIdentityResolved = true;
+    } else {
+      refreshPaymentIdentity().catch(error => console.warn("DrMCQ Premium status refresh failed:", error.message));
+    }
   }
 }
 $("#authOpenBtn")?.addEventListener("click", () => {
-  if (window.drmcqAuth?.isDeviceAuthorized?.()) {
-    refreshPaymentData({ force: true }).catch(error =>
-      console.warn("DrMCQ account subscription refresh failed:", error.message)
+  if (window.drmcqAuth?.isDeviceAuthorized?.() &&
+      (!paymentIdentityResolved || Date.now() - lastPaymentIdentityRefreshAt > 45000)) {
+    refreshPaymentIdentity({ force: true }).catch(error =>
+      console.warn("DrMCQ account entitlement refresh failed:", error.message)
     );
   }
 });
 window.drmcqPayments = {
   hasAccess: (program, year) => hasScopeAccess(program, year),
   isAdmin: () => isAdminUser || document.documentElement.dataset.drmcqAdmin === "true",
+  isIdentityResolved: () => paymentIdentityResolved,
+  ensureIdentity: () => refreshPaymentIdentity(),
   openSubscription: openSubscriptionFor,
   getSubscriptions: () => [...mySubscriptions],
-  refresh: refreshPaymentData
+  refresh: refreshPaymentData,
+  refreshIdentity: refreshPaymentIdentity
 };
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initializePayments);
 else initializePayments();

@@ -1,4 +1,4 @@
-import { authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit, requireFirebaseProjectId, isDrMCQAdmin } from "../_shared/security.js";
+import { authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit, requireFirebaseProjectId } from "../_shared/security.js";
 import { activeEntitlements, createSubscriptionEntitlement, subscriptionRecords } from "../_shared/premium-entitlements.js";
 
 const MAX_BODY_CHARS = 16000;
@@ -122,7 +122,8 @@ async function listCollection(env, path, limit = 100) {
   return rows.slice(0, limit).map(decodeDocument);
 }
 async function isAdmin(env, user) {
-  return isDrMCQAdmin(env, user);
+  // authorizeRegisteredRequest already verified this role server-side.
+  return user?.isAdmin === true;
 }
 async function requireAdmin(env, user) {
   if (!(await isAdmin(env, user))) return json({ error: "ADMIN_REQUIRED", message: "This account is not authorized to manage DrMCQ payments." }, 403);
@@ -282,7 +283,30 @@ async function handleGet(request, env, user) {
       adminContactConfigured: Boolean(env.DRMCQ_ADMIN_EMAILS)
     });
   }
-  if (action === "admin-status") return json({ isAdmin: await isAdmin(env, user) });
+  if (action === "admin-status") return json({ isAdmin: user.isAdmin === true });
+  if (action === "identity") {
+    const emptyAdminSubscription = {
+      subscription: null,
+      subscriptions: [],
+      subscriptionHistory: [],
+      isActive: false,
+      serverTime: new Date().toISOString()
+    };
+    const [settings, subscription] = await Promise.all([
+      getPaymentSettings(env),
+      user.isAdmin === true ? Promise.resolve(emptyAdminSubscription) : getMySubscription(env, user.uid)
+    ]);
+    const paymentMethods = getPaymentMethods(settings);
+    return json({
+      ...settings,
+      ...subscription,
+      paymentMethods,
+      paymentMethodsConfigured: Object.values(paymentMethods).every(method => method.configured),
+      paymentQrConfigured: true,
+      adminContactConfigured: Boolean(env.DRMCQ_ADMIN_EMAILS),
+      isAdmin: user.isAdmin === true
+    });
+  }
   if (action === "bootstrap") {
     const planCode = String(url.searchParams.get("plan") || "1m");
     const program = String(url.searchParams.get("program") || "");
@@ -296,7 +320,9 @@ async function handleGet(request, env, user) {
         orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }],
         limit: 10
       }),
-      getMySubscription(env, user.uid)
+      user.isAdmin === true
+        ? Promise.resolve({ subscription: null, subscriptions: [], subscriptionHistory: [], isActive: false, serverTime: new Date().toISOString() })
+        : getMySubscription(env, user.uid)
     ]);
     const paymentMethods = getPaymentMethods(settings);
     const quote = program && Number.isInteger(year) && settings.planEnabled?.[planCode] !== false

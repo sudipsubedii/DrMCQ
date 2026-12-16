@@ -1,6 +1,6 @@
 import {
   authorizeRegisteredRequest, firestoreFetch, json, enforceUserRateLimit,
-  requireFirebaseProjectId, isDrMCQAdmin
+  requireFirebaseProjectId
 } from "../_shared/security.js";
 import { questionDocumentId } from "../_shared/question-ids.js";
 import { premiumRequiredForScope } from "../_shared/premium-access.js";
@@ -66,12 +66,9 @@ function safeError(error) {
   return "The protected question service could not complete this request.";
 }
 
-async function getAdminStatus(env, uid, email = null, emailVerified = false) {
-  return isDrMCQAdmin(env, { uid, email, emailVerified });
-}
-
-async function requireAdmin(env, uid, email = null, emailVerified = false) {
-  if (!(await getAdminStatus(env, uid, email, emailVerified))) {
+async function requireAdmin(user) {
+  // authorizeRegisteredRequest has already verified this server-side role.
+  if (user?.isAdmin !== true) {
     return json({ error: "ADMIN_REQUIRED", message: "An active DrMCQ administrator account is required for this action." }, 403);
   }
   return null;
@@ -166,10 +163,10 @@ function hasScopeEntitlement(entitlements, program, year) {
   );
 }
 
-async function checkPremiumAccess(env, uid, program, year, email = null, emailVerified = false) {
-  if (await getAdminStatus(env, uid, email, emailVerified)) return null;
+async function checkPremiumAccess(env, user, program, year) {
+  if (user?.isAdmin === true) return null;
   if (!(await premiumAccessRequired(env, program, year))) return null;
-  const entitlements = await getUserEntitlements(env, uid);
+  const entitlements = await getUserEntitlements(env, user.uid);
   if (hasScopeEntitlement(entitlements, program, year)) return null;
   return json({
     error: "PREMIUM_REQUIRED",
@@ -179,14 +176,14 @@ async function checkPremiumAccess(env, uid, program, year, email = null, emailVe
   }, 402);
 }
 
-async function checkBankReadAccess(env, uid, bankId, userEmail = null, emailVerified = false) {
+async function checkBankReadAccess(env, user, bankId) {
   if (!MAX_BANK_ID.test(bankId || "")) return { error: json({ error: "INVALID_BANK_ID" }, 400) };
   const bank = await getBank(env, bankId);
   if (!bank) return { error: json({ error: "BANK_NOT_FOUND" }, 404) };
   if (decodeValue(bank.fields?.published) === true) {
     return { bank };
   }
-  const adminFailure = await requireAdmin(env, uid, userEmail, emailVerified);
+  const adminFailure = await requireAdmin(user);
   if (adminFailure) return { error: json({ error: "BANK_NOT_AVAILABLE", message: "This question bank is not published." }, 404) };
   return { bank };
 }
@@ -271,11 +268,11 @@ async function handleGet(request, env, user) {
   const url = new URL(request.url);
   const action = url.searchParams.get("action") || "published";
   if (action === "admin-status") {
-    return json({ isAdmin: await getAdminStatus(env, user.uid, user.email, user.emailVerified) });
+    return json({ isAdmin: user.isAdmin === true });
   }
   if (action === "published" || action === "admin-list") {
     if (action === "admin-list") {
-      const denied = await requireAdmin(env, user.uid, user.email, user.emailVerified);
+      const denied = await requireAdmin(user);
       if (denied) return denied;
     }
     const docs = action === "admin-list"
@@ -292,7 +289,7 @@ async function handleGet(request, env, user) {
       });
     const banks = docs.map(decodeDocument).filter(bank => action === "admin-list" || bank.published === true);
     if (action === "admin-list") return json({ banks });
-    if (await getAdminStatus(env, user.uid, user.email, user.emailVerified)) {
+    if (user.isAdmin === true) {
       return json({ banks: banks.map(bank => ({ ...bank, premiumLocked: false })) });
     }
     const settings = await firestoreFetch(env, "paymentSettings/default").catch(error => error?.status === 404 ? null : Promise.reject(error));
@@ -311,13 +308,13 @@ async function handleGet(request, env, user) {
   }
 
   const bankId = url.searchParams.get("bankId") || "";
-  const access = await checkBankReadAccess(env, user.uid, bankId, user.email, user.emailVerified);
+  const access = await checkBankReadAccess(env, user, bankId);
   if (access.error) return access.error;
 
   if (action === "questions") {
     const premiumFailure = await checkPremiumAccess(
-      env, user.uid, decodeValue(access.bank.fields?.program),
-      decodeValue(access.bank.fields?.year), user.email, user.emailVerified
+      env, user, decodeValue(access.bank.fields?.program),
+      decodeValue(access.bank.fields?.year)
     );
     if (premiumFailure) return premiumFailure;
     const docs = await listCollection(env, "questionBanks/" + encodeURIComponent(bankId) + "/questions");
@@ -329,8 +326,8 @@ async function handleGet(request, env, user) {
     const questionId = url.searchParams.get("questionId") || "";
     if (!MAX_QUESTION_ID.test(questionId)) return json({ error: "INVALID_QUESTION_ID" }, 400);
     const premiumFailure = await checkPremiumAccess(
-      env, user.uid, decodeValue(access.bank.fields?.program),
-      decodeValue(access.bank.fields?.year), user.email, user.emailVerified
+      env, user, decodeValue(access.bank.fields?.program),
+      decodeValue(access.bank.fields?.year)
     );
     if (premiumFailure) return premiumFailure;
     try {
@@ -371,7 +368,7 @@ async function handlePost(request, env, user) {
   catch (error) { return json({ error: error.message, message: error.status === 413 ? "This request is too large. Upload a smaller question batch." : "Send a valid JSON request." }, error.status || 400); }
   const action = body.action;
   if (["create-bank", "upload-questions", "publish", "set-published", "delete"].includes(action)) {
-    const denied = await requireAdmin(env, user.uid, user.email, user.emailVerified);
+    const denied = await requireAdmin(user);
     if (denied) return denied;
   } else {
     return json({ error: "INVALID_ACTION" }, 400);
@@ -568,7 +565,7 @@ export async function onRequestPost({ request, env }) {
   }
   const adminActions = new Set(["create-bank", "upload-questions", "publish", "set-published", "delete"]);
   if (auditPayload && adminActions.has(auditPayload.action)) {
-    const denied = await requireAdmin(env, auth.user.uid, auth.user.email, auth.user.emailVerified);
+    const denied = await requireAdmin(auth.user);
     if (denied) return denied;
     try {
       await appendQuestionBankAuditEvent(env, auth.user, auditPayload.action, auditPayload);

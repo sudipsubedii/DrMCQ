@@ -152,9 +152,17 @@ async function loadCloudForSubject(p,y,s){
  const banks=cloudBanks.filter(b=>String(b.program||"")===String(p)&&String(b.year||"")===String(y)&&String(b.subject||"")===String(s));
  await loadCloudBanksWithLimit(banks);
 }
+let cloudBankRefreshPromise=null;
+let cloudBankRefreshRerenderRequested=false;
 async function refreshCloudBanks({rerender=false}={}){
  const api=window.drmcqFirestore;if(!api)return;
- try{
+ if(cloudBankRefreshPromise){
+  cloudBankRefreshRerenderRequested=cloudBankRefreshRerenderRequested||rerender;
+  await cloudBankRefreshPromise;
+  return;
+ }
+ cloudBankRefreshRerenderRequested=rerender;
+ const job=(async()=>{
   cloudBanks=await api.listPublishedBanks();
   invalidateTopicQuestionCounts();
   const publishedIds=new Set(cloudBanks.map(bank=>bank.id));
@@ -163,8 +171,14 @@ async function refreshCloudBanks({rerender=false}={}){
   if(document.documentElement.dataset.drmcqAdmin==="true"&&api.listQuestionBanksForAdmin)adminBanks=await api.listQuestionBanksForAdmin();else adminBanks=cloudBanks;
   cloudBanks.forEach(addBankTopic);updateStats();
   if(document.documentElement.dataset.drmcqAdmin==="true")renderUploadedFiles();
-  if(rerender&&path.program&&path.year&&path.subject&&!$("#browse").classList.contains("hidden"))renderTopics(path.program,String(path.year),path.subject);
- }catch(error){console.error("DrMCQ could not refresh published question banks:",error);}
+ })();
+ cloudBankRefreshPromise=job;
+ try{await job}catch(error){console.error("DrMCQ could not refresh published question banks:",error);}
+ finally{if(cloudBankRefreshPromise===job)cloudBankRefreshPromise=null}
+ if(cloudBankRefreshRerenderRequested&&path.program&&path.year&&path.subject&&!$("#browse").classList.contains("hidden")){
+  renderTopics(path.program,String(path.year),path.subject);
+ }
+ cloudBankRefreshRerenderRequested=false;
 }
 function escapeAttr(v){return escapeHTML(v).replace(/`/g,"&#96;")}
 function escapeHTML(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
@@ -428,6 +442,20 @@ async function startFreeSamplePreview(){
 function goHome(){setBulkReviewMode(false);searchRunId++;screenLifecycle.clear("search-debounce");cancelAutoNext();if(examMode){if(!confirm("Leave the active exam? Your answers will be discarded."))return;screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false}examReviewMode=false;$(".persistent-search").classList.remove("hidden");isExamResult=false;$("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");path={program:null,year:null,subject:null,topic:null};setActive("hero");updateStats()}
 async function startQuiz(program,year,subject,topic){
  setBulkReviewMode(false);searchRunId++;screenLifecycle.clear("search-debounce");cancelAutoNext();
+ const currentUser=window.drmcqAuth?.getCurrentUser?.();
+ if(currentUser&&!window.drmcqAuth?.isDeviceAuthorized?.()){
+  showToast("Your account is still being verified. Please try again in a moment.");
+  return;
+ }
+ if(currentUser&&window.drmcqPayments?.isIdentityResolved?.()!==true){
+  try{
+   const resolved=await window.drmcqPayments?.ensureIdentity?.();
+   if(resolved!==true)throw new Error("Your Premium status could not be verified.");
+  }catch(error){
+   showToast(error.message||"Could not verify your DrMCQ subscription. Please retry.");
+   return;
+  }
+ }
  const hasPremiumAccess=window.drmcqPayments?.hasAccess?.(program,String(year))===true;
  if(!hasPremiumAccess){
   window.drmcqPayments?.openSubscription(program,String(year));
@@ -1168,7 +1196,13 @@ $("#homeBookmarkSignIn")?.addEventListener("click",()=>$("#authDialog")?.showMod
 window.addEventListener("drmcq-study-progress-updated",()=>loadHomeDashboard({force:true}).catch(error=>console.warn("DrMCQ home progress refresh failed:",error)));
 window.addEventListener("drmcq-auth-session-changed",()=>{homeDashboardLastUid="";homeDashboardLoadPromise=null;bookmarkRecords=[];renderHomeBookmarks();});
 }
-window.addEventListener("drmcq-device-access-ready",()=>{loadMyBookmarks({force:true}).then(()=>{if(!$("#quizSection").classList.contains("hidden"))renderQuestion();renderHomeBookmarks()}).catch(error=>console.warn("DrMCQ bookmarks could not be loaded:",error));loadHomeDashboard({force:true}).catch(error=>console.warn("DrMCQ home dashboard could not be loaded:",error));document.querySelectorAll(".demo-preview-panel").forEach(panel=>panel.refreshPreview?.());});
+window.addEventListener("drmcq-device-access-ready",()=>{
+ loadHomeDashboard({force:true}).then(()=>{
+  if(!$("#quizSection").classList.contains("hidden"))renderQuestion();
+  renderHomeBookmarks();
+ }).catch(error=>console.warn("DrMCQ home dashboard could not be loaded:",error));
+ document.querySelectorAll(".demo-preview-panel").forEach(panel=>panel.refreshPreview?.());
+});
 window.addEventListener("drmcq-firestore-ready",()=>refreshCloudBanks({rerender:true}));
 window.addEventListener("drmcq-admin-status-changed",()=>{
  refreshCloudBanks({rerender:true});

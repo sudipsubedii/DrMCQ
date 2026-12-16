@@ -14,6 +14,11 @@ const message = $("#authMessage");
 let auth = null, authMode = "signin";
 const DEVICE_CREDENTIAL_STORAGE_PREFIX = "drmcq.device.credential.v1:";
 const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
+// A short-lived, per-tab trust marker avoids repeating the full registry
+// bootstrap when a student returns from About/Privacy/Terms to the app.
+const DEVICE_ACCESS_TAB_CACHE_KEY = "drmcq.device.access.v1";
+const DEVICE_ACCESS_TAB_CACHE_TTL_MS = 3 * 60 * 1000;
+const DEVICE_SESSION_CHECK_TAB_KEY = "drmcq.device.last-check.v1";
 let deviceAccessAuthorized = false;
 let currentUserIsAdmin = false;
 let deviceAccessRun = 0;
@@ -107,6 +112,93 @@ function getDeviceCredential(user, { create = true } = {}) {
   return { credential, created: true };
 }
 
+function clearDeviceAccessTabCache() {
+  try { sessionStorage.removeItem(DEVICE_ACCESS_TAB_CACHE_KEY); }
+  catch {}
+}
+
+async function deviceCredentialFingerprint(credential) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(credential));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function saveDeviceAccessTabCache(user, { isAdmin = false, devices = [] } = {}) {
+  try {
+    const credential = isAdmin ? "" : (getDeviceCredential(user, { create: false })?.credential || "");
+    if (!isAdmin && !credential) return;
+    const record = {
+      version: 1,
+      uid: user.uid,
+      isAdmin: Boolean(isAdmin),
+      credentialHash: credential ? await deviceCredentialFingerprint(credential) : "",
+      devices: Array.isArray(devices) ? devices.slice(0, 2) : [],
+      expiresAt: Date.now() + DEVICE_ACCESS_TAB_CACHE_TTL_MS
+    };
+    sessionStorage.setItem(DEVICE_ACCESS_TAB_CACHE_KEY, JSON.stringify(record));
+    sessionStorage.setItem(DEVICE_SESSION_CHECK_TAB_KEY + ":" + user.uid, String(Date.now()));
+  } catch {
+    // Session storage is an optimization only. A normal server verification
+    // remains the fallback when this browser blocks storage access.
+  }
+}
+
+async async function restoreDeviceAccessFromTabCache(user, run) {
+  if (sessionTakeoverRequested) return false;
+  let record = null;
+  try { record = JSON.parse(sessionStorage.getItem(DEVICE_ACCESS_TAB_CACHE_KEY) || "null"); }
+  catch { return false; }
+  if (!record || record.version !== 1 || record.uid !== user.uid ||
+      !Number.isFinite(record.expiresAt) || record.expiresAt <= Date.now()) {
+    clearDeviceAccessTabCache();
+    return false;
+  }
+
+  let credential = "";
+  if (record.isAdmin !== true) {
+    let stored = null;
+    try { stored = getDeviceCredential(user, { create: false }); }
+    catch {
+      clearDeviceAccessTabCache();
+      return false;
+    }
+    credential = stored?.credential || "";
+    if (!credential || !record.credentialHash ||
+        await deviceCredentialFingerprint(credential) !== record.credentialHash) {
+      clearDeviceAccessTabCache();
+      return false;
+    }
+  } else if (record.credentialHash) {
+    clearDeviceAccessTabCache();
+    return false;
+  }
+
+  if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
+  currentUserIsAdmin = record.isAdmin === true;
+  currentDeviceCredential = currentUserIsAdmin ? null : credential;
+  deviceAccessAuthorized = true;
+  document.documentElement.dataset.drmcqDeviceAccess = "trusted";
+  document.documentElement.dataset.drmcqAdmin = currentUserIsAdmin ? "true" : "false";
+  releaseDeviceGate();
+
+  if (currentUserIsAdmin) {
+    $("#deviceManagementPanel")?.classList.add("hidden");
+    registeredDeviceRecords = [];
+    setDeviceManagementMessage("Administrator account: unlimited devices and simultaneous sessions are enabled.");
+  } else {
+    $("#deviceManagementPanel")?.classList.remove("hidden");
+    renderRegisteredDevices(record.devices);
+    setDeviceManagementMessage("");
+  }
+
+  await updateAdminVisibility(user, currentUserIsAdmin);
+  if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
+  // Protected endpoints still verify the active device/session server-side.
+  // This cache only avoids repeating the full registration and role bootstrap.
+  window.dispatchEvent(new Event("drmcq-device-access-ready"));
+  window.dispatchEvent(new Event("drmcq-firestore-ready"));
+  return true;
+}
+
 function deviceLabel() {
   const ua = navigator.userAgent || "";
   let browser = "Browser";
@@ -187,8 +279,8 @@ async function protectedApiRequest(path, { method = "GET", body = null } = {}) {
 }
 
 async function establishDeviceAccess(user, { allowRegistration = true } = {}) {
-  // This credential-less request is only an admin probe. A regular user is
-  // expected to receive DEVICE_CREDENTIAL_REQUIRED and then continue below.
+  // This credential-less request is the server-verified role probe. A regular
+  // user receives admin:false and continues through the device registry.
   let adminStatus = null;
   try {
     adminStatus = await deviceApiRequest(user, "");
@@ -203,16 +295,17 @@ async function establishDeviceAccess(user, { allowRegistration = true } = {}) {
     throw error;
   }
   currentDeviceCredential = stored.credential;
+  const withVerifiedRole = data => ({ ...data, admin: adminStatus?.admin === true });
   if (stored.created) {
     await deviceApiRequest(user, stored.credential, { method: "POST", body: { action: "register", label: deviceLabel() } });
-    return deviceApiRequest(user, stored.credential);
+    return withVerifiedRole(await deviceApiRequest(user, stored.credential));
   }
   try {
-    return await deviceApiRequest(user, stored.credential);
+    return withVerifiedRole(await deviceApiRequest(user, stored.credential));
   } catch (error) {
     if (error.code !== "DEVICE_NOT_REGISTERED" || !allowRegistration) throw error;
     await deviceApiRequest(user, stored.credential, { method: "POST", body: { action: "register", label: deviceLabel() } });
-    return deviceApiRequest(user, stored.credential);
+    return withVerifiedRole(await deviceApiRequest(user, stored.credential));
   }
 }
 
@@ -319,6 +412,7 @@ async function removeRegisteredDevice(deviceId, button) {
 
 function showDeviceAccessFailure(error, run) {
   if (run !== deviceAccessRun) return;
+  clearDeviceAccessTabCache();
   const retryButton = $("#deviceGateRetryBtn");
   retryButton.textContent = "Try again";
   retryButton.dataset.takeover = "false";
@@ -372,8 +466,9 @@ async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistr
       releaseDeviceGate();
       $("#deviceManagementPanel")?.classList.add("hidden");
       setDeviceManagementMessage("Administrator account: unlimited devices and simultaneous sessions are enabled.");
-      await updateAdminVisibility(user);
+      await updateAdminVisibility(user, true);
       if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
+      await saveDeviceAccessTabCache(user, { isAdmin: true });
       window.dispatchEvent(new Event("drmcq-device-access-ready"));
       window.dispatchEvent(new Event("drmcq-firestore-ready"));
       return true;
@@ -412,8 +507,9 @@ async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistr
     releaseDeviceGate();
     $("#deviceManagementPanel")?.classList.remove("hidden");
     setDeviceManagementMessage("");
-    await updateAdminVisibility(user);
+    await updateAdminVisibility(user, data.admin === true);
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
+    await saveDeviceAccessTabCache(user, { isAdmin: false, devices: data.devices });
     window.dispatchEvent(new Event("drmcq-device-access-ready"));
     window.dispatchEvent(new Event("drmcq-firestore-ready"));
     return true;
@@ -425,6 +521,7 @@ async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistr
 }
 
 async function retryDeviceAccess() {
+  clearDeviceAccessTabCache();
   if (!auth?.currentUser) {
     if (!dialog.open) dialog.showModal();
     msg("Sign in before verifying this device.", true);
@@ -444,6 +541,11 @@ async function periodicDeviceVerification() {
   if (document.hidden || !auth?.currentUser || !deviceAccessAuthorized || !currentDeviceCredential) return;
   const user = auth.currentUser;
   const run = deviceAccessRun;
+  try {
+    const last = Number(sessionStorage.getItem(DEVICE_SESSION_CHECK_TAB_KEY + ":" + user.uid) || 0);
+    if (Number.isFinite(last) && Date.now() - last < 12000) return;
+    sessionStorage.setItem(DEVICE_SESSION_CHECK_TAB_KEY + ":" + user.uid, String(Date.now()));
+  } catch {}
   try {
     await deviceApiRequest(user, currentDeviceCredential, { action: "check-session" });
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return;
@@ -771,8 +873,20 @@ async function publishQuestionBank({ program, year, subject, topic, filename, qu
   };
 }
 
-async function updateAdminVisibility(user) {
+async function updateAdminVisibility(user, verifiedAdmin = undefined) {
   const button = $("#adminBtn");
+  const applyAdminRole = (allowed, resolved = true) => {
+    document.documentElement.dataset.drmcqAdmin = allowed ? "true" : "false";
+    button.classList.toggle("hidden", !allowed);
+    button.setAttribute("aria-hidden", allowed ? "false" : "true");
+    button.title = allowed ? "Upload question bank (admin)" : "Admin access is not enabled for this account";
+    if (allowed) setAdminStatus("Administrator access is active for this account.", "active");
+    else setAdminStatus("No active admin record matches this signed-in UID. Check role=admin and active=true for admins/" + user.uid + ".", "inactive");
+    window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", {
+      detail: { isAdmin: allowed, resolved }
+    }));
+  };
+
   button.classList.add("hidden");
   button.setAttribute("aria-hidden", "true");
   document.documentElement.dataset.drmcqAdmin = "false";
@@ -781,21 +895,18 @@ async function updateAdminVisibility(user) {
     window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: false } }));
     return;
   }
+
+  // The value comes from /api/devices, which already verifies the Firebase
+  // identity and admin role. Avoid a second protected API round-trip.
+  if (typeof verifiedAdmin === "boolean") {
+    applyAdminRole(verifiedAdmin, true);
+    return;
+  }
+
   setAdminStatus("Checking administrator access for this account…", "checking");
   try {
     const status = await protectedApiRequest("/api/question-banks?action=admin-status");
-    const allowed = status.isAdmin === true;
-    document.documentElement.dataset.drmcqAdmin = allowed ? "true" : "false";
-    button.classList.toggle("hidden", !allowed);
-    button.setAttribute("aria-hidden", allowed ? "false" : "true");
-    button.title = allowed ? "Upload question bank (admin)" : "Admin access is not enabled for this account";
-    if (allowed) {
-      setAdminStatus("Administrator access is active for this account.", "active");
-      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: true, resolved: true } }));
-    } else {
-      setAdminStatus("No active admin record matches this signed-in UID. Check role=admin and active=true for admins/" + user.uid + ".", "inactive");
-      window.dispatchEvent(new CustomEvent("drmcq-admin-status-changed", { detail: { isAdmin: false, resolved: true } }));
-    }
+    applyAdminRole(status.isAdmin === true, true);
   } catch (error) {
     document.documentElement.dataset.drmcqAdmin = "false";
     button.classList.add("hidden");
@@ -1015,6 +1126,7 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
       showUser(user);
       if (!user) {
         sessionTakeoverRequested = false;
+        clearDeviceAccessTabCache();
         deviceAccessAuthorized = false;
         currentDeviceCredential = null;
         registeredDeviceRecords = [];
@@ -1029,6 +1141,7 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
       }
       const takeover = sessionTakeoverRequested;
       sessionTakeoverRequested = false;
+      if (!takeover && await restoreDeviceAccessFromTabCache(user, run)) return;
       await verifyCurrentDevice(user, run, {
         allowRegistration: takeover,
         takeover,

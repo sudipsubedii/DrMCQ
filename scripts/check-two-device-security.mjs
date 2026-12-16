@@ -62,7 +62,8 @@ assert.match(questionApi, /return premiumRequiredForScope\(decodeFields\(doc\?\.
 assert.match(shared, /sudipsubedi1024@gmail\.com/);
 assert.match(shared, /drmcq\.nepal@gmail\.com/);
 assert.match(shared, /permanentAdmins\.has\(email\)/, "Permanent administrator emails must be checked only after Firebase verifies their email claim.");
-assert.match(questionApi, /if \(await getAdminStatus\(env, uid, email, emailVerified\)\) return null;[\s\S]*?premiumAccessRequired/, "Server verified admins must bypass Premium scope checks.");
+assert.match(questionApi, /async function checkPremiumAccess\(env, user, program, year\)[\s\S]*?if \(user\?\.isAdmin === true\) return null;/, "Server-verified administrators must bypass every course/year Premium gate.");
+assert.match(questionApi, /async function requireAdmin\(user\)[\s\S]*?user\?\.isAdmin !== true/, "Administrative writes must use the server-verified role only.");
 assert.match(questionApi, /if \(error\?\.status === 404\) return true;/, "Missing payment settings must not disable Premium access.");
 assert.match(questionApi, /new Set\(normalizedOptions\)/, "Question upload must reject duplicate options.");
 assert.match(questionApi, /enforceUserRateLimit/);
