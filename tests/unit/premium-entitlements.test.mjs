@@ -179,7 +179,7 @@ test("homepage study progress is boxed and graphs the ten most recent verified e
   assert.doesNotMatch(html, /id="viewProgressBtn"|id="studyProgressPanel"/);
   assert.match(app, /function renderHomeStudyTrend\(results\)/);
   assert.match(app, /results\.slice\(0,10\)\.slice\(\)\.reverse\(\)/);
-  assert.match(app, /item\.scoreVerified===true&&Number\.isFinite\(value\)/);
+  assert.match(app, /if\(item\.scoreVerified!==true\)return null/);
   assert.match(app, /home-study-trend-line/);
   assert.match(app, /renderHomeStudyTrend\(results\)/);
   assert.match(exam, /drmcq-study-progress-updated/);
