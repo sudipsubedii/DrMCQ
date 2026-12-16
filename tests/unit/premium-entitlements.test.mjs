@@ -107,7 +107,7 @@ test("cached static assets are served without redundant background network reque
 });
 
 
-test("homepage dashboard reuses private progress and bookmarks in two responsive panels", async () => {
+test("homepage dashboard keeps progress and bookmarks in a responsive one-column card stack", async () => {
   const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
@@ -117,10 +117,12 @@ test("homepage dashboard reuses private progress and bookmarks in two responsive
   assert.match(html, /id="statsRow"/);
   assert.ok(html.indexOf('id="homeStudyDashboard"') < html.indexOf('id="statsRow"'));
   assert.match(app, /async function loadHomeDashboard/);
-  assert.match(app, /listMyExamResults()/);
-  assert.match(app, /listMyBookmarks()/);
-  assert.match(styles, /\.home-study-dashboard\{[\s\S]*?grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(styles, /@media\(max-width:760px\)\{[\s\S]*?\.home-study-dashboard\{grid-template-columns:1fr/);
+  assert.match(app, /listMyExamResults\(\)/);
+  assert.match(app, /listMyBookmarks\(\)/);
+  assert.match(styles, /\.home-study-dashboard\{\s*display:grid;\s*grid-template-columns:minmax\(0,1fr\)/);
+  assert.match(styles, /\.home-study-layout\{\s*display:grid;\s*grid-template-columns:minmax\(0,1\.1fr\) minmax\(280px,\.9fr\)/);
+  assert.match(styles, /@media\(max-width:760px\)\{[\s\S]*?\.home-study-layout\{grid-template-columns:1fr/);
+  assert.match(html, /#homeStudyDashboard\{\s*display:grid!important;\s*grid-template-columns:minmax\(0,1fr\)!important/);
 });
 
 test("bookmark playlist clearing requires confirmation and deletes only matching saved MCQs", async () => {
@@ -173,7 +175,7 @@ test("homepage study progress is boxed and graphs the ten most recent verified e
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   assert.match(html, /id="homeStudyTrendChart"/);
   assert.match(html, /class="home-study-layout"/);
-  assert.match(html, /class="home-bookmark-card"/);
+  assert.match(html, /class="[^"]*\bhome-bookmark-card\b[^"]*"/);
   assert.doesNotMatch(html, /id="viewProgressBtn"|id="studyProgressPanel"/);
   assert.match(app, /function renderHomeStudyTrend\(results\)/);
   assert.match(app, /results\.slice\(0,10\)\.slice\(\)\.reverse\(\)/);
@@ -182,7 +184,7 @@ test("homepage study progress is boxed and graphs the ten most recent verified e
   assert.match(app, /renderHomeStudyTrend\(results\)/);
   assert.match(exam, /drmcq-study-progress-updated/);
   assert.match(styles, /\.home-dashboard-card\{[\s\S]*?border-radius:22px/);
-  assert.match(styles, /\.home-study-layout\{[\s\S]*?grid-template-columns:minmax\(0,1\.2fr\) minmax\(215px,\.8fr\)/);
+  assert.match(styles, /\.home-study-layout\{[\s\S]*?grid-template-columns:minmax\(0,1\.1fr\) minmax\(280px,\.9fr\)/);
   assert.match(styles, /\.home-study-trend-line\{[\s\S]*?stroke:var\(--green\)/);
   assert.match(styles, /\.home-bookmark-playlist-row\{[\s\S]*?border-radius:12px/);
 });
@@ -205,7 +207,10 @@ test("Dr Saab looks up shared explanations before reserving a new AI generation"
   assert.ok(modelCall > cachedReturn, "Shared library results must be returned before calling the AI model.");
   assert.match(api, /WHERE question_hash = \? AND prompt_version = \?/);
   assert.match(api, /INSERT OR IGNORE INTO ai_explanations/);
-  assert.match(api, /if \(cached\?\.rejected\)/);
+  const sharedLookup = api.slice(api.indexOf("async function findSharedExplanation"), api.indexOf("async function findRequesterPendingExplanation"));
+  assert.match(sharedLookup, /verification_status = 'approved'/);
+  assert.doesNotMatch(sharedLookup, /prompt_version\s*=/);
+  assert.match(api, /EXPLANATION_AWAITING_REVIEW/);
 });
 
 test("homepage bookmark clear asks for confirmation and refreshes its saved-count message after deletion", async () => {
@@ -226,8 +231,8 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
   const build = await readFile(new URL("../../scripts/build.mjs", import.meta.url), "utf8");
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=20261215-dashboard-cards-3/);
-  assert.match(html, /app\.js\?v=20261215-dashboard-chart-3/);
+  assert.match(html, /styles\.css\?v=20261216-dashboard-stack-scroll-4/);
+  assert.match(html, /app\.js\?v=20261216-approved-entitlements-4/);
   assert.match(html, /id="home-dashboard-critical-styles"/);
   assert.ok(html.includes("grid-template-columns:minmax(0,1fr)!important"));
   assert.ok(html.includes("border-radius:24px!important"));
@@ -246,13 +251,14 @@ test("verified percentage trend falls back to the verified score ratio and draws
 });
 
 
-test("approved shared explanations survive prompt revisions and are preferred over unreviewed generations", async () => {
+test("approved shared explanations survive prompt revisions while pending answers stay private", async () => {
   const api = await readFile(new URL("../../functions/api/ask-explanation.js", import.meta.url), "utf8");
-  const lookup = api.slice(api.indexOf("async function findSharedExplanation"), api.indexOf("async function readUserDailyUsage"));
-  assert.match(lookup, /WHERE question_hash = \?/);
-  assert.doesNotMatch(lookup, /prompt_version = \?/);
-  assert.match(lookup, /WHEN 'approved' THEN 0/);
-  assert.match(lookup, /WHEN 'unreviewed' THEN 1/);
+  const lookup = api.slice(api.indexOf("async function findSharedExplanation"), api.indexOf("async function findRequesterPendingExplanation"));
+  assert.match(lookup, /WHERE question_hash = \? AND verification_status = 'approved'/);
+  assert.doesNotMatch(lookup, /prompt_version\s*=/);
+  assert.match(api, /async function findRequesterPendingExplanation/);
+  assert.match(api, /g\.requested_by_uid = \?/);
+  assert.match(api, /EXPLANATION_AWAITING_REVIEW/);
 });
 
 test("AI entitlements merge legacy and modern subscriptions and keep administrator bypass separate", async () => {
@@ -272,7 +278,7 @@ test("homepage shows all ten exams in a scrollable list with bookmarks directly 
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   assert.match(app, /results\.slice\(0,10\)\.forEach\(result=>/);
   assert.match(styles, /\.home-exam-history-list\{[\s\S]*?max-height:252px[\s\S]*?overflow-y:auto/);
-  assert.ok(html.indexOf('class="home-study-card"') < html.indexOf('class="home-bookmark-card"'));
+  assert.ok(html.indexOf('class="home-dashboard-card home-study-card"') < html.indexOf('class="home-dashboard-card home-bookmark-card"'));
   assert.match(html, /styles\.css\?v=20261216-dashboard-stack-scroll-4/);
   assert.match(html, /app\.js\?v=20261216-approved-entitlements-4/);
 });

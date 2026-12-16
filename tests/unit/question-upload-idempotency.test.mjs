@@ -104,7 +104,7 @@ test("AI explanations are shared only after approval and keep the review distinc
   assert.match(source, /EXPLANATION_AWAITING_REVIEW/);
   assert.doesNotMatch(source, /WHEN 'unreviewed' THEN/);
   assert.match(source, /context\.waitUntil\(generateInBackground\(\)\)/);
-  assert.match(app, /AI-generated — not faculty verified/);
+  assert.match(app, /AI-generated · not faculty verified/);
   assert.match(app, /aiRequestsInFlight\.has\(cacheKey\)/);
   assert.doesNotMatch(app, /aiRequestPending/);
 });
@@ -116,16 +116,17 @@ test("students can report shared explanations and administrators can withdraw th
   assert.match(source, /body\?\.action === "report"/);
   assert.match(source, /INSERT OR IGNORE INTO ai_explanation_reports/);
   assert.match(source, /\["approved", "rejected"\]/);
-  assert.match(adminUi, /Withdraw from students/);
+  assert.match(adminUi, /"Withdraw"/);
+  assert.match(adminUi, /dataset\.aiReview="rejected"/);
   assert.match(adminUi, /aiCountReported/);
 });
 
-test("premium crown asset is transparent and About link opens a dialog", async () => {
+test("premium crown asset is transparent and the footer links to the About page", async () => {
   const crown = await readSource(new URL("../../assets/icons/premium-crown.png", import.meta.url));
   const html = await readSource(new URL("../../index.html", import.meta.url), "utf8");
-  const app = await readSource(new URL("../../app.js", import.meta.url), "utf8");
+  const about = await readSource(new URL("../../about.html", import.meta.url), "utf8");
   assert.deepEqual([...crown.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
-  assert.match(html, /id="footerAboutLink"/);
-  assert.match(html, /id="aboutDialog"[^>]*aria-labelledby=/);
-  assert.match(app, /footerAboutLink.*showModal/s);
+  assert.match(html, /<a href="\.\/about\.html" id="footerAboutLink">About DrMCQ<\/a>/);
+  assert.match(about, /alt="DrMCQ official logo"/);
+  assert.match(about, /Back to DrMCQ/);
 });
