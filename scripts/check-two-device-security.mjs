@@ -170,6 +170,11 @@ assert.match(auth, /action: "activate-session"/, "An explicit sign-in must take 
 assert.match(auth, /action: "bootstrap-session"/, "A pre-existing account without a session must be initialized safely.");
 assert.match(auth, /action: "release-session"/, "Sign-out must release the active session without deleting the device registration.");
 assert.match(auth, /action: "check-session"/, "The browser must periodically detect when another device takes over.");
+const authStateListener = auth.slice(auth.indexOf("onAuthStateChanged(auth, async user =>"));
+assert.match(auth, /allowSessionBootstrap = false/, "Device restoration must not silently bootstrap an inactive session.");
+assert.match(authStateListener, /allowRegistration: takeover/, "Auth restoration must not silently register a new device.");
+assert.match(authStateListener, /allowSessionBootstrap: takeover/, "Auth restoration must not silently claim an inactive session.");
+assert.match(auth, /allowRegistration: true, takeover, allowSessionBootstrap: true/, "Only an explicit device retry may register or bootstrap after auth restoration.");
 assert.match(auth, /code === "SESSION_REPLACED"/, "The UI must block a device whose active session was replaced.");
 assert.match(auth, /code === "SESSION_NOT_ACTIVE"/, "A released session must require a fresh explicit sign-in or takeover.");
 

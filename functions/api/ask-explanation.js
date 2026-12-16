@@ -272,23 +272,85 @@ function parseExplanationRow(row) {
 }
 
 async function findSharedExplanation(db, fingerprint) {
-  // Reuse an admin-approved explanation across prompt revisions. The question
-  // fingerprint already includes its course, topic, options and verified answer.
+  // Only faculty-approved explanations are shared with every student.
+  // Pending and rejected content must never leak through the shared lookup.
   const row = await db.prepare(`
     SELECT explanation_id, explanation_json, verification_status, model_id, prompt_version, created_at
     FROM ai_explanations
-    WHERE question_hash = ?
-    ORDER BY CASE verification_status
-      WHEN 'approved' THEN 0
-      WHEN 'unreviewed' THEN 1
-      ELSE 2
-    END, created_at DESC
+    WHERE question_hash = ? AND verification_status = 'approved'
+    ORDER BY created_at DESC
     LIMIT 1
   `).bind(fingerprint).first();
-  if (row?.verification_status === "rejected") {
-    return { rejected: true, verificationStatus: "rejected" };
-  }
   return parseExplanationRow(row);
+}
+
+async function findRequesterPendingExplanation(db, fingerprint, uid) {
+  // The student who initiated a generation may see that result while it awaits
+  // review. The queue owner check prevents other accounts from reusing it.
+  const row = await db.prepare(`
+    SELECT e.explanation_id, e.explanation_json, e.verification_status,
+      e.model_id, e.prompt_version, e.created_at
+    FROM ai_explanations e
+    INNER JOIN generation_queue g
+      ON g.question_hash = e.question_hash
+      AND g.prompt_version = e.prompt_version
+    WHERE e.question_hash = ?
+      AND e.prompt_version = ?
+      AND e.verification_status = 'unreviewed'
+      AND g.requested_by_uid = ?
+      AND g.status IN ('processing', 'completed', 'failed')
+    ORDER BY e.created_at DESC
+    LIMIT 1
+  `).bind(fingerprint, PROMPT_VERSION, uid).first();
+  return parseExplanationRow(row);
+}
+
+async function hasPendingUnreviewedExplanation(db, fingerprint) {
+  const row = await db.prepare(`
+    SELECT 1 AS pending
+    FROM ai_explanations
+    WHERE question_hash = ?
+      AND prompt_version = ?
+      AND verification_status = 'unreviewed'
+    LIMIT 1
+  `).bind(fingerprint, PROMPT_VERSION).first();
+  return Boolean(row);
+}
+
+async function hasRejectedExplanation(db, fingerprint) {
+  const row = await db.prepare(`
+    SELECT 1 AS rejected
+    FROM ai_explanations
+    WHERE question_hash = ? AND verification_status = 'rejected'
+    LIMIT 1
+  `).bind(fingerprint).first();
+  return Boolean(row);
+}
+
+function requesterExplanationResponse(explanation) {
+  return json({
+    explanationId: explanation.explanationId,
+    explanation: explanation.explanation,
+    cached: false,
+    verificationStatus: explanation.verificationStatus,
+    model: explanation.model,
+    shared: false,
+    message: "This explanation is visible only to the account that generated it until an administrator approves it."
+  });
+}
+
+function explanationAwaitingReviewResponse() {
+  return json({
+    error: "EXPLANATION_AWAITING_REVIEW",
+    message: "A generated explanation for this question is awaiting administrator review. Only approved explanations are shared with students. Please try again after review."
+  }, 409);
+}
+
+function explanationRejectedResponse() {
+  return json({
+    error: "EXPLANATION_REJECTED",
+    message: "This explanation was not approved during review. Please contact the DrMCQ administrator."
+  }, 409);
 }
 
 async function readUserDailyUsage(db, date, uid, limit) {
@@ -521,17 +583,25 @@ export async function onRequestPost(context) {
   }
 
   const fingerprint = await questionFingerprint(body.question, body.options, verifiedAnswer.correctOption, { program, year, subject, topic });
+  const kathmanduDate = nepalDateParts(new Date());
   let cached;
+  let requesterPending;
+  let pendingUnreviewed = false;
+  let rejected = false;
   try {
     cached = await findSharedExplanation(env.DB, fingerprint);
+    if (!cached) {
+      requesterPending = await findRequesterPendingExplanation(env.DB, fingerprint, user.uid);
+      if (!requesterPending) {
+        pendingUnreviewed = await hasPendingUnreviewedExplanation(env.DB, fingerprint);
+        if (!pendingUnreviewed) rejected = await hasRejectedExplanation(env.DB, fingerprint);
+      }
+    }
   } catch (error) {
     console.error("DrMCQ shared explanation lookup failed:", error);
     return json({ error: "Could not read the shared explanation library. Please try again." }, 503);
   }
-  const kathmanduDate = nepalDateParts(new Date());
-  if (cached?.rejected) {
-    return json({ error: "This explanation has been flagged for review. Please contact the DrMCQ administrator." }, 409);
-  }
+
   if (cached) {
     return json({
       explanationId: cached.explanationId,
@@ -542,6 +612,9 @@ export async function onRequestPost(context) {
       shared: true
     });
   }
+  if (requesterPending) return requesterExplanationResponse(requesterPending);
+  if (pendingUnreviewed) return explanationAwaitingReviewResponse();
+  if (rejected) return explanationRejectedResponse();
 
   let premiumAccess = false;
   try {
@@ -617,10 +690,14 @@ export async function onRequestPost(context) {
     `).bind(lockToken, lockedUntil, now, job.job_id, now).run();
     if (Number(lock?.meta?.changes) < 1) {
       const appeared = await findSharedExplanation(env.DB, fingerprint);
-      if (appeared && !appeared.rejected) {
+      if (appeared) {
         return json({ explanationId: appeared.explanationId, explanation: appeared.explanation, cached: true, verificationStatus: appeared.verificationStatus, model: appeared.model, remaining: daily.remaining, limit: displayedDailyLimit, shared: true });
       }
-      return json({ status: "processing", message: "Another student is generating this shared explanation. DrMCQ will reuse the saved result as soon as it is ready.", retryAfterMs: 1200 }, 202);
+      const ownPending = await findRequesterPendingExplanation(env.DB, fingerprint, user.uid);
+      if (ownPending) return requesterExplanationResponse(ownPending);
+      if (await hasPendingUnreviewedExplanation(env.DB, fingerprint)) return explanationAwaitingReviewResponse();
+      if (await hasRejectedExplanation(env.DB, fingerprint)) return explanationRejectedResponse();
+      return json({ status: "processing", message: "Another student is generating this explanation. DrMCQ will make it available after it has been reviewed.", retryAfterMs: 1200 }, 202);
     }
 
     const userReservation = isAdmin ? { request_count: 0 } : await reserveUserGeneration(env.DB, kathmanduDate, user.uid, dailyLimit);
@@ -732,18 +809,24 @@ Keep the explanation about 150-220 words (maximum 260). If the question or answe
       generatedAt: now,
       sourcePolicy: "No external sources were consulted by this generation."
     };
+    const generatedExplanationId = crypto.randomUUID();
     await env.DB.prepare(`
       INSERT OR IGNORE INTO ai_explanations (
         explanation_id, question_hash, model_id, prompt_version,
         explanation_json, verification_status, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, 'unreviewed', ?, ?)
     `).bind(
-      crypto.randomUUID(), fingerprint, MODEL, PROMPT_VERSION,
+      generatedExplanationId, fingerprint, MODEL, PROMPT_VERSION,
       JSON.stringify(explanationData), now, now
     ).run();
 
-    const saved = await findSharedExplanation(env.DB, fingerprint);
-    if (!saved || saved.rejected) {
+    const savedRow = await env.DB.prepare(`
+      SELECT explanation_id, explanation_json, verification_status, model_id, prompt_version, created_at
+      FROM ai_explanations
+      WHERE explanation_id = ?
+    `).bind(generatedExplanationId).first();
+    const saved = parseExplanationRow(savedRow);
+    if (!saved) {
       await releaseGenerationLock(env.DB, job.job_id, lockToken, "failed", "The generated explanation could not be saved.");
       if (!isAdmin) await refundUserGeneration(env.DB, kathmanduDate, user.uid).catch(refundError => console.error("DrMCQ user quota refund failed:", refundError));
       return json({
@@ -768,8 +851,8 @@ Keep the explanation about 150-220 words (maximum 260). If the question or answe
       model: saved.model,
       remaining: isAdmin ? null : Math.max(0, dailyLimit - Number(userReservation.request_count || 0)),
       limit: displayedDailyLimit,
-      shared: true,
-      message: "Saved to the shared DrMCQ AI explanation library."
+      shared: false,
+      message: "Generated for your account. It will be shared with other students only after administrator approval."
     });
     } catch (error) {
       console.error("DrMCQ shared AI background generation failed:", error);

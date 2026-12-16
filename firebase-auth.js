@@ -338,7 +338,7 @@ function showDeviceAccessFailure(error, run) {
   } else if (code === "DEVICE_REVOKED") {
     setDeviceGate("This device was removed", "A trusted device removed this browser from the account. It cannot re-register using the revoked credential. Continue on a remaining trusted device or contact DrMCQ support if this was unexpected.", { retry: true, signOut: true });
   } else if (code === "DEVICE_NOT_REGISTERED") {
-    setDeviceGate("This device is not registered", "This browser is not one of the account's registered devices. Sign in from a trusted device and register this browser after removing an existing device.", { retry: true, signOut: true });
+    setDeviceGate("This device is not registered", "This browser has no saved registration for this account. Choose Try again to register it; if the two-device limit is full, remove an old device first.", { retry: true, signOut: true });
   } else if (code === "SESSION_SWITCH_CANCELLED") {
     setDeviceGate("Existing device remains connected", "You cancelled the device switch. Your other device remains active. Retry here whenever you want to move the session.", { retry: true, signOut: true });
   } else if (code === "SESSION_REPLACED" || code === "SESSION_NOT_ACTIVE") {
@@ -357,7 +357,7 @@ function showDeviceAccessFailure(error, run) {
   }
 }
 
-async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistration = true, takeover = false } = {}) {
+async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistration = false, takeover = false, allowSessionBootstrap = false } = {}) {
   deviceAccessAuthorized = false;
   currentUserIsAdmin = false;
   currentDeviceCredential = null;
@@ -391,13 +391,13 @@ async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistr
       await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "activate-session" } });
       data = await deviceApiRequest(user, currentDeviceCredential);
     } else if (data.sessionActive !== true) {
-      if (data.sessionUnclaimed === true) {
+      if (data.sessionUnclaimed === true && allowSessionBootstrap) {
         await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "bootstrap-session" } });
         data = await deviceApiRequest(user, currentDeviceCredential);
       } else {
         const error = new Error(data.sessionInUse
           ? "This account is active on another registered device. Take over the session to use DrMCQ here."
-          : "The previous session has ended. Sign in again or take over the session on this device.");
+          : "The previous session is not active. Choose Take over session to activate this browser.");
         error.code = data.sessionInUse ? "SESSION_REPLACED" : "SESSION_NOT_ACTIVE";
         error.status = 409;
         throw error;
@@ -432,7 +432,7 @@ async function retryDeviceAccess() {
   const run = ++deviceAccessRun;
   const takeover = $("#deviceGateRetryBtn").dataset.takeover === "true";
   try {
-    await verifyCurrentDevice(user, run, { allowRegistration: true, takeover });
+    await verifyCurrentDevice(user, run, { allowRegistration: true, takeover, allowSessionBootstrap: true });
   } catch (error) {
     showDeviceAccessFailure(error, run);
   }
@@ -1027,7 +1027,11 @@ window.drmcqProgress = { saveExamResult, listMyExamResults, deleteMyExamResult, 
       }
       const takeover = sessionTakeoverRequested;
       sessionTakeoverRequested = false;
-      await verifyCurrentDevice(user, run, { allowRegistration: true, takeover });
+      await verifyCurrentDevice(user, run, {
+        allowRegistration: takeover,
+        takeover,
+        allowSessionBootstrap: takeover
+      });
     }, error => {
       deviceAccessAuthorized = false;
       currentDeviceCredential = null;

@@ -92,13 +92,17 @@ test("coupon activation enforces its start, expiry, active flag, and redemption 
   assert.match(source, /validateCoupon\(found\.record\)/);
 });
 
-test("AI explanations are published after validation and keep the review distinction", async () => {
+test("AI explanations are shared only after approval and keep the review distinction", async () => {
   const source = await readSource(new URL("../../functions/api/ask-explanation.js", import.meta.url), "utf8");
   const app = await readSource(new URL("../../app.js", import.meta.url), "utf8");
   assert.match(source, /INSERT OR IGNORE INTO ai_explanations/);
   assert.match(source, /VALUES \(\?, \?, \?, \?, \?, 'unreviewed'/);
   assert.match(source, /requiredSections\.some\(section => !explanation\.toLowerCase\(\)\.includes/);
-  assert.match(source, /row\?\.verification_status === "rejected"/);
+  assert.match(source, /WHERE question_hash = \? AND verification_status = 'approved'/);
+  assert.match(source, /async function findRequesterPendingExplanation/);
+  assert.match(source, /g\.requested_by_uid = \?/);
+  assert.match(source, /EXPLANATION_AWAITING_REVIEW/);
+  assert.doesNotMatch(source, /WHEN 'unreviewed' THEN/);
   assert.match(source, /context\.waitUntil\(generateInBackground\(\)\)/);
   assert.match(app, /AI-generated — not faculty verified/);
   assert.match(app, /aiRequestsInFlight\.has\(cacheKey\)/);
