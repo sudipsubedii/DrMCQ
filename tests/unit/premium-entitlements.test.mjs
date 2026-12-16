@@ -70,10 +70,10 @@ test("approved subscription status and expiry are surfaced in the student profil
   const api = await readFile(new URL("../../functions/api/payments.js", import.meta.url), "utf8");
   assert.match(html, /id="accountSubscriptionSummary"/);
   assert.match(payments, /function renderAccountSubscriptionSummary\(\)/);
-  assert.match(payments, /mySubscriptionHistory/);
+  assert.match(payments, /mySubscriptions\.filter/);
   assert.match(payments, /Expires /);
-  assert.match(payments, /Expired /);
-  assert.match(payments, /pendingPaymentSyncDelay = 5000/);
+  assert.doesNotMatch(payments, /detail\.textContent = Number\.isFinite\(expiry\)[\s\S]*?Expired /);
+  assert.match(payments, /pendingPaymentSyncDelay = 30000/);
   assert.match(api, /subscriptionHistory/);
 });
 
@@ -98,7 +98,7 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v26"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v27"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
@@ -231,15 +231,15 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
   const build = await readFile(new URL("../../scripts/build.mjs", import.meta.url), "utf8");
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=20261216-practice-controls-3/);
-  assert.match(html, /app\.js\?v=20261216-practice-controls-3/);
+  assert.match(html, /styles\.css\?v=20261216-session-cache-4/);
+  assert.match(html, /app\.js\?v=20261216-session-cache-4/);
   assert.match(html, /id="home-dashboard-critical-styles"/);
   assert.ok(html.includes("grid-template-columns:minmax(0,1fr)!important"));
   assert.ok(html.includes("border-radius:24px!important"));
   assert.ok(html.includes("minmax(280px,.9fr)"));
   assert.ok(build.includes("const stylesLinkPattern = /"));
   assert.ok(build.includes("const appScriptPattern = /"));
-  assert.match(serviceWorker, /drmcq-static-v26/);
+  assert.match(serviceWorker, /drmcq-static-v27/);
 });
 
 test("verified percentage trend falls back to the verified score ratio and draws a marker for one exam", async () => {
@@ -279,8 +279,8 @@ test("homepage shows all ten exams in a scrollable list with bookmarks directly 
   assert.match(app, /results\.slice\(0,10\)\.forEach\(result=>/);
   assert.match(styles, /\.home-exam-history-list\{[\s\S]*?max-height:252px[\s\S]*?overflow-y:auto/);
   assert.ok(html.indexOf('class="home-dashboard-card home-study-card"') < html.indexOf('class="home-dashboard-card home-bookmark-card"'));
-  assert.match(html, /styles\.css\?v=20261216-practice-controls-3/);
-  assert.match(html, /app\.js\?v=20261216-practice-controls-3/);
+  assert.match(html, /styles\.css\?v=20261216-session-cache-4/);
+  assert.match(html, /app\.js\?v=20261216-session-cache-4/);
 });
 
 
@@ -325,7 +325,14 @@ test("unresolved account identity is never rendered as a Free account", async ()
   assert.ok(client.includes("paymentIdentityError = error?.message"));
   assert.ok(api.includes("getPaymentSettingsForRead(env)"));
   assert.ok(api.includes("getMySubscription(env, user.uid)"));
-  assert.ok(auth.includes('roleProbe = await deviceApiRequest(user, "")'));
+  assert.ok(auth.includes("12 * 60 * 60 * 1000"));
+  assert.ok(auth.includes("This tab cache is written only after a successful server device bootstrap."));
+  assert.ok(!auth.includes('roleProbe = await deviceApiRequest(user, "")'));
+  assert.ok(client.includes("PAYMENT_IDENTITY_CACHE_TTL_MS"));
+  assert.ok(client.includes("restorePaymentIdentityCache(uid)"));
+  assert.ok(client.includes("if (!code) {"));
+  assert.ok(client.includes('paymentApi("mine")'));
+  assert.ok(client.includes("refreshPaymentHistory({ force: true })"));
 });
 
 
@@ -394,4 +401,36 @@ test("exam question navigator uses a compact responsive footprint", async () => 
   assert.ok(styles.includes(".exam-question-nav-item{min-height:23px;height:23px"));
   assert.ok(styles.includes("grid-template-columns:repeat(16,minmax(0,1fr))"));
   assert.ok(styles.includes("grid-template-columns:repeat(10,minmax(0,1fr))"));
+});
+
+
+test("payment plan selection is local unless a coupon needs server validation", async () => {
+  const client = await readFile(new URL("../../payments.js", import.meta.url), "utf8");
+  const open = client.slice(client.indexOf("async function openPaymentDialog"), client.indexOf("function openSubscriptionFor"));
+  const quote = client.slice(client.indexOf("async function refreshQuote"), client.indexOf("function populateYearOptions"));
+  assert.ok(quote.includes("if (!code)"));
+  assert.ok(quote.includes("baseAmountNPR"));
+  assert.ok(!open.includes("await refreshPaymentData()"));
+  assert.ok(open.includes("refreshPaymentHistory()"));
+});
+
+test("account panel displays only active subscriptions and does not re-check role on open", async () => {
+  const payments = await readFile(new URL("../../payments.js", import.meta.url), "utf8");
+  const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
+  const summary = payments.slice(payments.indexOf("function renderAccountSubscriptionSummary"), payments.indexOf("function renderPremiumBadge"));
+  const accountButton = auth.slice(auth.indexOf('$("#authOpenBtn").addEventListener'), auth.indexOf("function setAuthMode"));
+  assert.ok(summary.includes("mySubscriptions.filter"));
+  assert.ok(summary.includes('state.textContent = "Active"'));
+  assert.ok(!summary.includes('"Expired "'));
+  assert.ok(!accountButton.includes("updateAdminVisibility(auth.currentUser)"));
+  assert.ok(!accountButton.includes("refreshRegisteredDevices({ quiet: true })"));
+  assert.ok(payments.includes("if (paymentIdentityResolved && lastPaymentIdentityUid === uid)"));
+});
+
+test("homepage dashboard reuses a five-minute per-tab cache on About-to-Home navigation", async () => {
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  assert.ok(app.includes("HOME_DASHBOARD_CACHE_TTL_MS = 5 * 60 * 1000"));
+  assert.ok(app.includes("sessionStorage.setItem(HOME_DASHBOARD_CACHE_KEY"));
+  assert.ok(app.includes("if(!force)"));
+  assert.ok(app.includes("loadHomeDashboard()"));
 });

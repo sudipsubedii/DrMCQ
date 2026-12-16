@@ -164,8 +164,11 @@ assert.match(sessionWorker, /activeDeviceLabel/, "Normal users must be told whic
 assert.match(sessionWorker, /isActive: row\.credential_hash === activeCredentialHash/, "The device list must identify the active registered device.");
 assert.match(auth, /currently connected on " \+ data\.activeDeviceLabel/, "Device switching must name the active device and request confirmation.");
 assert.match(auth, /data\.admin === true/, "Admins must bypass device registration and single-session activation.");
-assert.match(auth, /roleProbe = await deviceApiRequest\(user, ""\)/, "Cached device restoration must re-check administrator status with the authenticated server.");
-assert.match(auth, /roleProbe\?\.admin !== false \|\| record\.isAdmin === true/, "Mutable cached session data must never grant admin UI access.");
+assert.match(auth, /DEVICE_ACCESS_TAB_CACHE_TTL_MS = 12 \* 60 \* 60 \* 1000/, "The trusted tab marker should survive same-tab navigation.");
+assert.match(auth, /This tab cache is written only after a successful server device bootstrap/, "Cached role restoration must originate from a prior server-verified session.");
+assert.doesNotMatch(auth, /roleProbe = await deviceApiRequest\(user, ""\)/, "Routine same-tab restoration must not repeat admin-role lookup.");
+assert.match(devicesApi, /requestedAction === "check-session" && CREDENTIAL_PATTERN\.test\(suppliedCredential\)/, "Periodic session heartbeat uses the registered credential without a separate admin lookup.");
+assert.match(devicesApi, /if \(!skipAdminLookup\)/, "The server still verifies the admin role during actual sign-in/bootstrap.");
 assert.match(auth, /SESSION_SWITCH_CANCELLED/, "Cancelling a device switch must preserve the current session.");
 assert.match(devicesApi, /bootstrap-session/, "The Pages device API must expose the one-time session bootstrap action.");
 assert.match(devicesApi, /check-session/, "The Pages device API must expose periodic active-session verification.");

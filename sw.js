@@ -1,4 +1,4 @@
-const CACHE_NAME = "drmcq-static-v26";
+const CACHE_NAME = "drmcq-static-v27";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -7,16 +7,16 @@ const APP_SHELL = [
   "/privacy.html",
   "/terms.html",
   "/manifest.webmanifest",
-  "/styles.css?v=20261216-practice-controls-3",
+  "/styles.css?v=20261216-session-cache-4",
   "/curriculum.json",
-  "/app.js?v=20261216-practice-controls-3",
+  "/app.js?v=20261216-session-cache-4",
   "/runtime.js",
   "/exam-mode.js",
   "/admin-tools.js",
-  "/firebase-auth.js?v=20261216-server-role-cache-4",
+  "/firebase-auth.js?v=20261216-server-role-cache-5",
   "/question-upload-batches.js",
-  "/payments-loader.js?v=20261216-qr-role-loader-2",
-  "/payments.js?v=20261216-role-qr-image-6",
+  "/payments-loader.js?v=20261216-session-cache-3",
+  "/payments.js?v=20261216-session-cache-4",
   "/service-worker-register.js",
   "/json-import-worker.js",
   "/assets/logos/app-icon.svg",

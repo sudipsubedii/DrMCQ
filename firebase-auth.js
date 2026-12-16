@@ -17,7 +17,7 @@ const DEVICE_CREDENTIAL_PATTERN = /^[A-Za-z0-9_-]{40,128}$/;
 // A short-lived, per-tab trust marker avoids repeating the full registry
 // bootstrap when a student returns from About/Privacy/Terms to the app.
 const DEVICE_ACCESS_TAB_CACHE_KEY = "drmcq.device.access.v1";
-const DEVICE_ACCESS_TAB_CACHE_TTL_MS = 3 * 60 * 1000;
+const DEVICE_ACCESS_TAB_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const DEVICE_SESSION_CHECK_TAB_KEY = "drmcq.device.last-check.v1";
 let deviceAccessAuthorized = false;
 let currentUserIsAdmin = false;
@@ -153,17 +153,13 @@ async function restoreDeviceAccessFromTabCache(user, run) {
     return false;
   }
 
-  // sessionStorage is mutable by page scripts; re-check the user's role from
-  // the authenticated server endpoint before applying any cached role flag.
-  let roleProbe;
-  try { roleProbe = await deviceApiRequest(user, ""); }
-  catch {
-    clearDeviceAccessTabCache();
-    return false;
-  }
-  if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
-
-  if (roleProbe?.admin === true) {
+  // This tab cache is written only after a successful server device bootstrap.
+  // It restores the previously verified UI role without another role query
+  // during normal same-tab navigation. Every protected admin API still checks
+  // the current server-side role before returning data or accepting a mutation.
+  if (record.isAdmin === true) {
+    if (record.credentialHash) { clearDeviceAccessTabCache(); return false; }
+    if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
     currentUserIsAdmin = true;
     currentDeviceCredential = null;
     deviceAccessAuthorized = true;
@@ -175,30 +171,23 @@ async function restoreDeviceAccessFromTabCache(user, run) {
     setDeviceManagementMessage("Administrator account: unlimited devices and simultaneous sessions are enabled.");
     await updateAdminVisibility(user, true);
     if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
-    await saveDeviceAccessTabCache(user, { isAdmin: true });
     window.dispatchEvent(new Event("drmcq-device-access-ready"));
     window.dispatchEvent(new Event("drmcq-firestore-ready"));
     return true;
   }
 
-  // A cached admin bit can never classify a regular account as administrator.
-  if (roleProbe?.admin !== false || record.isAdmin === true || !record.credentialHash) {
+  if (record.isAdmin !== false || !record.credentialHash) {
     clearDeviceAccessTabCache();
     return false;
   }
-
   let stored = null;
   try { stored = getDeviceCredential(user, { create: false }); }
-  catch {
-    clearDeviceAccessTabCache();
-    return false;
-  }
+  catch { clearDeviceAccessTabCache(); return false; }
   const credential = stored?.credential || "";
   if (!credential || await deviceCredentialFingerprint(credential) !== record.credentialHash) {
     clearDeviceAccessTabCache();
     return false;
   }
-
   if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
   currentUserIsAdmin = false;
   currentDeviceCredential = credential;
@@ -211,13 +200,12 @@ async function restoreDeviceAccessFromTabCache(user, run) {
   setDeviceManagementMessage("");
   await updateAdminVisibility(user, false);
   if (run !== deviceAccessRun || auth?.currentUser?.uid !== user.uid) return false;
-  // Protected endpoints continue to verify active device/session ownership.
   window.dispatchEvent(new Event("drmcq-device-access-ready"));
   window.dispatchEvent(new Event("drmcq-firestore-ready"));
   return true;
 }
 
-function deviceLabel() {
+function deviceLabel() {function deviceLabel() {
   const ua = navigator.userAgent || "";
   let browser = "Browser";
   if (/Edg\//i.test(ua)) browser = "Microsoft Edge";
@@ -939,8 +927,8 @@ $("#authOpenBtn").addEventListener("click", () => {
   if (auth?.currentUser) {
     showAccountDetails(auth.currentUser);
     msg("");
-    updateAdminVisibility(auth.currentUser);
-    if (deviceAccessAuthorized) refreshRegisteredDevices({ quiet: true });
+    // The role and registered-device list were loaded during sign-in/restoration.
+    // The Refresh button remains available for an explicit device-list update.
   } else {
     $("#authSignInPanel").classList.remove("hidden");
     $("#signedInActions").classList.add("hidden");

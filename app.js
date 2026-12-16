@@ -48,6 +48,9 @@ let bookmarkRecords = [];
 let bookmarkLoadPromise = null;
 let homeDashboardLoadPromise = null;
 let homeDashboardLastUid = "";
+let homeDashboardLoadedAt = 0;
+const HOME_DASHBOARD_CACHE_KEY = "drmcq.home-dashboard.v1";
+const HOME_DASHBOARD_CACHE_TTL_MS = 5 * 60 * 1000;
 let selectedBookmarkIds = new Set();
 let selectedBookmarkPlaylistKeys = new Set();
 let activeBookmarkPlaylistKey = null;
@@ -1072,6 +1075,24 @@ async function loadHomeDashboard({force=false}={}){
   renderHomeStudySummary([]);renderHomeExamHistory([]);renderHomeBookmarks();return [];
  }
  const uid=window.drmcqAuth.getCurrentUser?.()?.uid||"";
+ if(!force&&homeDashboardLastUid===uid&&homeDashboardLoadedAt&&Date.now()-homeDashboardLoadedAt<HOME_DASHBOARD_CACHE_TTL_MS){
+  renderHomeStudySummary(examHistoryCache);renderHomeExamHistory(examHistoryCache);renderHomeBookmarks();
+  return examHistoryCache;
+ }
+ if(!force){
+  try{
+   const cached=JSON.parse(sessionStorage.getItem(HOME_DASHBOARD_CACHE_KEY)||"null");
+   if(cached?.version===1&&cached.uid===uid&&Number.isFinite(cached.expiresAt)&&cached.expiresAt>Date.now()){
+    examHistoryCache=Array.isArray(cached.history)?cached.history.slice(0,10):[];
+    bookmarkRecords=Array.isArray(cached.bookmarks)?cached.bookmarks:[];
+    homeDashboardLastUid=uid;homeDashboardLoadedAt=Number(cached.savedAt)||Date.now();
+    renderHomeStudySummary(examHistoryCache);renderHomeExamHistory(examHistoryCache);renderHomeBookmarks();
+    if(progressMessage)progressMessage.textContent=examHistoryCache.length?"Your 10 most recent completed exams are included in this summary.":"Your study progress will appear here after your first completed exam.";
+    if(bookmarkMessage)bookmarkMessage.textContent=bookmarkRecords.length?bookmarkRecords.length+" bookmarked MCQs across your saved playlists.":"Your bookmark playlists will appear here when you save a question.";
+    return examHistoryCache;
+   }
+  }catch{}
+ }
  if(!force&&homeDashboardLoadPromise&&homeDashboardLastUid===uid)return homeDashboardLoadPromise;
  $("#homeStudySignIn")?.classList.add("hidden");$("#homeBookmarkSignIn")?.classList.add("hidden");
  if(progressMessage)progressMessage.textContent="Loading your latest study activity…";
@@ -1089,6 +1110,14 @@ async function loadHomeDashboard({force=false}={}){
    ?bookmarkRecords.length+" bookmarked MCQs across your saved playlists."
    :"Your bookmark playlists will appear here when you save a question.";
   homeDashboardLastUid=uid;
+  homeDashboardLoadedAt=Date.now();
+  try{
+   sessionStorage.setItem(HOME_DASHBOARD_CACHE_KEY,JSON.stringify({
+    version:1,uid,savedAt:homeDashboardLoadedAt,
+    expiresAt:homeDashboardLoadedAt+HOME_DASHBOARD_CACHE_TTL_MS,
+    history:examHistoryCache,bookmarks:bookmarkRecords
+   }));
+  }catch{}
   return examHistoryCache;
  })();
  homeDashboardLoadPromise=job;
@@ -1250,10 +1279,13 @@ $("#homeRefreshStudyProgress")?.addEventListener("click",()=>loadHomeDashboard({
 $("#homeStudySignIn")?.addEventListener("click",()=>$("#authDialog")?.showModal());
 $("#homeBookmarkSignIn")?.addEventListener("click",()=>$("#authDialog")?.showModal());
 window.addEventListener("drmcq-study-progress-updated",()=>loadHomeDashboard({force:true}).catch(error=>console.warn("DrMCQ home progress refresh failed:",error)));
-window.addEventListener("drmcq-auth-session-changed",()=>{homeDashboardLastUid="";homeDashboardLoadPromise=null;bookmarkRecords=[];renderHomeBookmarks();});
+window.addEventListener("drmcq-auth-session-changed",event=>{
+ homeDashboardLastUid="";homeDashboardLoadedAt=0;homeDashboardLoadPromise=null;bookmarkRecords=[];renderHomeBookmarks();
+ if(event.detail?.signedIn!==true){try{sessionStorage.removeItem(HOME_DASHBOARD_CACHE_KEY)}catch{}}
+});
 }
 window.addEventListener("drmcq-device-access-ready",()=>{
- loadHomeDashboard({force:true}).then(()=>{
+ loadHomeDashboard().then(()=>{
   if(!$("#quizSection").classList.contains("hidden"))renderQuestion();
   renderHomeBookmarks();
  }).catch(error=>console.warn("DrMCQ home dashboard could not be loaded:",error));

@@ -40,7 +40,7 @@ function getDeviceCredential(request) {
   return CREDENTIAL_PATTERN.test(credential) ? credential : null;
 }
 
-async function validateUser(request, env) {
+async function validateUser(request, env, { skipAdminLookup = false } = {}) {
   const origin = request.headers.get("Origin");
   if (origin) {
     try {
@@ -81,8 +81,10 @@ async function validateUser(request, env) {
     return { response: json({ error: "EMAIL_VERIFICATION_REQUIRED", message: "Verify your email address before registering or managing a device." }, 403) };
   }
   let isAdmin = false;
-  try { isAdmin = await isDrMCQAdmin(env, user); }
-  catch { return { response: json({ error: "ADMIN_STATUS_UNAVAILABLE", message: "Administrator access could not be verified. Please retry." }, 503) }; }
+  if (!skipAdminLookup) {
+    try { isAdmin = await isDrMCQAdmin(env, user); }
+    catch { return { response: json({ error: "ADMIN_STATUS_UNAVAILABLE", message: "Administrator access could not be verified. Please retry." }, 503) }; }
+  }
   return { user: { ...user, isAdmin } };
 }
 
@@ -115,18 +117,19 @@ async function runRegistryOperation(env, uid, payload) {
 }
 
 export async function onRequestGet({ request, env }) {
-  const auth = await validateUser(request, env);
+  const requestedAction = new URL(request.url).searchParams.get("action") || "list";
+  const suppliedCredential = request.headers.get("X-DrMCQ-Device-Credential") || "";
+  const skipAdminLookup = requestedAction === "check-session" && CREDENTIAL_PATTERN.test(suppliedCredential);
+  const auth = await validateUser(request, env, { skipAdminLookup });
   if (auth.response) return auth.response;
 
   if (auth.user.isAdmin) return json({ ok: true, admin: true, maximumDevices: null, devices: [], sessionActive: true });
   const rate = await enforceUserRateLimit(env, "device-read:" + auth.user.uid, 60, 60);
   if (!rate.allowed) return json({ error: rate.error || "RATE_LIMITED" }, rate.status || 429);
-  const requestedAction = new URL(request.url).searchParams.get("action") || "list";
   if (!["list", "check-session"].includes(requestedAction)) {
     return json({ error: "INVALID_ACTION" }, 400);
   }
 
-  const suppliedCredential = request.headers.get("X-DrMCQ-Device-Credential");
   if (!suppliedCredential && requestedAction === "list") {
     // This credential-less request is only the frontend's administrator probe.
     // A regular user can now continue to create or load their own credential.

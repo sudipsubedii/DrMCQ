@@ -384,9 +384,13 @@ async function handleGet(request, env, user) {
         where: { fieldFilter: { field: { fieldPath: "userUid" }, op: "EQUAL", value: { stringValue: user.uid } } },
         limit: 1000
       }),
-      getMySubscription(env, user.uid)
+      user.isAdmin === true
+        ? Promise.resolve({ subscription: null, subscriptions: [], subscriptionHistory: [], isActive: false, serverTime: new Date().toISOString() })
+        : getMySubscription(env, user.uid)
     ]);
-    const requests = rows.map(decodeDocument).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || ""))).slice(0, 10);
+    const requests = rows.map(decodeDocument)
+      .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+      .slice(0, 10);
     return json({ requests, ...subscription });
   }
   if (action === "quote") {
