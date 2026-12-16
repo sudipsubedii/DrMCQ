@@ -1,4 +1,4 @@
-const CACHE_NAME = "drmcq-static-v22";
+const CACHE_NAME = "drmcq-static-v23";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -7,7 +7,7 @@ const APP_SHELL = [
   "/privacy.html",
   "/terms.html",
   "/manifest.webmanifest",
-  "/styles.css?v=20261216-role-qr-image-6",
+  "/styles.css?v=20261216-user-art-7",
   "/curriculum.json",
   "/app.js?v=20261216-role-qr-image-6",
   "/runtime.js",
@@ -22,8 +22,8 @@ const APP_SHELL = [
   "/assets/logos/app-icon.svg",
   "/assets/logos/programmes.svg",
   "/assets/icons/premium-crown.png",
-  "/assets/icons/dr-saab-icon.svg?v=20261216-doctor-icon-2",
-  "/assets/images/dr-saab-profile-clean-v2.svg?v=20261216-profile-2",
+  "/assets/icons/dr-saab-icon.svg?v=20261216-user-art-3",
+  "/assets/images/dr-saab-profile-768.webp?v=20261216-user-art-3",
   "/payment-qr/esewa.png?v=20261216-wallet-qr-v2",
   "/payment-qr/khalti.png?v=20261216-wallet-qr-v2"
 ];
