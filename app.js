@@ -697,7 +697,7 @@ async function askChatGPTExplanation(){
   aiRemainingToday=Number.isInteger(data.remaining)?data.remaining:aiRemainingToday;aiDailyLimit=Number.isInteger(data.limit)?data.limit:aiDailyLimit;
   if(isCurrent()){renderAiExplanation(panel,result);$("#aiAllowanceText").textContent=data.cached?"Saved Dr Saab answer reused · no new generation used":(window.drmcqPayments?.isAdmin?.()?"Unlimited administrator AI explanations":aiRemainingToday===null?"New-generation daily allowance applies":`${aiRemainingToday} new AI generation${aiRemainingToday===1?"":"s"} remaining today · saved answers are free`)}
  }catch(error){if(isCurrent())panel.textContent=error.message||"Could not retrieve a shared explanation. Please try again."}
- finally{aiRequestsInFlight.delete(cacheKey);if(isCurrent()){aiButton.disabled=false;aiButton.innerHTML='<img class="ask-drsaab-icon" src="./assets/icons/dr-saab-icon.svg?v=20261216-user-art-3" alt="" width="23" height="23" decoding="async"> Ask Dr Saab'}}
+ finally{aiRequestsInFlight.delete(cacheKey);if(isCurrent()){aiButton.disabled=false;aiButton.innerHTML='<img class="ask-drsaab-icon" src="./assets/icons/dr-saab-icon-v4.png?v=20261216-user-image-v4" alt="" width="23" height="23" decoding="async"> Ask Dr Saab'}}
 }
 function showFeedback(){
  const q=activeQuestions[questionIndex];if(!q)return;
