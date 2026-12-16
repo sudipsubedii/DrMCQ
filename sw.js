@@ -1,4 +1,4 @@
-const CACHE_NAME = "drmcq-static-v25";
+const CACHE_NAME = "drmcq-static-v26";
 const APP_SHELL = [
   "/",
   "/index.html",
@@ -7,9 +7,9 @@ const APP_SHELL = [
   "/privacy.html",
   "/terms.html",
   "/manifest.webmanifest",
-  "/styles.css?v=20261216-practice-controls-2",
+  "/styles.css?v=20261216-practice-controls-3",
   "/curriculum.json",
-  "/app.js?v=20261216-practice-controls-2",
+  "/app.js?v=20261216-practice-controls-3",
   "/runtime.js",
   "/exam-mode.js",
   "/admin-tools.js",

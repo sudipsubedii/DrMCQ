@@ -1759,3 +1759,27 @@ body.dark .bulk-question-option.is-selected.is-incorrect{border-color:#824346;ba
 /* Transparent SVG doctor icon: invert black artwork for the dark theme. */
 .ask-drsaab-icon{display:block;flex:0 0 auto;width:24px;height:24px;object-fit:contain;background:transparent!important}
 body.dark .ask-drsaab-icon{filter:invert(1)}
+
+
+/* Compact Exam Mode question navigator — about one-quarter the prior footprint. */
+.exam-question-navigator{gap:5px;margin:0 0 9px;padding:6px 9px;border-radius:10px}
+.exam-question-navigator-head{gap:7px}
+.exam-question-navigator-head>div:first-child{display:flex;align-items:center;gap:7px}
+.exam-question-navigator-head strong{font-size:9px}
+.exam-question-navigator-head small{font-size:8px}
+.exam-question-nav-legend{gap:8px}
+.exam-question-nav-legend span{gap:3px;font-size:7px}
+.exam-question-nav-legend b{width:12px;height:12px;font-size:7px}
+.exam-question-navigator-grid{grid-template-columns:repeat(16,minmax(0,1fr));gap:4px}
+.exam-question-nav-item{min-height:23px;height:23px;padding:1px 2px;border-radius:6px}
+.exam-question-nav-number{font-size:8px}
+.exam-question-nav-status{top:-4px;right:-4px;width:11px;height:11px;border-width:1px;font-size:7px}
+.exam-question-nav-item.is-current{outline-width:1px;outline-offset:1px}
+@media(max-width:760px){.exam-question-navigator-grid{grid-template-columns:repeat(12,minmax(0,1fr));gap:4px}}
+@media(max-width:430px){
+ .exam-question-navigator{gap:5px;padding:6px 7px}
+ .exam-question-navigator-head{align-items:flex-start;flex-direction:column}
+ .exam-question-navigator-grid{grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+ .exam-question-nav-item{min-height:24px;height:24px}
+}
+.bulk-review-actions{grid-template-columns:repeat(2,minmax(0,1fr))}

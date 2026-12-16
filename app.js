@@ -259,7 +259,12 @@ function updateExamTimer(...args){return loadExamMode().then(api=>api.updateExam
 function finishExam(...args){return loadExamMode().then(api=>api.finishExam(...args))}
 function persistExamResult(...args){return loadExamMode().then(api=>api.persistExamResult(...args))}
 function openSavedExam(...args){setBulkReviewMode(false);return loadExamMode().then(api=>api.openSavedExam(...args))}
-function previousQuestion(...args){return loadExamMode().then(api=>api.previousQuestion(...args))}
+function previousQuestion(){
+ cancelAutoNext();
+ if(questionIndex<=0||!activeQuestions.length)return;
+ questionIndex--;
+ renderQuestion();
+}
 function cancelCurrentExam(...args){return loadExamMode().then(api=>api.cancelCurrentExam(...args))}
 function setActive(section){screenLifecycle.enter(section);["hero","browse","quizSection"].forEach(id=>$("#"+id).classList.toggle("hidden",id!==section));$("#homeStudyDashboard")?.classList.toggle("hidden",section!=="hero");$("#statsRow").classList.toggle("hidden",section==="quizSection");if(section==="hero"&&window.drmcqAuth?.isDeviceAuthorized?.())loadHomeDashboard().catch(error=>console.warn("DrMCQ home dashboard refresh failed:",error));window.scrollTo({top:0,behavior:"smooth"})}
 function updateThemeLogoAndIcon(){
@@ -526,17 +531,10 @@ function renderBulkReview(){
  const host=$("#bulkReviewList");
  if(!host)return;
  const isSubmittedReview=isExamResult&&examReviewMode;
- const showAnswers=isSubmittedReview||bulkAnswersVisible;
- const answerToggle=$("#bulkShowAnswersToggle");
- if(answerToggle){
-  answerToggle.setAttribute("aria-pressed",String(showAnswers));
-  answerToggle.disabled=isSubmittedReview;
-  answerToggle.classList.toggle("is-active",showAnswers);
- }
  $("#bulkReviewTitle").textContent=isSubmittedReview?"Exam answer sheet":"Bulk mode view";
  $("#bulkReviewMeta").textContent=isSubmittedReview
   ? `${activeQuestions.length} questions · Your answers and correct answers shown`
-  : `${activeQuestions.length} questions · Select an option on each card. Correct answers stay hidden until “Show answers”.`;
+  : `${activeQuestions.length} questions · Select an option on each card; correct answers appear immediately.`;
  const fragment=document.createDocumentFragment();
  activeQuestions.forEach((q,index)=>{
   const card=document.createElement("article");card.className="bulk-question-card";
@@ -561,9 +559,13 @@ function renderBulkReview(){
   (q.options||[]).forEach((option,optionIndex)=>{
    const row=document.createElement(isSubmittedReview?"div":"button");row.className="bulk-question-option";
    if(!isSubmittedReview){row.type="button";row.setAttribute("aria-pressed",String(selected===optionIndex));row.addEventListener("click",()=>selectBulkPracticeOption(index,optionIndex));}
-   const isCorrect=showAnswers&&optionIndex===correctIndex;
+   const answerRevealed=isSubmittedReview||selected!==null;
+   const isCorrect=answerRevealed&&optionIndex===correctIndex;
    if(isCorrect)row.classList.add("is-correct");
-   if(selected===optionIndex){row.classList.add("is-selected");if(showAnswers&&correctIndex>=0&&selected!==correctIndex)row.classList.add("is-incorrect")}
+   if(selected===optionIndex){
+    row.classList.add("is-selected");
+    if(correctIndex>=0&&selected!==correctIndex)row.classList.add("is-incorrect");
+   }
    const letter=document.createElement("strong");letter.className="bulk-option-letter";letter.textContent=String.fromCharCode(65+optionIndex)+".";
    const textNode=document.createElement("span");textNode.textContent=option;
    row.append(letter,textNode);
@@ -572,12 +574,7 @@ function renderBulkReview(){
    options.append(row);
   });
   card.append(heading,prompt,options);
-  if(showAnswers){
-   const answer=document.createElement("div");answer.className="bulk-correct-answer";
-   answer.textContent=correctIndex>=0&&correctIndex<(q.options||[]).length?"Correct answer: "+String.fromCharCode(65+correctIndex)+". "+q.options[correctIndex]:"Correct answer is not available for this question.";
-   card.append(answer);
-  }
-  if(isSubmittedReview){
+  if(isSubmittedReview||selected!==null){
    const status=document.createElement("p");status.className="bulk-review-status";
    status.textContent=selected===null?"Your answer: Not answered":(selected===correctIndex?"Your answer: Correct":"Your answer: Incorrect");
    card.append(status);
@@ -676,6 +673,7 @@ function renderQuestion(){
   updateQuizStats();return;
  }
  $("#showAnswer").classList.toggle("hidden",examMode||reviewActive);
+ $("#prevQuestion").onclick=previousQuestion;
  $("#prevQuestion").classList.toggle("hidden",questionIndex===0);$("#prevQuestion").disabled=questionIndex===0;
  $(".auto-next-label").classList.toggle("hidden",reviewActive||examMode);$("#examTimerPill").classList.toggle("hidden",!examMode);
  $("#nextQuestion").textContent=examMode?(questionIndex===activeQuestions.length-1?"Submit exam ✓":"Next question →"):(reviewActive?(questionIndex===activeQuestions.length-1?"Back to results →":"Next question →"):(questionIndex===activeQuestions.length-1?"Finish set →":"Next question →"));$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").disabled=questionIndex===0;
@@ -1246,7 +1244,7 @@ $("#options").addEventListener("click",event=>{const button=event.target.closest
 $("#browseContent").addEventListener("click",event=>{
  const card=event.target.closest("[data-search-program]");if(!card)return;
  startQuiz(card.dataset.searchProgram,card.dataset.searchYear,card.dataset.searchSubject,card.dataset.searchTopic);
-});$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#includeBookmarksToggle").addEventListener("change",()=>refreshExamTopicSelection());$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback()};$("#bulkReviewBtn").onclick=()=>setBulkReviewMode(!bulkReviewMode);$("#bulkShowAnswersToggle").addEventListener("click",()=>{if(isExamResult&&examReviewMode)return;bulkAnswersVisible=!bulkAnswersVisible;renderBulkReview()});$("#demoPremiumBtn").onclick=()=>window.drmcqPayments?.openSubscription(path.program,String(path.year));$("#bulkReturnBtn").onclick=()=>{if(isExamResult&&examReviewMode)questionIndex=0;setBulkReviewMode(false)};$("#bulkPrintBtn").onclick=()=>window.print();$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");screenLifecycle.clear("search-debounce");const value=e.target.value;screenLifecycle.timeout("search-debounce",()=>value.trim()?doSearch(value):goHome(),160)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open],#bookmarkDialog[open],#aboutDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats();
+});$("#exitQuiz").onclick=()=>{if(examMode&&!confirm("Exit this exam? Your answers will be discarded."))return;cancelCurrentExam()};$("#prevQuestion").onclick=previousQuestion;$("#startExamBtn").onclick=beginExam;$("#cancelExamSetup").onclick=()=>$("#examSetupDialog").close();$("#examSelectAllTopics").addEventListener("change",e=>{$$("#examTopicSelection [data-exam-topic]").forEach(input=>input.checked=e.target.checked);refreshExamTopicSelection()});$("#examTopicSelection").addEventListener("change",e=>{if(e.target.matches("[data-exam-topic]"))refreshExamTopicSelection()});$("#includeBookmarksToggle").addEventListener("change",()=>refreshExamTopicSelection());$("#showAnswer").onclick=()=>{if(!activeQuestions.length)return;showFeedback()};$("#bulkReviewBtn").onclick=()=>setBulkReviewMode(!bulkReviewMode);$("#demoPremiumBtn").onclick=()=>window.drmcqPayments?.openSubscription(path.program,String(path.year));$("#bulkReturnBtn").onclick=()=>{if(isExamResult&&examReviewMode)questionIndex=0;setBulkReviewMode(false)};$("#bulkPrintBtn").onclick=()=>window.print();$("#curriculumNoteBtn").onclick=()=>$("#noteDialog").showModal();$("#footerHomeLink").onclick=e=>{e.preventDefault();goHome()};$("#footerShareBtn").onclick=()=>{const url="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(location.href);window.open(url,"_blank","noopener,noreferrer")};$("#askChatGPT").onclick=askChatGPTExplanation;let reviewTouchStartX=null;$(".question-card").addEventListener("touchstart",e=>{if(examReviewMode)reviewTouchStartX=e.changedTouches[0].clientX},{passive:true});$(".question-card").addEventListener("touchend",e=>{if(!examReviewMode||reviewTouchStartX===null)return;const dx=e.changedTouches[0].clientX-reviewTouchStartX;reviewTouchStartX=null;if(Math.abs(dx)>65){if(dx<0)nextQuestion();else previousQuestion()}},{passive:true});$("#searchInput").addEventListener("input",e=>{$(".persistent-search").classList.remove("hidden");screenLifecycle.clear("search-debounce");const value=e.target.value;screenLifecycle.timeout("search-debounce",()=>value.trim()?doSearch(value):goHome(),160)});document.addEventListener("keydown",e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){$$("#adminDialog[open],#noteDialog[open],#bookmarkDialog[open],#aboutDialog[open]").forEach(d=>d.close())}});refreshUploadSubjects();updateStats();
 $("#homeRefreshStudyProgress")?.addEventListener("click",()=>loadHomeDashboard({force:true}).catch(error=>showToast(error.message||"Could not refresh study progress.")));
 
 $("#homeStudySignIn")?.addEventListener("click",()=>$("#authDialog")?.showModal());

@@ -98,7 +98,7 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v25"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v26"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
@@ -231,15 +231,15 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
   const build = await readFile(new URL("../../scripts/build.mjs", import.meta.url), "utf8");
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=20261216-practice-controls-2/);
-  assert.match(html, /app\.js\?v=20261216-practice-controls-2/);
+  assert.match(html, /styles\.css\?v=20261216-practice-controls-3/);
+  assert.match(html, /app\.js\?v=20261216-practice-controls-3/);
   assert.match(html, /id="home-dashboard-critical-styles"/);
   assert.ok(html.includes("grid-template-columns:minmax(0,1fr)!important"));
   assert.ok(html.includes("border-radius:24px!important"));
   assert.ok(html.includes("minmax(280px,.9fr)"));
   assert.ok(build.includes("const stylesLinkPattern = /"));
   assert.ok(build.includes("const appScriptPattern = /"));
-  assert.match(serviceWorker, /drmcq-static-v25/);
+  assert.match(serviceWorker, /drmcq-static-v26/);
 });
 
 test("verified percentage trend falls back to the verified score ratio and draws a marker for one exam", async () => {
@@ -279,8 +279,8 @@ test("homepage shows all ten exams in a scrollable list with bookmarks directly 
   assert.match(app, /results\.slice\(0,10\)\.forEach\(result=>/);
   assert.match(styles, /\.home-exam-history-list\{[\s\S]*?max-height:252px[\s\S]*?overflow-y:auto/);
   assert.ok(html.indexOf('class="home-dashboard-card home-study-card"') < html.indexOf('class="home-dashboard-card home-bookmark-card"'));
-  assert.match(html, /styles\.css\?v=20261216-practice-controls-2/);
-  assert.match(html, /app\.js\?v=20261216-practice-controls-2/);
+  assert.match(html, /styles\.css\?v=20261216-practice-controls-3/);
+  assert.match(html, /app\.js\?v=20261216-practice-controls-3/);
 });
 
 
@@ -289,14 +289,14 @@ test("Dr Saab supplied artwork is installed with high-resolution, correctly type
   const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
   const profile = await readFile(new URL("../../assets/images/dr-saab-profile-v4.webp", import.meta.url));
   const icon = await readFile(new URL("../../assets/icons/dr-saab-icon-v4.png", import.meta.url));
-  assert.ok(app.includes('src="./assets/icons/dr-saab-icon.svg?v=20261216-practice-controls-2"'));
+  assert.ok(app.includes('src="./assets/icons/dr-saab-icon.svg?v=20261216-practice-controls-3"'));
   assert.ok(html.includes("dr-saab-profile-v4.webp?v=20261216-user-image-v4"));
   assert.ok(profile.length > 9000);
   assert.deepEqual([...profile.subarray(0, 4)], [82, 73, 70, 70]);
   assert.deepEqual([...icon.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   assert.equal(icon.readUInt32BE(16), 331);
   assert.equal(icon.readUInt32BE(20), 384);
-  assert.ok(html.includes("dr-saab-icon.svg?v=20261216-practice-controls-2"));
+  assert.ok(html.includes("dr-saab-icon.svg?v=20261216-practice-controls-3"));
 });
 
 test("wallet QR images stay visible even when subscription prices are not configured", async () => {
@@ -364,8 +364,34 @@ test("Dr Saab icon uses transparent SVG and remains visible in dark mode", async
   const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const icon = await readFile(new URL("../../assets/icons/dr-saab-icon.svg", import.meta.url), "utf8");
-  assert.ok(html.includes("dr-saab-icon.svg?v=20261216-practice-controls-2"));
-  assert.ok(app.includes("dr-saab-icon.svg?v=20261216-practice-controls-2"));
+  assert.ok(html.includes("dr-saab-icon.svg?v=20261216-practice-controls-3"));
+  assert.ok(app.includes("dr-saab-icon.svg?v=20261216-practice-controls-3"));
   assert.ok(icon.includes('fill="#111111"'));
   assert.ok(styles.includes("body.dark .ask-drsaab-icon{filter:invert(1)}"));
+});
+
+
+test("Previous uses a synchronous practice handler and is rebound on every question render", async () => {
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  assert.ok(app.includes("function previousQuestion(){"));
+  assert.ok(app.includes('$("#prevQuestion").onclick=previousQuestion;'));
+  assert.ok(app.includes("if(questionIndex<=0||!activeQuestions.length)return;"));
+  assert.ok(app.includes("questionIndex--;"));
+});
+
+test("bulk practice immediately highlights correct and incorrect options without a show-answers toggle", async () => {
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  assert.ok(app.includes("const answerRevealed=isSubmittedReview||selected!==null;"));
+  assert.ok(app.includes('row.classList.add("is-incorrect")'));
+  assert.ok(app.includes("if(isSubmittedReview||selected!==null)"));
+  assert.ok(!html.includes('id="bulkShowAnswersToggle"'));
+  assert.ok(!app.includes('$("#bulkShowAnswersToggle").addEventListener'));
+});
+
+test("exam question navigator uses a compact responsive footprint", async () => {
+  const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
+  assert.ok(styles.includes(".exam-question-nav-item{min-height:23px;height:23px"));
+  assert.ok(styles.includes("grid-template-columns:repeat(16,minmax(0,1fr))"));
+  assert.ok(styles.includes("grid-template-columns:repeat(10,minmax(0,1fr))"));
 });
