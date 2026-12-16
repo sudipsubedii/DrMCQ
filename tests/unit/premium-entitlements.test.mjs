@@ -232,7 +232,7 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   const build = await readFile(new URL("../../scripts/build.mjs", import.meta.url), "utf8");
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   assert.match(html, /styles\.css\?v=20261216-fast-entitlements-5/);
-  assert.match(html, /app\\.js\\?v=20261216-fast-entitlements-5/);
+  assert.match(html, /app\.js\?v=20261216-fast-entitlements-5/);
   assert.match(html, /id="home-dashboard-critical-styles"/);
   assert.ok(html.includes("grid-template-columns:minmax(0,1fr)!important"));
   assert.ok(html.includes("border-radius:24px!important"));
@@ -280,5 +280,5 @@ test("homepage shows all ten exams in a scrollable list with bookmarks directly 
   assert.match(styles, /\.home-exam-history-list\{[\s\S]*?max-height:252px[\s\S]*?overflow-y:auto/);
   assert.ok(html.indexOf('class="home-dashboard-card home-study-card"') < html.indexOf('class="home-dashboard-card home-bookmark-card"'));
   assert.match(html, /styles\.css\?v=20261216-fast-entitlements-5/);
-  assert.match(html, /app\\.js\\?v=20261216-fast-entitlements-5/);
+  assert.match(html, /app\.js\?v=20261216-fast-entitlements-5/);
 });
