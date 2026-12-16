@@ -379,13 +379,15 @@ async function verifyCurrentDevice(user, run = ++deviceAccessRun, { allowRegistr
       return true;
     }
     currentDeviceCredential = getDeviceCredential(user, { create: false })?.credential || currentDeviceCredential;
-    if (!data.sessionActive && data.activeDeviceLabel && !takeover) {
+    if (!data.sessionActive && data.activeDeviceLabel && !takeover && allowRegistration) {
       const accepted = confirm("Your account is currently connected on " + data.activeDeviceLabel + ". Continuing will sign out that device. Do you want to continue on this device?");
       if (!accepted) {
         const switchError = new Error("Login was cancelled. Your existing device session remains active.");
         switchError.code = "SESSION_SWITCH_CANCELLED";
         throw switchError;
       }
+      await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "activate-session" } });
+      data = await deviceApiRequest(user, currentDeviceCredential);
     }
     if (takeover) {
       await deviceApiRequest(user, currentDeviceCredential, { method: "POST", body: { action: "activate-session" } });

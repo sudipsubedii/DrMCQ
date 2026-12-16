@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "check": "node scripts/check-pages-config.mjs && node scripts/check-inline-script.mjs && node scripts/check-two-device-security.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:unit": "node --test tests/unit/*.test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

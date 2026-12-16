@@ -174,6 +174,8 @@ const authStateListener = auth.slice(auth.indexOf("onAuthStateChanged(auth, asyn
 assert.match(auth, /allowSessionBootstrap = false/, "Device restoration must not silently bootstrap an inactive session.");
 assert.match(authStateListener, /allowRegistration: takeover/, "Auth restoration must not silently register a new device.");
 assert.match(authStateListener, /allowSessionBootstrap: takeover/, "Auth restoration must not silently claim an inactive session.");
+assert.match(auth, /!takeover && allowRegistration/, "A restored session must not show an unexpected device-switch confirmation.");
+assert.match(auth, /body: \{ action: "activate-session" \} \}\);\s*data = await deviceApiRequest\(user, currentDeviceCredential\)/, "An explicitly confirmed device switch must actually activate this device.");
 assert.match(auth, /allowRegistration: true, takeover, allowSessionBootstrap: true/, "Only an explicit device retry may register or bootstrap after auth restoration.");
 assert.match(auth, /code === "SESSION_REPLACED"/, "The UI must block a device whose active session was replaced.");
 assert.match(auth, /code === "SESSION_NOT_ACTIVE"/, "A released session must require a fresh explicit sign-in or takeover.");
