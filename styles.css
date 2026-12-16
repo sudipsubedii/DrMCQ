@@ -1141,6 +1141,12 @@ body.dark .premium-glass-button.is-premium-active{color:#2f4728!important}
 .payment-admin-tab.active{border-color:var(--green);background:var(--green-pale);color:var(--green-dark)}
 .payment-admin-tab:focus-visible{outline:3px solid rgba(38,122,78,.3);outline-offset:2px}
 .payment-admin-tab-panel[hidden]{display:none!important}
+.payment-history-filter{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.payment-history-filter-title{display:grid;gap:3px}
+.payment-history-filter-title strong{font-size:11px}
+.payment-history-filter-title small,.payment-history-range-note{margin:0;color:var(--muted);font-size:9px;line-height:1.45}
+.payment-history-range{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.payment-history-range .payment-admin-tab{min-height:34px;padding:7px 5px;font-size:10px}
 .payment-admin-search{display:grid;gap:6px;margin:10px 0;font-size:10px;font-weight:750;color:var(--muted)}
 .payment-admin-search input{width:100%;min-width:0;height:42px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-weight:500}
 .payment-admin-request-group{display:grid;gap:9px;min-width:0}

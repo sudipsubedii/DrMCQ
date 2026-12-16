@@ -51,6 +51,7 @@ let paymentIdentityRefreshUid = "";
 let lastPaymentIdentityUid = "";
 let lastPaymentIdentityRefreshAt = 0;
 let adminPaymentRequests = [];
+let reviewedHistoryRange = "month";
 let myPaymentRequests = [];
 let adminSettingsLoaded = false;
 let adminCouponsLoaded = false;
@@ -1003,6 +1004,20 @@ async function loadPaymentAdminSettings({ force = false } = {}) {
   }
   await Promise.all(jobs);
 }
+function reviewedHistoryCutoff(range = reviewedHistoryRange, now = new Date()) {
+  const cutoff = new Date(now);
+  if (range === "week") {
+    cutoff.setDate(cutoff.getDate() - 7);
+    return cutoff.getTime();
+  }
+  const months = range === "six-months" ? 6 : 1;
+  const originalDay = cutoff.getDate();
+  cutoff.setDate(1);
+  cutoff.setMonth(cutoff.getMonth() - months);
+  const lastDayOfMonth = new Date(cutoff.getFullYear(), cutoff.getMonth() + 1, 0).getDate();
+  cutoff.setDate(Math.min(originalDay, lastDayOfMonth));
+  return cutoff.getTime();
+}
 function renderAdminQueue() {
   const query = $("#paymentAdminSearch")?.value.trim().toLocaleLowerCase() || "";
   const matches = request => !query || [request.id, request.status, request.payerName, request.userEmail, request.program,
@@ -1010,7 +1025,28 @@ function renderAdminQueue() {
     request.userUid, request.couponCode, request.amountNPR, request.payableAmountNPR]
     .join(" ").toLocaleLowerCase().includes(query);
   const pending = adminPaymentRequests.filter(request => request.status === "pending");
-  const reviewed = adminPaymentRequests.filter(request => ["approved", "rejected"].includes(request.status));
+  const rangeLabels = { week: "last 7 days", month: "last month", "six-months": "last 6 months" };
+  const cutoff = reviewedHistoryCutoff();
+  const reviewed = adminPaymentRequests
+    .filter(request => ["approved", "rejected"].includes(request.status))
+    .filter(request => {
+      const date = Date.parse(request.reviewedAt || request.createdAt || "");
+      return Number.isFinite(date) && date >= cutoff;
+    })
+    .sort((a, b) =>
+      (Date.parse(b.reviewedAt || b.createdAt || "") || 0) -
+      (Date.parse(a.reviewedAt || a.createdAt || "") || 0)
+    );
+  document.querySelectorAll("[data-payment-history-range]").forEach(button => {
+    const active = button.dataset.paymentHistoryRange === reviewedHistoryRange;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  const historyNote = $("#paymentAdminHistoryRangeNote");
+  if (historyNote) {
+    historyNote.textContent = "Showing reviewed payments from the " + rangeLabels[reviewedHistoryRange] +
+      ". Older statements remain securely stored, but are hidden from this view.";
+  }
   const pendingButton = $("#paymentAdminPendingTab");
   const reviewedButton = $("#paymentAdminReviewedTab");
   if (pendingButton) pendingButton.textContent = "Pending Payments (" + pending.length + ")";
@@ -1145,6 +1181,13 @@ async function initializePayments() {
     button.addEventListener("click", () => setPaymentAdminTab(button.dataset.paymentAdminTab));
   });
   $("#paymentAdminSearch")?.addEventListener("input", renderAdminQueue);
+  $("#paymentAdminHistoryRange")?.addEventListener("click", event => {
+    const button = event.target.closest("[data-payment-history-range]");
+    if (!button) return;
+    if (!["week", "month", "six-months"].includes(button.dataset.paymentHistoryRange)) return;
+    reviewedHistoryRange = button.dataset.paymentHistoryRange;
+    renderAdminQueue();
+  });
   $("#paymentAdminBtn")?.addEventListener("click", async () => {
     $("#paymentAdminDialog").showModal();
     setPaymentAdminTab("pending");

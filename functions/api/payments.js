@@ -416,7 +416,7 @@ async function handleGet(request, env, user) {
     const byStatus = status => queryDocuments(env, {
       from: [{ collectionId: "paymentRequests" }],
       where: { fieldFilter: { field: { fieldPath: "status" }, op: "EQUAL", value: { stringValue: status } } },
-      limit: status === "pending" ? 1000 : 100
+      limit: 1000
     });
     const [pending, approved, rejected] = await Promise.all([
       byStatus("pending"), byStatus("approved"), byStatus("rejected")

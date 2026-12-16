@@ -21,7 +21,7 @@
   <link rel="preload" as="image" href="/assets/images/dr-saab-profile-v4.webp?v=20261216-user-image-v4" fetchpriority="high">
   <link rel="preload" as="image" href="/payment-qr/esewa.png?v=20261216-wallet-qr-v2">
   <link rel="preload" as="image" href="/payment-qr/khalti.png?v=20261216-wallet-qr-v2">
-  <link rel="stylesheet" href="./styles.css?v=20261216-session-cache-4">
+  <link rel="stylesheet" href="./styles.css?v=20261216-payment-history-5">
   <style id="home-dashboard-critical-styles">
 /* Critical dashboard layout: independent of the cached main stylesheet. */
 #homeStudyDashboard{
@@ -286,7 +286,6 @@
           </div>
           <div id="homeBookmarkMessage" class="home-dashboard-message" role="status" aria-live="polite">Sign in and verify this device to see your bookmarked MCQs.</div>
           <div id="homeBookmarkPlaylistList" class="home-bookmark-playlist-list"><p class="history-empty">Your bookmark playlists will appear here.</p></div>
-          <button class="button button-outline home-dashboard-signin" id="homeBookmarkSignIn" type="button">Sign in to view bookmarks</button>
         </article>
         <article class="home-dashboard-card home-drsaab-card" aria-labelledby="homeDrSaabTitle">
           <div class="home-drsaab-portrait">
@@ -558,6 +557,15 @@
 
       <section class="payment-admin-tab-panel payment-admin-section hidden" id="paymentAdminReviewedPanel" role="tabpanel" aria-labelledby="paymentAdminReviewedTab" hidden>
         <div class="payment-admin-section-heading"><span class="eyebrow">PAYMENT HISTORY</span><h3>Reviewed Payments</h3><p>Approved and rejected requests.</p></div>
+        <div class="payment-history-filter">
+          <div class="payment-history-filter-title"><strong>Show statements from</strong><small>Older statements automatically leave this view when they pass the selected period.</small></div>
+          <div class="payment-history-range" id="paymentAdminHistoryRange" role="group" aria-label="Reviewed payment history period">
+            <button type="button" class="payment-admin-tab" data-payment-history-range="week" aria-pressed="false">1 Week</button>
+            <button type="button" class="payment-admin-tab active" data-payment-history-range="month" aria-pressed="true">1 Month</button>
+            <button type="button" class="payment-admin-tab" data-payment-history-range="six-months" aria-pressed="false">6 Months</button>
+          </div>
+          <p id="paymentAdminHistoryRangeNote" class="payment-history-range-note" role="status" aria-live="polite">Showing reviewed payments from the last month. Older statements remain securely stored, but are hidden from this view.</p>
+        </div>
         <div id="paymentAdminReviewedList"><p class="payment-empty">Reviewed requests will appear here.</p></div>
       </section>
 
@@ -658,7 +666,7 @@
   <div class="toast hidden" id="toast" role="status"></div>
 
 
-<script type="module" src="./app.js?v=20261216-session-cache-4"></script>
+<script type="module" src="./app.js?v=20261216-payment-history-5"></script>
 <script type="module" src="./firebase-auth.js?v=20261216-server-role-cache-5"></script>
 <script src="./payments-loader.js?v=20261216-session-cache-3"></script>
 <script type="module" src="./service-worker-register.js"></script>

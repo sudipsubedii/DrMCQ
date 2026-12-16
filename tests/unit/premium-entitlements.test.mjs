@@ -81,7 +81,7 @@ test("admin queue queries payment states so old reviewed records cannot hide pen
   const api = await readFile(new URL("../../functions/api/payments.js", import.meta.url), "utf8");
   const payments = await readFile(new URL("../../payments.js", import.meta.url), "utf8");
   assert.match(api, /byStatus\("pending"\), byStatus\("approved"\), byStatus\("rejected"\)/);
-  assert.match(api, /status === "pending" \? 1000 : 100/);
+  assert.match(api, /limit: 1000/);
   assert.match(payments, /scheduleAdminQueueRefresh\(\)/);
   assert.match(payments, /replaceChildrenIfPresent/);
 });
@@ -98,7 +98,7 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v27"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v28"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
@@ -231,15 +231,15 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
   const build = await readFile(new URL("../../scripts/build.mjs", import.meta.url), "utf8");
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=20261216-session-cache-4/);
-  assert.match(html, /app\.js\?v=20261216-session-cache-4/);
+  assert.match(html, /styles\.css\?v=20261216-payment-history-5/);
+  assert.match(html, /app\.js\?v=20261216-payment-history-5/);
   assert.match(html, /id="home-dashboard-critical-styles"/);
   assert.ok(html.includes("grid-template-columns:minmax(0,1fr)!important"));
   assert.ok(html.includes("border-radius:24px!important"));
   assert.ok(html.includes("minmax(280px,.9fr)"));
   assert.ok(build.includes("const stylesLinkPattern = /"));
   assert.ok(build.includes("const appScriptPattern = /"));
-  assert.match(serviceWorker, /drmcq-static-v27/);
+  assert.match(serviceWorker, /drmcq-static-v28/);
 });
 
 test("verified percentage trend falls back to the verified score ratio and draws a marker for one exam", async () => {
@@ -279,8 +279,8 @@ test("homepage shows all ten exams in a scrollable list with bookmarks directly 
   assert.match(app, /results\.slice\(0,10\)\.forEach\(result=>/);
   assert.match(styles, /\.home-exam-history-list\{[\s\S]*?max-height:252px[\s\S]*?overflow-y:auto/);
   assert.ok(html.indexOf('class="home-dashboard-card home-study-card"') < html.indexOf('class="home-dashboard-card home-bookmark-card"'));
-  assert.match(html, /styles\.css\?v=20261216-session-cache-4/);
-  assert.match(html, /app\.js\?v=20261216-session-cache-4/);
+  assert.match(html, /styles\.css\?v=20261216-payment-history-5/);
+  assert.match(html, /app\.js\?v=20261216-payment-history-5/);
 });
 
 
@@ -433,4 +433,30 @@ test("homepage dashboard reuses a five-minute per-tab cache on About-to-Home nav
   assert.ok(app.includes("sessionStorage.setItem(HOME_DASHBOARD_CACHE_KEY"));
   assert.ok(app.includes("if(!force)"));
   assert.ok(app.includes("loadHomeDashboard()"));
+});
+
+
+test("bookmark dashboard does not render a duplicate sign-in button and hides stale CTA on cache reuse", async () => {
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
+  assert.doesNotMatch(html, /id="homeBookmarkSignIn"/);
+  assert.doesNotMatch(app, /homeBookmarkSignIn/);
+  const dashboard = app.slice(app.indexOf("async function loadHomeDashboard"), app.indexOf("async function clearBookmarkPlaylist"));
+  assert.ok(dashboard.indexOf('$("#homeStudySignIn")?.classList.add("hidden")') <
+    dashboard.indexOf("if(!force&&homeDashboardLastUid===uid"));
+});
+
+test("reviewed payment history has working one-week, one-month and six-month date windows", async () => {
+  const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const payments = await readFile(new URL("../../payments.js", import.meta.url), "utf8");
+  const api = await readFile(new URL("../../functions/api/payments.js", import.meta.url), "utf8");
+  for (const range of ["week", "month", "six-months"]) {
+    assert.ok(html.includes('data-payment-history-range="' + range + '"'));
+    assert.ok(payments.includes('"' + range + '"'));
+  }
+  assert.ok(payments.includes("function reviewedHistoryCutoff"));
+  assert.ok(payments.includes("request.reviewedAt || request.createdAt ||"));
+  assert.ok(payments.includes("reviewedHistoryRange = button.dataset.paymentHistoryRange"));
+  assert.ok(payments.includes("Older statements remain securely stored, but are hidden from this view."));
+  assert.ok(api.includes("limit: 1000"));
 });

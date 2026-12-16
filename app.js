@@ -1069,12 +1069,14 @@ function renderHomeBookmarks(){
 async function loadHomeDashboard({force=false}={}){
  const progressMessage=$("#homeStudyProgressMessage"),bookmarkMessage=$("#homeBookmarkMessage");
  if(!window.drmcqAuth?.isDeviceAuthorized?.()){
-  $("#homeStudySignIn")?.classList.remove("hidden");$("#homeBookmarkSignIn")?.classList.remove("hidden");
+  $("#homeStudySignIn")?.classList.remove("hidden");
   if(progressMessage)progressMessage.textContent="Sign in and verify this device to see your personal study progress.";
   if(bookmarkMessage)bookmarkMessage.textContent="Your bookmarked question playlists are saved to your account.";
   renderHomeStudySummary([]);renderHomeExamHistory([]);renderHomeBookmarks();return [];
  }
  const uid=window.drmcqAuth.getCurrentUser?.()?.uid||"";
+ // Hide the study sign-in CTA before every authenticated early-cache return.
+ $("#homeStudySignIn")?.classList.add("hidden");
  if(!force&&homeDashboardLastUid===uid&&homeDashboardLoadedAt&&Date.now()-homeDashboardLoadedAt<HOME_DASHBOARD_CACHE_TTL_MS){
   renderHomeStudySummary(examHistoryCache);renderHomeExamHistory(examHistoryCache);renderHomeBookmarks();
   return examHistoryCache;
@@ -1094,7 +1096,7 @@ async function loadHomeDashboard({force=false}={}){
   }catch{}
  }
  if(!force&&homeDashboardLoadPromise&&homeDashboardLastUid===uid)return homeDashboardLoadPromise;
- $("#homeStudySignIn")?.classList.add("hidden");$("#homeBookmarkSignIn")?.classList.add("hidden");
+ $("#homeStudySignIn")?.classList.add("hidden");
  if(progressMessage)progressMessage.textContent="Loading your latest study activity…";
  if(bookmarkMessage)bookmarkMessage.textContent="Loading your saved MCQs…";
  const job=(async()=>{
@@ -1277,7 +1279,6 @@ $("#browseContent").addEventListener("click",event=>{
 $("#homeRefreshStudyProgress")?.addEventListener("click",()=>loadHomeDashboard({force:true}).catch(error=>showToast(error.message||"Could not refresh study progress.")));
 
 $("#homeStudySignIn")?.addEventListener("click",()=>$("#authDialog")?.showModal());
-$("#homeBookmarkSignIn")?.addEventListener("click",()=>$("#authDialog")?.showModal());
 window.addEventListener("drmcq-study-progress-updated",()=>loadHomeDashboard({force:true}).catch(error=>console.warn("DrMCQ home progress refresh failed:",error)));
 window.addEventListener("drmcq-auth-session-changed",event=>{
  homeDashboardLastUid="";homeDashboardLoadedAt=0;homeDashboardLoadPromise=null;bookmarkRecords=[];renderHomeBookmarks();
