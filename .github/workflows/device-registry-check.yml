@@ -25,6 +25,8 @@ on:
       - "index.html"
       - "scripts/check-inline-script.mjs"
       - "scripts/check-two-device-security.mjs"
+      - "tests/**"
+      - "package.json"
       - ".github/workflows/device-registry-check.yml"
   pull_request:
     branches:
@@ -48,6 +50,8 @@ on:
       - "index.html"
       - "scripts/check-inline-script.mjs"
       - "scripts/check-two-device-security.mjs"
+      - "tests/**"
+      - "package.json"
       - ".github/workflows/device-registry-check.yml"
 
 permissions:
