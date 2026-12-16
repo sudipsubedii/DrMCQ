@@ -98,7 +98,7 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v22"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v24"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
@@ -239,7 +239,7 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   assert.ok(html.includes("minmax(280px,.9fr)"));
   assert.ok(build.includes("const stylesLinkPattern = /"));
   assert.ok(build.includes("const appScriptPattern = /"));
-  assert.match(serviceWorker, /drmcq-static-v22/);
+  assert.match(serviceWorker, /drmcq-static-v24/);
 });
 
 test("verified percentage trend falls back to the verified score ratio and draws a marker for one exam", async () => {
@@ -284,18 +284,19 @@ test("homepage shows all ten exams in a scrollable list with bookmarks directly 
 });
 
 
-test("Dr Saab icon survives explanation completion and portrait uses a fresh vector asset", async () => {
+test("Dr Saab supplied artwork is installed with high-resolution, correctly typed image assets", async () => {
   const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
   const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
-  const profile = await readFile(new URL("../../assets/images/dr-saab-profile-768.webp", import.meta.url));
-  const icon = await readFile(new URL("../../assets/icons/dr-saab-icon.svg", import.meta.url), "utf8");
-  assert.ok(app.includes('src="./assets/icons/dr-saab-icon.svg?v=20261216-user-art-3"'));
-  assert.ok(html.includes("dr-saab-profile-768.webp?v=20261216-user-art-3"));
-  assert.ok(profile.length > 20000);
+  const profile = await readFile(new URL("../../assets/images/dr-saab-profile-v4.webp", import.meta.url));
+  const icon = await readFile(new URL("../../assets/icons/dr-saab-icon-v4.png", import.meta.url));
+  assert.ok(app.includes('src="./assets/icons/dr-saab-icon-v4.png?v=20261216-user-image-v4"'));
+  assert.ok(html.includes("dr-saab-profile-v4.webp?v=20261216-user-image-v4"));
+  assert.ok(profile.length > 9000);
   assert.deepEqual([...profile.subarray(0, 4)], [82, 73, 70, 70]);
-  assert.ok(icon.includes('viewBox="0 0 423 490"'));
-  assert.ok(icon.includes('fill-rule="evenodd"'));
-  assert.ok(html.includes('dr-saab-icon.svg?v=20261216-user-art-3'));
+  assert.deepEqual([...icon.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+  assert.equal(icon.readUInt32BE(16), 331);
+  assert.equal(icon.readUInt32BE(20), 384);
+  assert.ok(html.includes("dr-saab-icon-v4.png?v=20261216-user-image-v4"));
 });
 
 test("wallet QR images stay visible even when subscription prices are not configured", async () => {
