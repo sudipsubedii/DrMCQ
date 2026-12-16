@@ -98,7 +98,7 @@ test("cached static assets are served without redundant background network reque
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const auth = await readFile(new URL("../../firebase-auth.js", import.meta.url), "utf8");
-  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v20"/);
+  assert.match(serviceWorker, /const CACHE_NAME = "drmcq-static-v21"/);
   assert.match(serviceWorker, /const cached = await cache\.match\(request\)/);
   assert.doesNotMatch(serviceWorker, /event\.waitUntil\(networkResponse/);
   assert.doesNotMatch(styles, /@import/);
@@ -231,7 +231,7 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
   const build = await readFile(new URL("../../scripts/build.mjs", import.meta.url), "utf8");
   const serviceWorker = await readFile(new URL("../../sw.js", import.meta.url), "utf8");
-  assert.match(html, /styles\.css\?v=20261216-dashboard-stack-scroll-4/);
+  assert.match(html, /styles\.css\?v=20261216-fast-entitlements-5/);
   assert.match(html, /app\.js\?v=20261216-approved-entitlements-4/);
   assert.match(html, /id="home-dashboard-critical-styles"/);
   assert.ok(html.includes("grid-template-columns:minmax(0,1fr)!important"));
@@ -239,7 +239,7 @@ test("dashboard critical CSS and asset versioning prevent a stale service worker
   assert.ok(html.includes("minmax(280px,.9fr)"));
   assert.ok(build.includes("const stylesLinkPattern = /"));
   assert.ok(build.includes("const appScriptPattern = /"));
-  assert.match(serviceWorker, /drmcq-static-v20/);
+  assert.match(serviceWorker, /drmcq-static-v21/);
 });
 
 test("verified percentage trend falls back to the verified score ratio and draws a marker for one exam", async () => {
@@ -279,6 +279,6 @@ test("homepage shows all ten exams in a scrollable list with bookmarks directly 
   assert.match(app, /results\.slice\(0,10\)\.forEach\(result=>/);
   assert.match(styles, /\.home-exam-history-list\{[\s\S]*?max-height:252px[\s\S]*?overflow-y:auto/);
   assert.ok(html.indexOf('class="home-dashboard-card home-study-card"') < html.indexOf('class="home-dashboard-card home-bookmark-card"'));
-  assert.match(html, /styles\.css\?v=20261216-dashboard-stack-scroll-4/);
+  assert.match(html, /styles\.css\?v=20261216-fast-entitlements-5/);
   assert.match(html, /app\.js\?v=20261216-approved-entitlements-4/);
 });
