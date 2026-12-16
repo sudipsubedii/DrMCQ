@@ -142,7 +142,7 @@ async function saveDeviceAccessTabCache(user, { isAdmin = false, devices = [] } 
   }
 }
 
-async async function restoreDeviceAccessFromTabCache(user, run) {
+async function restoreDeviceAccessFromTabCache(user, run) {
   if (sessionTakeoverRequested) return false;
   let record = null;
   try { record = JSON.parse(sessionStorage.getItem(DEVICE_ACCESS_TAB_CACHE_KEY) || "null"); }
