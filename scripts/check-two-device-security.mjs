@@ -124,7 +124,7 @@ assert.match(payments, /qrPath: "\/payment-qr\/khalti\.png"/);
 assert.match(payments, /walletId: "9745997040"/);
 assert.match(payments, /paymentQrConfigured = true/);
 assert.doesNotMatch(payments, /DRMCQ_PAYMENT_METHODS_JSON|DRMCQ_PAYMENT_QR|env\.ASSETS\.fetch/);
-assert.match(paymentClient, /image\.src = details\.qrPath/);
+assert.match(paymentClient, /image\.setAttribute\("src", details\.qrPath\)/);
 assert.doesNotMatch(paymentClient, /api\/payment-qr|createObjectURL/);
 const paymentDialog = html.match(/<dialog[^>]+id="paymentDialog"[\s\S]*?<\/dialog>/)?.[0] || "";
 assert.doesNotMatch(paymentDialog, /9745997040|Sandeep Subedi|assets\/payments\//, "Wallet details and QR paths must not be embedded in the payment dialog.");

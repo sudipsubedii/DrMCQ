@@ -1,8 +1,10 @@
 import { fetchWithRetry, validateFormFields } from "./runtime.js";
 const $ = selector => document.querySelector(selector);
 const DEFAULT_PAYMENT_METHODS = {
-  esewa: { label: "eSewa", walletId: "9745997040", holder: "Sandeep Subedi", qrPath: "/payment-qr/esewa.png", configured: true },
-  khalti: { label: "Khalti", walletId: "9745997040", holder: "Sandeep Subedi", qrPath: "/payment-qr/khalti.png", configured: true }
+  // QR paths are public static assets; account names and wallet IDs remain
+  // server-provided configuration and are never embedded in the browser.
+  esewa: { label: "eSewa", qrPath: "/payment-qr/esewa.png", configured: true },
+  khalti: { label: "Khalti", qrPath: "/payment-qr/khalti.png", configured: true }
 };
 let paymentMethods = { ...DEFAULT_PAYMENT_METHODS };
 const ADMIN_WHATSAPP = ["9779740261041", "9779745997040"];
