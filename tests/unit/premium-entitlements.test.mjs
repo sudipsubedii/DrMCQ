@@ -289,14 +289,14 @@ test("Dr Saab supplied artwork is installed with high-resolution, correctly type
   const html = await readFile(new URL("../../index.html", import.meta.url), "utf8");
   const profile = await readFile(new URL("../../assets/images/dr-saab-profile-v4.webp", import.meta.url));
   const icon = await readFile(new URL("../../assets/icons/dr-saab-icon-v4.png", import.meta.url));
-  assert.ok(app.includes('src="./assets/icons/dr-saab-icon.svg?v=20261216-practice-controls-3"'));
+  assert.ok(app.includes('src="./assets/icons/dr-saab-icon.svg?v=20261216-practice-controls-2"'));
   assert.ok(html.includes("dr-saab-profile-v4.webp?v=20261216-user-image-v4"));
   assert.ok(profile.length > 9000);
   assert.deepEqual([...profile.subarray(0, 4)], [82, 73, 70, 70]);
   assert.deepEqual([...icon.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   assert.equal(icon.readUInt32BE(16), 331);
   assert.equal(icon.readUInt32BE(20), 384);
-  assert.ok(html.includes("dr-saab-icon.svg?v=20261216-practice-controls-3"));
+  assert.ok(html.includes("dr-saab-icon.svg?v=20261216-practice-controls-2"));
 });
 
 test("wallet QR images stay visible even when subscription prices are not configured", async () => {
@@ -364,8 +364,8 @@ test("Dr Saab icon uses transparent SVG and remains visible in dark mode", async
   const app = await readFile(new URL("../../app.js", import.meta.url), "utf8");
   const styles = await readFile(new URL("../../styles.css", import.meta.url), "utf8");
   const icon = await readFile(new URL("../../assets/icons/dr-saab-icon.svg", import.meta.url), "utf8");
-  assert.ok(html.includes("dr-saab-icon.svg?v=20261216-practice-controls-3"));
-  assert.ok(app.includes("dr-saab-icon.svg?v=20261216-practice-controls-3"));
+  assert.ok(html.includes("dr-saab-icon.svg?v=20261216-practice-controls-2"));
+  assert.ok(app.includes("dr-saab-icon.svg?v=20261216-practice-controls-2"));
   assert.ok(icon.includes('fill="#111111"'));
   assert.ok(styles.includes("body.dark .ask-drsaab-icon{filter:invert(1)}"));
 });
