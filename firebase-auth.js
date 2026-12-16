@@ -205,7 +205,7 @@ async function restoreDeviceAccessFromTabCache(user, run) {
   return true;
 }
 
-function deviceLabel() {function deviceLabel() {
+function deviceLabel() {
   const ua = navigator.userAgent || "";
   let browser = "Browser";
   if (/Edg\//i.test(ua)) browser = "Microsoft Edge";
