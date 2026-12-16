@@ -277,7 +277,7 @@ async function deleteSavedExam(resultId){
  try{await window.drmcqProgress.deleteMyExamResult(resultId);await loadExamHistory();window.dispatchEvent(new Event("drmcq-study-progress-updated"));ctx.showToast("Exam result deleted")}
  catch(error){ctx.showToast(error.message||"Could not delete exam result")}
 }
-function previousQuestion(){ctx.cancelAutoNext?.();if((ctx.examMode||ctx.examReviewMode)&&ctx.questionIndex>0){ctx.questionIndex--;ctx.renderQuestion()}}
+function previousQuestion(){ctx.cancelAutoNext?.();if(ctx.questionIndex>0&&ctx.activeQuestions?.length){ctx.questionIndex--;ctx.renderQuestion()}}
 function cancelCurrentExam(){
  ctx.cancelAutoNext?.();
  ctx.screenLifecycle.clear("exam-countdown");ctx.examTimerInterval=null;ctx.examMode=false;ctx.isExamResult=false;ctx.$(".persistent-search").classList.remove("hidden");

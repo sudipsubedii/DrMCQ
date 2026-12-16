@@ -1718,3 +1718,44 @@ body.dark .demo-premium-pitch{background:linear-gradient(120deg,#342d1e,#1d2921)
 /* Dr Saab portrait is a fresh transparent high-resolution asset. */
 .home-drsaab-portrait img{display:block;width:100%;height:100%;object-fit:contain;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;}
 #paymentQr{display:block;max-width:min(100%,260px);height:auto;aspect-ratio:1/1;object-fit:contain;background:#fff;border-radius:12px;image-rendering:pixelated;}
+
+
+/* Practice navigation: preserve answers and make missed exam questions obvious. */
+.exam-question-navigator{display:grid;gap:11px;margin:0 0 18px;padding:14px 16px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.exam-question-navigator-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.exam-question-navigator-head>div:first-child{display:grid;gap:3px}
+.exam-question-navigator-head strong{font-size:12px;color:var(--text)}
+.exam-question-navigator-head small{font-size:10px;color:var(--muted)}
+.exam-question-nav-legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.exam-question-nav-legend span{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:800;color:var(--muted)}
+.exam-question-nav-legend b{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;font-size:10px}
+.exam-question-nav-legend .is-unanswered b{background:#fff0f0;color:#b4232b}
+.exam-question-nav-legend .is-answered b{background:#e9f8ef;color:#147a43}
+.exam-question-navigator-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:7px}
+.exam-question-nav-item{position:relative;display:grid;place-items:center;min-width:0;min-height:40px;padding:5px 3px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2);color:var(--text);font:inherit;cursor:pointer;transition:border-color .14s,background .14s,transform .14s}
+.exam-question-nav-number{font-size:11px;font-weight:850;font-variant-numeric:tabular-nums}
+.exam-question-nav-status{position:absolute;top:-5px;right:-5px;display:grid;place-items:center;width:16px;height:16px;border:2px solid var(--surface);border-radius:50%;font-size:9px;font-weight:950;line-height:1}
+.exam-question-nav-item.is-unanswered{border-color:#efb3b3;background:#fff7f7;color:#7f1d1d}
+.exam-question-nav-item.is-unanswered .exam-question-nav-status{background:#d92d35;color:#fff}
+.exam-question-nav-item.is-answered{border-color:#a4d9b4;background:#effaf2;color:#12663a}
+.exam-question-nav-item.is-answered .exam-question-nav-status{background:#159653;color:#fff}
+.exam-question-nav-item.is-current{outline:2px solid var(--green);outline-offset:2px;z-index:1}
+.exam-question-nav-item:hover{transform:translateY(-1px);border-color:var(--green)}
+body.dark .exam-question-nav-item.is-unanswered{background:#382426;border-color:#824346;color:#ffd5d5}
+body.dark .exam-question-nav-item.is-answered{background:#1d3827;border-color:#326c45;color:#c3f2d0}
+body.dark .exam-question-nav-status{border-color:var(--surface)}
+@media(max-width:760px){.exam-question-navigator-grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}}
+@media(max-width:430px){.exam-question-navigator{padding:12px}.exam-question-navigator-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}.exam-question-nav-item{min-height:42px}}
+
+.bulk-question-option{width:100%;display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font:inherit;font-size:12px;line-height:1.5;text-align:left;cursor:pointer;transition:border-color .14s,background .14s,box-shadow .14s}
+button.bulk-question-option:hover{border-color:var(--green);box-shadow:0 0 0 2px rgba(32,182,90,.08)}
+button.bulk-question-option:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+.bulk-question-option.is-selected{border-color:var(--green);background:var(--green-pale)}
+.bulk-question-option.is-correct{border-color:#9bd9ae;background:#effaf2;color:#12663a}
+.bulk-question-option.is-selected.is-incorrect{border-color:#e7a3a5;background:#fff1f1;color:#8d2228}
+body.dark .bulk-question-option.is-correct{border-color:#326c45;background:#1d3827;color:#c3f2d0}
+body.dark .bulk-question-option.is-selected.is-incorrect{border-color:#824346;background:#382426;color:#ffd5d5}
+
+/* Transparent SVG doctor icon: invert black artwork for the dark theme. */
+.ask-drsaab-icon{display:block;flex:0 0 auto;width:24px;height:24px;object-fit:contain;background:transparent!important}
+body.dark .ask-drsaab-icon{filter:invert(1)}

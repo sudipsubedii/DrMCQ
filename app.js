@@ -12,6 +12,7 @@ let bulkReviewMode = false;
 let bulkAnswersVisible = false;
 let chosenIndex = null;
 let answered = false;
+let practiceAnswers = {};
 let score = 0;
 let examScoreStatus = "pending";
 let questionBank = readBank();
@@ -412,7 +413,7 @@ async function startFreeSamplePreview(){
  setBulkReviewMode(false);searchRunId++;const runId=searchRunId;screenLifecycle.clear("search-debounce");cancelAutoNext();
  screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;bulkReviewMode=false;
  path={program:null,year:null,subject:null,topic:"Free sample",previewOnly:true};
- questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];examAnswers={};
+ questionIndex=0;chosenIndex=null;answered=false;practiceAnswers={};score=0;activeQuestions=[];examAnswers={};
  setActive("quizSection");$(".persistent-search").classList.remove("hidden");$("#quizSection").classList.remove("exam-running");
  $("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");$("#remainingText").nextElementSibling.textContent="Questions in this set";$("#scoreText").nextElementSibling.textContent="Correct answers";
  $("#quizTitle").textContent="DrMCQ · 10-question free sample";$("#quizMeta").textContent="Loading the featured question set…";
@@ -465,7 +466,7 @@ async function startQuiz(program,year,subject,topic){
  screenLifecycle.clear("exam-countdown");examTimerInterval=null;examMode=false;isExamResult=false;examReviewMode=false;$("#remainingText").nextElementSibling.textContent="Questions in this set";$(".persistent-search").classList.remove("hidden");
  $("#quizSection").classList.remove("exam-running");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.remove("hidden");$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").onclick=previousQuestion;
  path={program,year:String(year),subject,topic};const target=topicKey(program,String(year),subject,topic);
- questionIndex=0;chosenIndex=null;answered=false;score=0;activeQuestions=[];setActive("quizSection");
+ questionIndex=0;chosenIndex=null;answered=false;practiceAnswers={};score=0;activeQuestions=[];setActive("quizSection");
  $("#scoreText").nextElementSibling.textContent="Correct answers";
  $("#quizTitle").textContent=topic;$("#quizMeta").textContent=`${program} · Year ${year} · ${subject}`;
  $("#questionText").textContent="Loading questions…";$("#options").replaceChildren();$("#feedback").classList.add("hidden");
@@ -512,6 +513,15 @@ function setBulkReviewMode(enabled){
  }
  updateBulkReviewToggle();
 }
+function selectBulkPracticeOption(questionNumber,optionIndex){
+ if(examMode||isExamResult||!activeQuestions[questionNumber])return;
+ const question=activeQuestions[questionNumber];
+ if(!Number.isInteger(optionIndex)||optionIndex<0||optionIndex>=(question.options||[]).length)return;
+ practiceAnswers[questionNumber]=optionIndex;
+ if(questionNumber===questionIndex){chosenIndex=optionIndex;answered=true;}
+ updateQuizStats();
+ renderBulkReview();
+}
 function renderBulkReview(){
  const host=$("#bulkReviewList");
  if(!host)return;
@@ -526,7 +536,7 @@ function renderBulkReview(){
  $("#bulkReviewTitle").textContent=isSubmittedReview?"Exam answer sheet":"Bulk mode view";
  $("#bulkReviewMeta").textContent=isSubmittedReview
   ? `${activeQuestions.length} questions · Your answers and correct answers shown`
-  : `${activeQuestions.length} questions · Answers stay hidden until you select “Show answers”`;
+  : `${activeQuestions.length} questions · Select an option on each card. Correct answers stay hidden until “Show answers”.`;
  const fragment=document.createDocumentFragment();
  activeQuestions.forEach((q,index)=>{
   const card=document.createElement("article");card.className="bulk-question-card";
@@ -544,18 +554,21 @@ function renderBulkReview(){
   heading.append(number,headingMeta);
   const prompt=document.createElement("h3");prompt.className="bulk-question-prompt";prompt.textContent=q.question||"Question text unavailable.";
   const options=document.createElement("div");options.className="bulk-question-options";
-  const selected=Object.prototype.hasOwnProperty.call(examAnswers,index)?examAnswers[index]:null;
+  const selected=isSubmittedReview
+   ? (Object.prototype.hasOwnProperty.call(examAnswers,index)?examAnswers[index]:null)
+   : (Object.prototype.hasOwnProperty.call(practiceAnswers,index)?practiceAnswers[index]:null);
   const correctIndex=Number.isInteger(q.correct_option)?q.correct_option:-1;
   (q.options||[]).forEach((option,optionIndex)=>{
-   const row=document.createElement("div");row.className="bulk-question-option";
+   const row=document.createElement(isSubmittedReview?"div":"button");row.className="bulk-question-option";
+   if(!isSubmittedReview){row.type="button";row.setAttribute("aria-pressed",String(selected===optionIndex));row.addEventListener("click",()=>selectBulkPracticeOption(index,optionIndex));}
    const isCorrect=showAnswers&&optionIndex===correctIndex;
    if(isCorrect)row.classList.add("is-correct");
-   if(isSubmittedReview&&selected===optionIndex){row.classList.add("is-selected");if(selected!==correctIndex)row.classList.add("is-incorrect")}
+   if(selected===optionIndex){row.classList.add("is-selected");if(showAnswers&&correctIndex>=0&&selected!==correctIndex)row.classList.add("is-incorrect")}
    const letter=document.createElement("strong");letter.className="bulk-option-letter";letter.textContent=String.fromCharCode(65+optionIndex)+".";
    const textNode=document.createElement("span");textNode.textContent=option;
    row.append(letter,textNode);
    if(isCorrect){const marker=document.createElement("small");marker.className="bulk-option-marker";marker.textContent="Correct";row.append(marker)}
-   if(isSubmittedReview&&selected===optionIndex){const marker=document.createElement("small");marker.className="bulk-option-marker";marker.textContent="Your answer";row.append(marker)}
+   if(selected===optionIndex){const marker=document.createElement("small");marker.className="bulk-option-marker";marker.textContent="Your answer";row.append(marker)}
    options.append(row);
   });
   card.append(heading,prompt,options);
@@ -603,8 +616,32 @@ function renderAiExplanation(panel,result){
   actions.append(report,status);panel.append(actions);
  }
 }
+function renderExamQuestionNavigator(){
+ const panel=$("#examQuestionNavigator"),host=$("#examQuestionNavigatorGrid");
+ if(!panel||!host)return;
+ panel.classList.toggle("hidden",!examMode);
+ if(!examMode){host.replaceChildren();return;}
+ const answeredCount=Object.keys(examAnswers).length;
+ const summary=$("#examQuestionNavigatorSummary");
+ if(summary)summary.textContent=answeredCount+" answered · "+Math.max(0,activeQuestions.length-answeredCount)+" unanswered";
+ const fragment=document.createDocumentFragment();
+ activeQuestions.forEach((question,index)=>{
+  const hasAnswer=Object.prototype.hasOwnProperty.call(examAnswers,index),current=index===questionIndex;
+  const button=document.createElement("button");button.type="button";
+  button.className="exam-question-nav-item "+(hasAnswer?"is-answered":"is-unanswered")+(current?" is-current":"");
+  button.setAttribute("aria-label","Question "+(index+1)+", "+(hasAnswer?"answered":"unanswered")+(current?", current question":""));
+  button.setAttribute("aria-current",current?"step":"false");
+  const number=document.createElement("span");number.className="exam-question-nav-number";number.textContent=String(index+1);
+  const status=document.createElement("span");status.className="exam-question-nav-status";status.setAttribute("aria-hidden","true");status.textContent=hasAnswer?"✓":"!";
+  button.append(number,status);
+  button.addEventListener("click",()=>{if(!examMode)return;cancelAutoNext();questionIndex=index;renderQuestion()});
+  fragment.append(button);
+ });
+ host.replaceChildren(fragment);
+}
 function renderQuestion(){
  cancelAutoNext();
+ renderExamQuestionNavigator();
  if(bulkReviewMode){renderBulkReview();updateBulkReviewToggle();return;}
  updateBulkReviewToggle();
  $("#demoPremiumBtn")?.classList.toggle("hidden",!path.previewOnly);
@@ -617,7 +654,12 @@ function renderQuestion(){
   bookmarkButton.classList.toggle("is-bookmarked",Boolean(saved));
   bookmarkButton.title=(!q||!q.bankId||!q.questionId)?"Only published question-bank items can be bookmarked":(bookmarkButton.disabled?"Sign in and verify your device to bookmark questions":(saved?"Remove bookmark":"Save this question"));
  }
- const reviewActive=Boolean(q)&&isExamResult&&examReviewMode;const practiceExplainActive=Boolean(q)&&!examMode&&!isExamResult&&answered;const aiPanelActive=reviewActive||practiceExplainActive;$("#quizSection").classList.toggle("review-mode",reviewActive);$("#examReviewTools").classList.toggle("hidden",!aiPanelActive);
+ const reviewActive=Boolean(q)&&isExamResult&&examReviewMode;
+ if(examMode||reviewActive){chosenIndex=Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null;answered=chosenIndex!==null;}
+ else{const savedAnswer=practiceAnswers[questionIndex];chosenIndex=Number.isInteger(savedAnswer)?savedAnswer:null;answered=chosenIndex!==null;}
+ const practiceExplainActive=Boolean(q)&&!examMode&&!isExamResult&&answered;
+ const aiPanelActive=reviewActive||practiceExplainActive;
+ $("#quizSection").classList.toggle("review-mode",reviewActive);$("#examReviewTools").classList.toggle("hidden",!aiPanelActive);
  if(!q){
   $("#difficulty").textContent="Complete";$("#progressBar").style.width="100%";$("#showAnswer").classList.add("hidden");$("#prevQuestion").classList.add("hidden");$("#examTimerPill").classList.add("hidden");$(".auto-next-label").classList.add("hidden");
   $("#nextQuestion").textContent=path.previewOnly?"Back to courses →":"Back to topics →";
@@ -633,18 +675,20 @@ function renderQuestion(){
   }else{$("#questionCount").textContent="SET COMPLETE";$("#questionText").textContent=activeQuestions.length?"You’ve reached the end of this question set.":"No questions available yet";$("#options").innerHTML=`<div class="empty-state">${activeQuestions.length?`Your score: ${score} out of ${activeQuestions.length}. Choose another topic to continue practising.`:"Ask the administrator to import a valid JSON question bank for this topic. Premium practice loads the complete published topic bank. The free sample contains ten repeatable questions; all other question banks require Premium."}</div>`;}
   updateQuizStats();return;
  }
- if(examMode||reviewActive){chosenIndex=Object.prototype.hasOwnProperty.call(examAnswers,questionIndex)?examAnswers[questionIndex]:null;answered=chosenIndex!==null}else{chosenIndex=null;answered=false}
- $("#showAnswer").classList.toggle("hidden",examMode||reviewActive);$("#prevQuestion").classList.toggle("hidden",!examMode&&!reviewActive);$(".auto-next-label").classList.toggle("hidden",reviewActive);$("#examTimerPill").classList.toggle("hidden",!examMode);
+ $("#showAnswer").classList.toggle("hidden",examMode||reviewActive);
+ $("#prevQuestion").classList.toggle("hidden",questionIndex===0);$("#prevQuestion").disabled=questionIndex===0;
+ $(".auto-next-label").classList.toggle("hidden",reviewActive||examMode);$("#examTimerPill").classList.toggle("hidden",!examMode);
  $("#nextQuestion").textContent=examMode?(questionIndex===activeQuestions.length-1?"Submit exam ✓":"Next question →"):(reviewActive?(questionIndex===activeQuestions.length-1?"Back to results →":"Next question →"):(questionIndex===activeQuestions.length-1?"Finish set →":"Next question →"));$("#nextQuestion").onclick=nextQuestion;$("#prevQuestion").disabled=questionIndex===0;
  $("#questionCount").textContent=`QUESTION ${questionIndex+1} / ${activeQuestions.length}`;$("#questionText").textContent=q.question;$("#difficulty").textContent=q.difficulty;$("#options").replaceChildren();
  const selectedIsCorrect=chosenIndex!==null&&(typeof reviewAnswerCorrectness[questionIndex]==="boolean"?reviewAnswerCorrectness[questionIndex]:chosenIndex===q.correct_option);
  q.options.forEach((option,i)=>{const btn=document.createElement("button");btn.className="option";btn.type="button";if(examMode&&chosenIndex===i)btn.classList.add("selected");if(reviewActive&&i===q.correct_option)btn.classList.add("correct");if(reviewActive&&chosenIndex===i){btn.classList.add("selected");if(!selectedIsCorrect)btn.classList.add("incorrect")}btn.innerHTML=`<span class="option-letter">${String.fromCharCode(65+i)}</span><span>${escapeHTML(option)}</span>`;if(reviewActive){btn.disabled=true;btn.setAttribute("aria-disabled","true")}$("#options").append(btn)});
- if(!examMode&&!reviewActive&&answered)$$(".option")[chosenIndex]?.classList.add("selected");
+ if(!examMode&&!reviewActive&&answered){$$(".option")[chosenIndex]?.classList.add("selected");showFeedback();}
  if(aiPanelActive){const status=$("#reviewAnswerStatus");status.className="review-answer-status";if(chosenIndex===null){status.textContent=reviewActive?"Not answered":"Answer selected";status.classList.add("unanswered-text")}else if(selectedIsCorrect){status.textContent=reviewActive?"Your selected answer · Correct":"Correct answer";status.classList.add("correct-text")}else{status.textContent=reviewActive?"Your selected answer · Incorrect":"Incorrect — review the green option";status.classList.add("incorrect-text")}
   const cacheKey=aiExplanationKey(q,chosenIndex,isExamResult&&examReviewMode),cached=aiExplanationCache.get(cacheKey),pending=aiRequestsInFlight.has(cacheKey),canExplain=Boolean(q.bankId&&q.questionId),panel=$("#aiExplanation");panel.classList.toggle("hidden",!cached&&!pending);if(cached)renderAiExplanation(panel,cached);else if(pending)panel.textContent="Preparing this explanation in the background. You can continue studying.";else panel.replaceChildren();$("#aiAllowanceText").textContent=!canExplain?"Dr Saab needs a published question bank.":(window.drmcqPayments?.isAdmin?.()?"Unlimited administrator AI access":aiRemainingToday===null?"Dr Saab · Free: 5/day · Premium: 100/day · saved answers free":`${aiRemainingToday} of ${aiDailyLimit||"?"} new AI generations remaining today · saved answers are free`);$("#askChatGPT").disabled=!canExplain||pending;
  }else{$("#aiExplanation").classList.add("hidden");$("#aiExplanation").textContent="";$("#askChatGPT").disabled=false}
  $("#progressBar").style.width=`${(questionIndex+(reviewActive?1:0))/Math.max(1,activeQuestions.length)*100}%`;
- if(reviewActive){$("#questionText").classList.remove("review-page-transition");void $("#questionText").offsetWidth;$("#questionText").classList.add("review-page-transition")}updateQuizStats();
+ if(reviewActive){$("#questionText").classList.remove("review-page-transition");void $("#questionText").offsetWidth;$("#questionText").classList.add("review-page-transition")}
+ updateQuizStats();renderExamQuestionNavigator();
 }
 async function askChatGPTExplanation(){
  if(examMode){showToast("Dr Saab explanations are disabled during Exam Mode.");return}
@@ -697,7 +741,7 @@ async function askChatGPTExplanation(){
   aiRemainingToday=Number.isInteger(data.remaining)?data.remaining:aiRemainingToday;aiDailyLimit=Number.isInteger(data.limit)?data.limit:aiDailyLimit;
   if(isCurrent()){renderAiExplanation(panel,result);$("#aiAllowanceText").textContent=data.cached?"Saved Dr Saab answer reused · no new generation used":(window.drmcqPayments?.isAdmin?.()?"Unlimited administrator AI explanations":aiRemainingToday===null?"New-generation daily allowance applies":`${aiRemainingToday} new AI generation${aiRemainingToday===1?"":"s"} remaining today · saved answers are free`)}
  }catch(error){if(isCurrent())panel.textContent=error.message||"Could not retrieve a shared explanation. Please try again."}
- finally{aiRequestsInFlight.delete(cacheKey);if(isCurrent()){aiButton.disabled=false;aiButton.innerHTML='<img class="ask-drsaab-icon" src="./assets/icons/dr-saab-icon-v4.png?v=20261216-user-image-v4" alt="" width="23" height="23" decoding="async"> Ask Dr Saab'}}
+ finally{aiRequestsInFlight.delete(cacheKey);if(isCurrent()){aiButton.disabled=false;aiButton.innerHTML='<img class="ask-drsaab-icon" src="./assets/icons/dr-saab-icon.svg?v=20261216-practice-controls-2" alt="" width="23" height="23" decoding="async"> Ask Dr Saab'}}
 }
 function showFeedback(){
  const q=activeQuestions[questionIndex];if(!q)return;
@@ -722,16 +766,21 @@ function showFeedback(){
  host.setAttribute("aria-live","polite");
 }
 function selectOption(i){
- if(!examMode&&answered)return;
  cancelAutoNext();
  if(examMode){
   examAnswers[questionIndex]=i;chosenIndex=i;answered=true;
   $$(".option").forEach((b,j)=>{b.classList.toggle("selected",j===i);b.classList.remove("correct","incorrect")});
-  updateQuizStats();scheduleAutoNext();
+  updateQuizStats();renderExamQuestionNavigator();scheduleAutoNext();
   return;
  }
+ const q=activeQuestions[questionIndex];if(!q)return;
+ practiceAnswers[questionIndex]=i;
  chosenIndex=i;answered=true;
- const q=activeQuestions[questionIndex];const correct=i===q.correct_option;if(correct)score++;
+ score=Object.entries(practiceAnswers).reduce((total,[index,selected])=>{
+  const item=activeQuestions[Number(index)];
+  return total+(item&&selected===item.correct_option?1:0);
+ },0);
+ const correct=i===q.correct_option;
  $$(".option").forEach((b,j)=>{b.classList.toggle("selected",j===i);if(j===q.correct_option)b.classList.add("correct");if(j===i&&!correct)b.classList.add("incorrect")});
  showFeedback();updateQuizStats();
  $("#examReviewTools").classList.remove("hidden");
@@ -751,10 +800,19 @@ function updateQuizStats(){
  if(examMode){
   const n=Object.keys(examAnswers).length;$("#scoreText").textContent=`${n} / ${activeQuestions.length}`;$("#scoreText").nextElementSibling.textContent="Answered questions";
   $("#remainingText").textContent=Math.max(0,activeQuestions.length-n);
- }else{
+ }else if(isExamResult){
   $("#scoreText").textContent=`${score} / ${Math.min(questionIndex+(answered?1:0),activeQuestions.length)}`;
   $("#scoreText").nextElementSibling.textContent="Correct answers";
-  $("#remainingText").textContent=isExamResult?activeQuestions.length:Math.max(0,activeQuestions.length-questionIndex);
+  $("#remainingText").textContent=activeQuestions.length;
+ }else{
+  const answeredCount=Object.keys(practiceAnswers).length;
+  score=Object.entries(practiceAnswers).reduce((total,[index,selected])=>{
+   const item=activeQuestions[Number(index)];
+   return total+(item&&selected===item.correct_option?1:0);
+  },0);
+  $("#scoreText").textContent=`${score} / ${answeredCount}`;
+  $("#scoreText").nextElementSibling.textContent="Correct answers";
+  $("#remainingText").textContent=Math.max(0,activeQuestions.length-answeredCount);
  }
 }
 async function loadMyBookmarks({force=false}={}){
